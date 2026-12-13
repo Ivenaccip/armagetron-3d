@@ -100,6 +100,10 @@ public:
     void Render(); //!< Renders the cockpit
     void RenderCabina3D(REAL top); //!< 3D fork: renders the cabina HUD
     REAL m_Top3D = .5; //!< 3D fork: top edge of the visible area
+    REAL m_radarUp = 0;          //!< 3D fork: eased angle of the radar's up direction
+    REAL m_radarArrow = 0;       //!< 3D fork: eased angle of the player's arrow
+    double m_radarTime = -1;     //!< 3D fork: when the radar was last drawn
+    void const * m_radarCycle = nullptr; //!< 3D fork: the cycle the radar last followed
     static void BeforeRoundProcess(); //!< prepare cockpit before round
     static void AfterRoundProcess();  //!< Clean cockpit after a round
     
@@ -191,6 +195,7 @@ public:
 
 extern bool sg_hud3D;     //!< 3D fork: cabina HUD on
 extern bool sg_hud3DInfo; //!< 3D fork: technical details on screen
+extern bool sg_hud3DRadarRotate; //!< 3D fork: radar turns with the player
 
 extern const std::map<tString, tValue::Callback<cCockpit>::cb_ptr> stc_callbacks;
 extern std::set<tString> stc_forbiddenCallbacks;

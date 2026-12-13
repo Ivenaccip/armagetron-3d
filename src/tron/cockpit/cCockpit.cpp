@@ -705,8 +705,9 @@ void cCockpit::ProcessWidgetCore(node cur, cWidget::Base &widget) {
 // *******************************************************************************
 // 3D fork: the "cabina" HUD. A speed dial at the bottom centre (its arc is the
 // rubber meter) with the jump nitro and the brakes as thinner arcs beside it,
-// the score at the top centre and a round radar at the top right that turns
-// with the player. HUD_3D 0 brings back the cockpit file's widgets.
+// the score at the top centre and a round radar at the top right, fixed like
+// the classic map unless HUD_3D_RADAR_ROTATE makes it turn with the player.
+// HUD_3D 0 brings back the cockpit file's widgets.
 // *******************************************************************************
 
 bool sg_hud3D = true;
@@ -715,8 +716,36 @@ bool sg_hud3DInfo = false;
 static tConfItem<bool> sg_hud3DInfoConf( "HUD_3D_INFO", sg_hud3DInfo );
 static REAL sg_hud3DRadarRange = 90;
 static tConfItem<REAL> sg_hud3DRadarRangeConf( "HUD_3D_RADAR_RANGE", sg_hud3DRadarRange );
+bool sg_hud3DRadarRotate = false;
+static tConfItem<bool> sg_hud3DRadarRotateConf( "HUD_3D_RADAR_ROTATE", sg_hud3DRadarRotate );
 
 static REAL const sg_hudPi = 3.14159265358979;
+
+// moves angle a toward angle b the short way round, closing most of the gap
+// within a few times tau seconds, so turns glide instead of jumping
+static REAL hud3d_EaseAngle( REAL a, REAL b, double dt, REAL tau )
+{
+    REAL diff = fmod( b - a, 2 * sg_hudPi );
+    if ( diff > sg_hudPi )
+    {
+        diff -= 2 * sg_hudPi;
+    }
+    else if ( diff < -sg_hudPi )
+    {
+        diff += 2 * sg_hudPi;
+    }
+    REAL k = 1 - exp( -dt / tau );
+    a += diff * k;
+    if ( a > sg_hudPi )
+    {
+        a -= 2 * sg_hudPi;
+    }
+    else if ( a < -sg_hudPi )
+    {
+        a += 2 * sg_hudPi;
+    }
+    return a;
+}
 
 // a band of a ring between angles a0 and a1 (radians, either order)
 static void hud3d_Arc( REAL cx, REAL cy, REAL r0, REAL r1, REAL a0, REAL a1 )
@@ -982,14 +1011,38 @@ void cCockpit::RenderCabina3D( REAL top )
         REAL scale = rad / range;
 
         eCoord center = cycle->Position();
-        eCoord dir = cycle->Direction();
-        REAL len = sqrt( dir.x * dir.x + dir.y * dir.y );
-        dir = len > 1E-6 ? dir * ( 1 / len ) : eCoord( 0, 1 );
-        eCoord right( dir.y, -dir.x );
+
+        // which way is up on the radar: by default the direction the player
+        // started the round in, fixed like the classic map; with
+        // HUD_3D_RADAR_ROTATE the radar follows the player, easing into each
+        // turn instead of snapping. The arrow eases into turns as well.
+        auto heading = []( eCoord const & d, REAL fallback )
+        {
+            return ( fabs( d.x ) + fabs( d.y ) > 1E-6 ) ? REAL( atan2( d.y, d.x ) ) : fallback;
+        };
+        REAL facing = heading( cycle->Direction(), sg_hudPi * .5 );
+        REAL target = sg_hud3DRadarRotate ? facing : heading( cycle->SpawnDirection(), facing );
+        double now = tSysTimeFloat();
+        double dt = now - m_radarTime;
+        if ( m_radarCycle != cycle || dt < 0 || dt > 1 )
+        {
+            m_radarCycle = cycle;
+            m_radarUp = target;
+            m_radarArrow = facing;
+        }
+        else
+        {
+            m_radarUp = hud3d_EaseAngle( m_radarUp, target, dt, .3 );
+            m_radarArrow = hud3d_EaseAngle( m_radarArrow, facing, dt, .08 );
+        }
+        m_radarTime = now;
+
+        eCoord up( cos( m_radarUp ), sin( m_radarUp ) );
+        eCoord right( up.y, -up.x );
         auto local = [&]( eCoord const & p )
         {
             eCoord d = p - center;
-            return eCoord( ( d.x * right.x + d.y * right.y ) * scale, ( d.x * dir.x + d.y * dir.y ) * scale );
+            return eCoord( ( d.x * right.x + d.y * right.y ) * scale, ( d.x * up.x + d.y * up.y ) * scale );
         };
 
         glDisable( GL_TEXTURE_2D );
@@ -1098,7 +1151,9 @@ void cCockpit::RenderCabina3D( REAL top )
             hud3d_Disc( p.x, p.y, size );
         }
 
-        // the player: an arrow in the middle, always pointing up
+        // the player: an arrow in the middle, pointing where the player goes
+        glPushMatrix();
+        glRotatef( ( m_radarArrow - m_radarUp ) * 180 / sg_hudPi, 0, 0, 1 );
         glColor4f( 0, 0, 0, .9 );
         glBegin( GL_TRIANGLES );
         glVertex2f( 0, .036 ); glVertex2f( -.024, -.026 ); glVertex2f( .024, -.026 );
@@ -1108,6 +1163,7 @@ void cCockpit::RenderCabina3D( REAL top )
         glVertex2f( 0, .028 ); glVertex2f( -.017, -.02 ); glVertex2f( 0, -.008 );
         glVertex2f( 0, .028 ); glVertex2f( 0, -.008 ); glVertex2f( .017, -.02 );
         glEnd();
+        glPopMatrix();
 
         glPopMatrix();
 

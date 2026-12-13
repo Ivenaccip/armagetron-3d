@@ -134,6 +134,7 @@ camera_jump_rise_3d_help	3D: how far chase cameras rise while you aim or fly a j
 hud_3d_help			3D: cabina HUD (speed dial with rubber, nitro and brake arcs, score at the top, radar); 0 brings back the cockpit file
 hud_3d_info_help		3D: with the cabina HUD, also show a line with the clock, framerate, ping and fastest player
 hud_3d_radar_range_help		3D: how far the radar of the cabina HUD reaches, in arena units
+hud_3d_radar_rotate_help	3D: 1 makes the radar of the cabina HUD turn smoothly with the player; 0 keeps it fixed like the classic map, with the player's arrow turning
 floor_alpha_3d_help		3D: how strongly the floor is drawn on arenas with platforms (1: as on flat arenas)
 hud3d_speed			speed
 hud3d_rubber			Rubber
@@ -142,9 +143,11 @@ hud3d_brake			Brake
 hud3d_score			You \1    Best \2    Rivals \3
 hud3d_info			\5    \1 FPS    ping \2 ms    fastest: \3 (\4)
 pref_hud3d_text			Cabina HUD
-pref_hud3d_help			Speed dial with rubber, nitro and brake arcs, score at the top and a radar that turns with you. Off: the classic cockpit.
+pref_hud3d_help			Speed dial with rubber, nitro and brake arcs, score at the top and a radar with your arrow. Off: the classic cockpit.
 pref_hud3d_info_text		Technical details
 pref_hud3d_info_help		With the cabina HUD, also show a line with the clock, framerate, ping and fastest player.
+pref_hud3d_radar_rotate_text	Rotating radar
+pref_hud3d_radar_rotate_help	With the cabina HUD, the radar turns smoothly with you. Off: the radar stays fixed and your arrow turns.
 camera_jump_speed_3d_help	3D: how fast the camera rises and comes back down for jumps
 arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
 headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)

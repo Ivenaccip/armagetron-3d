@@ -835,9 +835,13 @@ uMenuItemToggle fps2
 // 3D fork: cabina HUD and its technical details
 extern bool sg_hud3D;
 extern bool sg_hud3DInfo;
+extern bool sg_hud3DRadarRotate;
 static uMenuItemToggle hud3dInfo
 (&screen_menu_prefs,"$pref_hud3d_info_text",
  "$pref_hud3d_info_help",sg_hud3DInfo);
+static uMenuItemToggle hud3dRadarRotate
+(&screen_menu_prefs,"$pref_hud3d_radar_rotate_text",
+ "$pref_hud3d_radar_rotate_help",sg_hud3DRadarRotate);
 static uMenuItemToggle hud3d
 (&screen_menu_prefs,"$pref_hud3d_text",
  "$pref_hud3d_help",sg_hud3D);
