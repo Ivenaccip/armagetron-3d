@@ -1013,6 +1013,12 @@ game_menu_arena3d_flat_text   Plano
 game_menu_arena3d_flat_help   La arena plana clásica, sin superficies elevadas y sin salto.
 game_menu_arena3d_plateau_text Meseta con rampas
 game_menu_arena3d_plateau_help Una meseta de 4 metros de alto en el centro de la arena, con dos rampas para subir. El salto está activado.
+game_menu_arena3d_pyramid_text Pirámide escalonada
+game_menu_arena3d_pyramid_help Tres terrazas apiladas en el centro. Una escalera de rampas sube desde el sur, o puedes saltar de una terraza a la siguiente.
+game_menu_arena3d_bridges_text Puentes con hueco
+game_menu_arena3d_bridges_help Dos puentes de rampas cruzan la arena de oeste a este. Cada uno tiene un hueco en el centro que solo se cruza saltando.
+game_menu_arena3d_islands_text Islas en espiral
+game_menu_arena3d_islands_help Ocho islas alrededor del centro, cada una un escalón más alta que la anterior. Una rampa lleva a la primera; para subir a las demás hay que saltar.
 
 game_menu_wallstayup_text     Duración de los muros:
 game_menu_wallstayup_help     Tiempo que los muros permanecen levantados después de morir un jugador

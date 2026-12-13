@@ -1617,6 +1617,12 @@ game_menu_arena3d_flat_text		Flat
 game_menu_arena3d_flat_help		The classic flat arena, without raised surfaces and without jumping.
 game_menu_arena3d_plateau_text		Plateau with ramps
 game_menu_arena3d_plateau_help		A plateau 4 meters high in the middle of the arena with two ramps up to it. Jumping is on.
+game_menu_arena3d_pyramid_text		Stepped pyramid
+game_menu_arena3d_pyramid_help		Three terraces stacked in the middle. A staircase of ramps climbs from the south, or jump from one terrace to the next.
+game_menu_arena3d_bridges_text		Gap bridges
+game_menu_arena3d_bridges_help		Two bridges made of ramps cross the arena from west to east. Each one has a gap in the middle that you can only cross by jumping.
+game_menu_arena3d_islands_text		Spiral islands
+game_menu_arena3d_islands_help		Eight islands around the middle, each one a step higher than the last. A ramp leads onto the first one; jump to climb the rest.
 
 game_menu_wallstayup_text		Wall Delay:
 game_menu_wallstayup_help		Time the walls stay up after a player got killed
