@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "eEventNotification.h"
 #include "gCycle.h"
+#include <cstdio>
 #include "nConfig.h"
 #include "rModel.h"
 //#include "eTess.h"
@@ -3269,8 +3270,20 @@ void gCycle::InteractWith(eGameObject *target,REAL,int){
 //!
 // *******************************************************************************************
 
+// HEADLESS_TRACE: print an exact fingerprint of every death (regression tests)
+static bool sg_headlessTrace = false;
+static tSettingItem<bool> sg_headlessTraceConf( "HEADLESS_TRACE", sg_headlessTrace );
+
 void gCycle::Die( REAL time )
 {
+    if ( sg_headlessTrace && Alive() )
+    {
+        std::printf( "TRACE die t=%.6f x=%.6f y=%.6f dist=%.6f rubber=%.6f speed=%.6f\n",
+                     double(time), double(pos.x), double(pos.y),
+                     double(GetDistance()), double(GetRubber()), double(Speed()) );
+        std::fflush( stdout );
+    }
+
     if ( sn_GetNetState() == nSERVER )
     {
         // request one last sync
