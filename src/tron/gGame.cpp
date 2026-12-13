@@ -958,6 +958,14 @@ int sg_NumHumans()
     return humans;
 }
 
+// HEADLESS_AI_ONLY: lets a dedicated server run rounds with AI players only and
+// nobody connected (used for regression tests and for fast RL simulation).
+static bool sg_headlessAIOnly = false;
+static tSettingItem<bool> sg_headlessAIOnlyConf( "HEADLESS_AI_ONLY", sg_headlessAIOnly );
+
+// number of users, counting a virtual spectator in headless AI-only mode
+static int sg_NumAudience();
+
 int sg_NumUsers()
 {
     // return se_PlayerNetIDs.Len() ;
@@ -966,6 +974,16 @@ int sg_NumUsers()
 #else
     return sn_NumUsers() + 1;
 #endif
+}
+
+static int sg_NumAudience()
+{
+    int users = sg_NumUsers();
+    if ( sg_headlessAIOnly && users <= 0 )
+    {
+        return 1;
+    }
+    return users;
 }
 
 void sg_copySettings()
@@ -995,7 +1013,7 @@ void update_settings( bool const * goon )
             bool restarted = false;
 
             REAL timeout = tSysTimeFloat() + 3.0f;
-            while ( sg_NumHumans() <= 0 && sg_NumUsers() > 0 && ( !goon || *goon ) && uMenu::quickexit == uMenu::QuickExit_Off )
+            while ( !sg_headlessAIOnly && sg_NumHumans() <= 0 && sg_NumUsers() > 0 && ( !goon || *goon ) && uMenu::quickexit == uMenu::QuickExit_Off )
             {
                 if ( !restarted && bool(sg_currentGame) )
                 {
@@ -1033,7 +1051,7 @@ void update_settings( bool const * goon )
             }
         }
 
-        if ( sg_NumUsers() <= 0 && bool( sg_currentGame ) )
+        if ( sg_NumAudience() <= 0 && bool( sg_currentGame ) )
         {
             sg_currentGame->NoLongerGoOn();
         }
@@ -1041,7 +1059,7 @@ void update_settings( bool const * goon )
         // count the active players
         int humans = sg_NumHumans();
 
-        bool newsg_singlePlayer = (humans<=1);
+        bool newsg_singlePlayer = (humans<=1) && !sg_headlessAIOnly;
 #else
         bool newsg_singlePlayer = (sn_GetNetState() == nSTANDALONE);
 #endif
@@ -1563,7 +1581,7 @@ void sg_HostGame(){
 #ifdef DEDICATED
     static double startTime=tSysTimeFloat();
 
-    if ( sg_NumUsers() == 0)
+    if ( sg_NumAudience() == 0)
     {
         cp();
         con << tOutput("$online_activity_napping") << "\n";
@@ -1582,7 +1600,7 @@ void sg_HostGame(){
             sn_BasicNetworkSystem.Select( 1.0f );
 
             // std::cout the players who are logged in:
-            numPlayers = sg_NumUsers();
+            numPlayers = sg_NumAudience();
             /*
             			for (int i = se_PlayerNetIDs.Len()-1; i>=0; i--)
             				if (se_PlayerNetIDs(i)->IsAuth())
@@ -1598,7 +1616,7 @@ void sg_HostGame(){
             }
         }
 
-        if (sg_NumUsers() <= 0 && ded_idle > 0.0f &&
+        if (sg_NumAudience() <= 0 && ded_idle > 0.0f &&
                 tSysTimeFloat()>= startTime + ded_idle * 3600 )
         {
             sg_Timestamp();
@@ -3352,7 +3370,7 @@ void gGame::StateUpdate(){
                 // save current players into a file
                 cp();
 
-                if ( sg_NumUsers() <= 0 )
+                if ( sg_NumAudience() <= 0 )
                     goon = 0;
 
                 Analysis(0);
@@ -3819,7 +3837,7 @@ void gGame::Analysis(REAL time){
 
 #ifdef DEDICATED
     //activeHumans
-    if (sg_NumUsers() <= 0)
+    if (sg_NumAudience() <= 0)
         goon = false;
 #endif
 
