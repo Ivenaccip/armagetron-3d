@@ -3188,6 +3188,7 @@ void gGame::StateUpdate(){
                     }
                     sg_newMatchWriter << st_GetCurrentTime("%Y-%m-%d %H:%M:%S %Z");
                     sg_newMatchWriter.write();
+                    gArena::OnNewMatch3D();
                     gPlayLog::MatchStart();
                 }
             }
@@ -4442,6 +4443,7 @@ void gGame::StartNewMatchNow(){
         {
             sg_newMatchWriter << st_GetCurrentTime("%Y-%m-%d %H:%M:%S %Z");
             sg_newMatchWriter.write();
+            gArena::OnNewMatch3D();
             gPlayLog::MatchStart();
         }
         se_sendEventNotification(tString("New match"), tString("Starting a new match"));

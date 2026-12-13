@@ -103,6 +103,9 @@ public:
     //! number of raised surfaces
     int SurfaceCount() const { return static_cast< int >( surfaces_.size() ); }
 
+    //! changes every time surfaces are added or removed (for caches)
+    int Revision() const { return revision_; }
+
     //! access a surface
     eTerrainSurface const & Surface( int i ) const { return surfaces_[i]; }
 
@@ -167,6 +170,7 @@ private:
     std::vector< eTerrainSurface > surfaces_;
     bool verticalPlay_ = false;
     int  sunkenCount_ = 0;  //!< number of sunken surfaces
+    int  revision_ = 0;     //!< counts changes of the surfaces
 
     //! height of the highest sunken surface containing p (tolerant), -1 if none; index in index
     REAL ValleyHeight( eCoord const & p, REAL zMax, int & index ) const;

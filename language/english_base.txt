@@ -1665,6 +1665,8 @@ game_menu_drift_on_text	Yes
 game_menu_drift_on_help	Hold Drift while turning to cut the corner. Assign the key in the player's key setup.
 game_menu_arena3d_valleys_text		Valleys
 game_menu_arena3d_valleys_help		A deep bowl in the middle and four shallow dips in the corners, sunk into the ground. With slope inertia on, driving down speeds you up and climbing out slows you down.
+game_menu_arena3d_procedural_text		Procedural
+game_menu_arena3d_procedural_help		A new arena for every match: hills and valleys made of ramps and terraces, generated from a random seed. The console shows the seed; ARENA_SEED with that number repeats the arena.
 game_menu_slope_text		Slope inertia:
 game_menu_slope_help		Ramps pull on the cycle: going down speeds it up, going up slows it down. No effect on flat ground.
 game_menu_slope_off_text	No

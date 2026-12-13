@@ -39,6 +39,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eRectangle.h"
 #include "gCycle.h"
 #include "eTerrain.h"
+#include "gArenaGen.h"
+#include "gGame.h"
 #include "tConsole.h"
 #include "tConfiguration.h"
 #include <sstream>
@@ -78,6 +80,9 @@ struct gArena3DPreset
     char const * surfaces; // nullptr: leave ARENA_SURFACES and CYCLE_JUMP alone
     bool jump;
 };
+
+// marks the procedural preset: a new arena is generated for every match
+static char const sg_procedural3D[] = "procedural";
 
 static gArena3DPreset const sg_arena3DPresets[] =
 {
@@ -139,7 +144,20 @@ static gArena3DPreset const sg_arena3DPresets[] =
       "130,370,0/130,470,0/95,435,-3/95,405,-3;"
       "130,470,0/30,470,0/65,435,-3/95,435,-3;"
       "30,470,0/30,370,0/65,405,-3/65,435,-3", true },
+    // procedural: hills and valleys made of ramps, a new arena for every match
+    { "$game_menu_arena3d_procedural_text", "$game_menu_arena3d_procedural_help", sg_procedural3D, true },
 };
+
+// 3D fork: seed of procedural arenas. 0: a new random arena every match;
+// any other number: always the arena of that seed
+static int sg_arenaSeed = 0;
+static tSettingItem<int> sg_arenaSeedConf( "ARENA_SEED", sg_arenaSeed );
+
+// seed of the procedural arena in use (0: none)
+static unsigned int sg_arenaSeedUsed = 0;
+
+// the ARENA_SURFACES text of the procedural arena in use
+static std::string sg_proceduralSurfaces;
 
 int gArena::Num3DPresets()
 {
@@ -162,6 +180,45 @@ static void sg_LoadSettingLine( std::string const & line )
     tConfItemBase::LoadLine( s );
 }
 
+// generates a procedural arena and puts it into ARENA_SURFACES
+static void sg_GenerateProcedural3D()
+{
+    unsigned int seed = sg_arenaSeed;
+    if ( seed == 0 )
+    {
+        // recorded random numbers, so playing back a recording gives the same arena
+        seed = 1 + static_cast< unsigned int >( tRandomizer::GetInstance().Get( 1000000000 ) );
+    }
+    sg_arenaSeedUsed = seed;
+    sg_proceduralSurfaces = gArenaGen::Generate( seed );
+
+    tCurrentAccessLevel level( tAccessLevel_Owner, true );
+    sg_LoadSettingLine( std::string( "ARENA_SURFACES " ) + sg_proceduralSurfaces );
+    con << "3D arena: procedural, seed " << static_cast< int >( seed ) << " (ARENA_SEED " << static_cast< int >( seed ) << " repeats it).\n";
+}
+
+static bool sg_IsProcedural3D( int preset )
+{
+    return preset > 0 && preset < gArena::Num3DPresets() && sg_arena3DPresets[ preset ].surfaces == sg_procedural3D;
+}
+
+void gArena::OnNewMatch3D()
+{
+    if ( sg_currentSettings && sg_IsProcedural3D( sg_currentSettings->arena3D ) )
+    {
+        sg_GenerateProcedural3D();
+    }
+}
+
+unsigned int gArena::Seed3D()
+{
+    if ( sg_arenaSeedUsed && std::string( sg_arenaSurfaces.c_str() ) == sg_proceduralSurfaces )
+    {
+        return sg_arenaSeedUsed;
+    }
+    return 0;
+}
+
 void gArena::Apply3DPreset( int preset )
 {
     if ( preset <= 0 || preset >= Num3DPresets() )
@@ -171,6 +228,22 @@ void gArena::Apply3DPreset( int preset )
     gArena3DPreset const & p = sg_arena3DPresets[ preset ];
     if ( !p.surfaces )
     {
+        return;
+    }
+
+    if ( p.surfaces == sg_procedural3D )
+    {
+        // keep the arena of the running match; make one if there is none yet
+        // (new ones come with every new match, see OnNewMatch3D)
+        if ( sg_proceduralSurfaces.empty() || std::string( sg_arenaSurfaces.c_str() ) != sg_proceduralSurfaces )
+        {
+            sg_GenerateProcedural3D();
+        }
+        if ( sg_CycleJumpEnabled() != p.jump )
+        {
+            tCurrentAccessLevel level( tAccessLevel_Owner, true );
+            sg_LoadSettingLine( p.jump ? "CYCLE_JUMP 1" : "CYCLE_JUMP 0" );
+        }
         return;
     }
 

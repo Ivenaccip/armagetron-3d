@@ -154,11 +154,13 @@ void eTerrain::Clear()
 {
     surfaces_.clear();
     sunkenCount_ = 0;
+    ++revision_;
 }
 
 int eTerrain::AddSurface( eTerrainSurface const & surface )
 {
     surfaces_.push_back( surface );
+    ++revision_;
     if ( surface.Sunken() )
     {
         ++sunkenCount_;

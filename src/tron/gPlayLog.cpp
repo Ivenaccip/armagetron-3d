@@ -316,6 +316,7 @@ static void sg_EnsureRound()
          << ",\"ronda\":" << s_round
          << ",\"fecha\":" << Quote( st_GetCurrentTime( "%Y-%m-%d %H:%M:%S" ).c_str() )
          << ",\"arena\":" << Quote( ArenaName().c_str() )
+         << ",\"semilla\":" << gArena::Seed3D()
          << ",\"superficies\":" << terrain.SurfaceCount()
          << ",\"valles\":" << ( terrain.HasValleys() ? "true" : "false" )
          << ",\"bots\":" << bots << ",\"humanos\":" << humans

@@ -1061,6 +1061,8 @@ game_menu_drift_on_text       Sí
 game_menu_drift_on_help       Mantén Derrapar al girar para cortar la esquina. Asigna la tecla en la configuración de teclas del jugador.
 game_menu_arena3d_valleys_text Valles
 game_menu_arena3d_valleys_help Un tazón hondo en el centro y cuatro hondonadas en las esquinas, hundidos en el piso. Con la inercia en rampas, bajar te acelera y salir te frena.
+game_menu_arena3d_procedural_text Procedural
+game_menu_arena3d_procedural_help Una arena nueva en cada partida: colinas y valles hechos de rampas y terrazas, generados a partir de una semilla al azar. La consola muestra la semilla; ARENA_SEED con ese número repite la arena.
 game_menu_slope_text          Inercia en rampas:
 game_menu_slope_help          Las rampas jalan la moto: bajar la acelera, subir la frena. En terreno plano no cambia nada.
 game_menu_slope_off_text      No

@@ -80,6 +80,8 @@ public:
     static char const * Preset3DText( int preset );
     static char const * Preset3DHelp( int preset );
     static void         Apply3DPreset( int preset );
+    static void         OnNewMatch3D();        //!< a new match starts: new procedural arena if that preset is chosen
+    static unsigned int Seed3D();              //!< seed of the procedural arena in use (0: none)
     static float    GetSizeMultiplier();
 
     void RemoveAllSpawn();

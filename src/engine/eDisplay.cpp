@@ -56,6 +56,7 @@ static tSettingItem<REAL> f_m("FLOOR_MIRROR_INT",sr_floorMirror_strength);
 #include "tDirectories.h"
 #include "eRectangle.h"
 #include "eTerrain.h"
+#include <cmath>
 #include "eFloor.h"
 #include "tSysTime.h"
 #include <map>
@@ -112,6 +113,62 @@ struct eTerrainFade
 static bool se_UnderSurface( eTerrainSurface const & s, eCoord const & p, REAL z )
 {
     return s.Contains( p ) && z + .5 < s.PlaneHeight( p );
+}
+
+// 3D fork: which edges of a surface continue into another surface at the same
+// height (inside a hill made of several pieces)? Computed once per terrain.
+static std::vector< char > const & se_SharedEdges( eTerrain const & terrain, int surface )
+{
+    static std::vector< std::vector< char > > shared;
+    static int revision = -1;
+    if ( revision != terrain.Revision() || static_cast< int >( shared.size() ) != terrain.SurfaceCount() )
+    {
+        revision = terrain.Revision();
+        int count = terrain.SurfaceCount();
+        shared.assign( count, std::vector< char >() );
+        for ( int i = 0; i < count; ++i )
+        {
+            eTerrainSurface const & s = terrain.Surface( i );
+            std::vector< eCoord > const & polygon = s.Polygon();
+            shared[i].assign( polygon.size(), 0 );
+            for ( size_t j = 0; j < polygon.size(); ++j )
+            {
+                eCoord middle = ( polygon[j] + polygon[ ( j + 1 ) % polygon.size() ] ) * .5;
+                for ( int k = 0; k < count && !shared[i][j]; ++k )
+                {
+                    eTerrainSurface const & other = terrain.Surface( k );
+                    if ( k == i || std::fabs( other.PlaneHeight( middle ) - s.PlaneHeight( middle ) ) > .01 )
+                    {
+                        continue;
+                    }
+                    // is the middle of the edge on one of the other surface's edges?
+                    std::vector< eCoord > const & op = other.Polygon();
+                    for ( size_t m = 0; m < op.size(); ++m )
+                    {
+                        eCoord a = op[m];
+                        eCoord e = op[ ( m + 1 ) % op.size() ] - a;
+                        REAL len2 = e.NormSquared();
+                        REAL t = len2 > 0 ? eCoord::F( e, middle - a ) / len2 : 0;
+                        if ( t < 0 || t > 1 )
+                        {
+                            continue;
+                        }
+                        if ( ( middle - ( a + e * t ) ).NormSquared() < 1E-4 )
+                        {
+                            shared[i][j] = 1;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    static std::vector< char > none;
+    if ( surface < 0 || surface >= static_cast< int >( shared.size() ) )
+    {
+        return none;
+    }
+    return shared[ surface ];
 }
 
 // 3D fork: is the camera down in a valley, below the level of the ground?
@@ -350,11 +407,17 @@ static void se_RenderTerrain( eCamera const * cam )
         }
         glEnd();
 
-        // faint sides down to the ground, so a platform reads as a block
+        // faint sides down to the ground, so a platform reads as a block;
+        // not where the surface continues into another one (inside hills)
+        std::vector< char > const & shared = se_SharedEdges( terrain, i );
         glColor4f( cr, cg, cb, .12f * keep );
         glBegin( GL_QUADS );
         for ( size_t j = 0; j < polygon.size(); ++j )
         {
+            if ( shared[j] )
+            {
+                continue;
+            }
             eCoord const & p = polygon[j];
             eCoord const & q = polygon[ ( j + 1 ) % polygon.size() ];
             glVertex3f( p.x, p.y, 0 );
@@ -376,8 +439,15 @@ static void se_RenderTerrain( eCamera const * cam )
         glLineWidth( 1 );
         glColor4f( cr, cg, cb, .5f * keep );
         glBegin( GL_LINES );
-        for ( auto const & p: polygon )
+        for ( size_t j = 0; j < polygon.size(); ++j )
         {
+            // posts only on the outside corners of a block
+            size_t before = ( j + polygon.size() - 1 ) % polygon.size();
+            if ( shared[j] || shared[before] )
+            {
+                continue;
+            }
+            eCoord const & p = polygon[j];
             glVertex3f( p.x, p.y, 0 );
             glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
         }
