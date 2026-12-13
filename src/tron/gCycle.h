@@ -401,6 +401,7 @@ private:
     eVerticalState vertical_;       //!< flight parabola, valid while airborne
     REAL z3d_ = 0;                  //!< current height of the cycle base
     bool fellIntoVoid3d_ = false;   //!< fell through an open hole and is to die
+    bool diedInVoid3d_ = false;     //!< the death being processed is a fall into the void
     int  support3d_ = -1;           //!< index of the supporting surface (-1: ground)
     REAL nextJump3d_ = -1E+20;      //!< earliest time of the next jump
     REAL nextFlightCheckpoint3d_ = 0; //!< next time a wall checkpoint is set while flying

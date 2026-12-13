@@ -104,6 +104,16 @@ public:
 };
 static eInitForbidCamera se_initForbid;
 
+// 3D fork: the view key only switches between the two views that work in 3D: the one
+// behind the cycle (custom) and the one from the cycle (internal)
+static bool se_twoViews3D = true;
+static tConfItem<bool> se_twoViews3DConf( "CAMERA_TWO_VIEWS_3D", se_twoViews3D );
+
+static bool se_KeptView3D( eCamMode mode )
+{
+    return !se_twoViews3D || mode == CAMERA_CUSTOM || mode == CAMERA_IN;
+}
+
 // forbid smart camera
 static nSettingItem<bool> a_s
 ("CAMERA_FORBID_SMART",
@@ -670,6 +680,11 @@ eCamera::eCamera(eGrid *g, rViewport *view,ePlayerNetID *p,
       if (p->pID>=0)
       localPlayer=playerConfig[p->pID];
     */
+    // 3D fork: start in one of the two kept views
+    if ( !se_KeptView3D( mode ) )
+    {
+        mode = CAMERA_CUSTOM;
+    }
     MyInit();
 
     // dummy timestep to get things set up
@@ -780,7 +795,8 @@ void eCamera::SwitchView(){
     }
     while ((!imp && count > CAMERA_COUNT && localPlayer && !localPlayer->allowCam[mode])
             || (count >0 && !global_imp && forbid_camera[mode] &&
-                (bool( netPlayer ) && netPlayer->Object()==Center())));
+                (bool( netPlayer ) && netPlayer->Object()==Center()))
+            || (count > 0 && !se_KeptView3D( mode )));
 
     if ( mode == CAMERA_IN || mode == CAMERA_CUSTOM || mode == CAMERA_SERVER_CUSTOM )
         rise=0;

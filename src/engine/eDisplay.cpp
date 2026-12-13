@@ -98,6 +98,12 @@ static REAL se_FloorAlpha3D()
     return se_floorAlpha3D;
 }
 
+// 3D fork: platforms are drawn solid (dark, with a grid and bright borders), so the
+// ones in front hide what is behind and below them, like real floors; see-through
+// platforms show every floor at once, which gets hard to read
+static bool se_terrainSolid3D = true;
+static tConfItem<bool> se_terrainSolid3DConf( "TERRAIN_SOLID_3D", se_terrainSolid3D );
+
 // 3D fork: platforms you are under fade away, so they don't hide what is around you
 static bool se_terrainFadeUnder = true;
 static tConfItem<bool> se_terrainFadeUnderConf( "TERRAIN_FADE_UNDER", se_terrainFadeUnder );
@@ -455,14 +461,42 @@ static void se_RenderTerrain( eCamera const * cam )
     glEnable( GL_BLEND );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
-    // the decks are see-through, so they must not hide walls and cycles drawn after them
-    glDepthMask( GL_FALSE );
+    REAL spacing = se_GridSize();
+
+    // solid platforms first (they write depth and hide what is behind them), then the
+    // see-through ones: all of them in the classic look, or the ones faded because
+    // the camera or the cycle is under them
+    for ( int pass = 0; pass < 2; ++pass )
+    {
+    bool solidPass = pass == 0;
+    if ( solidPass && !se_terrainSolid3D )
+    {
+        continue;
+    }
+    glDepthMask( solidPass ? GL_TRUE : GL_FALSE );
 
     for ( int i = 0; i < terrain.SurfaceCount(); ++i )
     {
         eTerrainSurface const & surface = terrain.Surface( i );
         std::vector< eCoord > const & polygon = surface.Polygon();
         if ( polygon.size() < 3 || surface.Sunken() || surface.IsHole() )
+        {
+            continue;
+        }
+
+        // faded surfaces are almost see-through. Solid ones are those seen from above;
+        // from below (the camera lower than the platform, like from the cycle) a solid
+        // underside would hide everything beyond it, so those stay see-through
+        GLfloat f = fade.fade[i];
+        GLfloat keep = 1 - .8f * f;
+        REAL lowest = 1E+20;
+        for ( auto const & p: polygon )
+        {
+            lowest = std::min( lowest, surface.PlaneHeight( p ) );
+        }
+        bool fromAbove = !cam || cam->CameraZ() > lowest + .2;
+        bool solid = se_terrainSolid3D && f < .5f && fromAbove;
+        if ( solid != solidPass )
         {
             continue;
         }
@@ -497,12 +531,16 @@ static void se_RenderTerrain( eCamera const * cam )
         GLfloat cr, cg, cb;
         se_TerrainColor( height, cr, cg, cb );
 
-        // faded surfaces are almost see-through
-        GLfloat f = fade.fade[i];
-        GLfloat keep = 1 - .8f * f;
-
-        // the deck itself, filled in its color (convex polygons are drawn correctly)
-        glColor4f( cr, cg, cb, .3f * keep );
+        // the deck itself (convex polygons are drawn correctly): solid and dark, or
+        // filled in its color and see-through
+        if ( solid )
+        {
+            glColor4f( cr * .2f, cg * .2f, cb * .2f, 1 );
+        }
+        else
+        {
+            glColor4f( cr, cg, cb, .3f * keep );
+        }
         glBegin( GL_TRIANGLE_FAN );
         for ( auto const & p: polygon )
         {
@@ -510,10 +548,20 @@ static void se_RenderTerrain( eCamera const * cam )
         }
         glEnd();
 
-        // faint sides down to the ground, so a platform reads as a block;
-        // not where the surface continues into another one (inside hills)
+        // sides, not where the surface continues into another one (inside hills). See-through
+        // platforms get faint sides down to the ground, so they read as blocks. Solid ones
+        // that float (cycles drive under them) get only a slab edge, so the space below
+        // stays open and doesn't look like a wall; ramps from the ground stay wedges.
         std::vector< char > const & shared = se_SharedEdges( terrain, i );
-        glColor4f( cr, cg, cb, .12f * keep );
+        REAL const slab = solid && lowest > 2 ? .45 : -1;
+        if ( solid )
+        {
+            glColor4f( cr * .12f, cg * .12f, cb * .12f, 1 );
+        }
+        else
+        {
+            glColor4f( cr, cg, cb, .12f * keep );
+        }
         glBegin( GL_QUADS );
         for ( size_t j = 0; j < polygon.size(); ++j )
         {
@@ -523,12 +571,23 @@ static void se_RenderTerrain( eCamera const * cam )
             }
             eCoord const & p = polygon[j];
             eCoord const & q = polygon[ ( j + 1 ) % polygon.size() ];
-            glVertex3f( p.x, p.y, 0 );
-            glVertex3f( q.x, q.y, 0 );
-            glVertex3f( q.x, q.y, surface.PlaneHeight( q ) );
-            glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
+            REAL hp = surface.PlaneHeight( p ), hq = surface.PlaneHeight( q );
+            glVertex3f( p.x, p.y, slab > 0 ? hp - slab : 0 );
+            glVertex3f( q.x, q.y, slab > 0 ? hq - slab : 0 );
+            glVertex3f( q.x, q.y, hq );
+            glVertex3f( p.x, p.y, hp );
         }
         glEnd();
+
+        // a grid on solid platforms, like the floor, so speed and position read on them
+        if ( solid )
+        {
+            glDepthMask( GL_FALSE );
+            glLineWidth( 1 );
+            glColor4f( cr, cg, cb, .35f );
+            se_RenderSurfaceGrid( surface, spacing );
+            glDepthMask( GL_TRUE );
+        }
 
         // its bright border, and posts down to the ground for depth perception
         glLineWidth( 2.5f - f );
@@ -563,6 +622,7 @@ static void se_RenderTerrain( eCamera const * cam )
             glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
         }
         glEnd();
+    }
     }
 
     glDepthMask( GL_TRUE );

@@ -229,6 +229,8 @@ nNetObjectDescriptorBase const & gAITeam::DoGetDescriptor() const
 }
 
 // fill empty team positions with AI players
+int gAITeam::teamSize3D = 0;
+
 void gAITeam::BalanceWithAIs(bool balanceWithAIs)
 {
     // set correct team number
@@ -254,6 +256,12 @@ void gAITeam::BalanceWithAIs(bool balanceWithAIs)
         {
             maxP = humans;
         }
+    }
+
+    // 3D fork, blue against red: the bots fill both teams up to the same size
+    if ( teamSize3D > maxP )
+    {
+        maxP = teamSize3D;
     }
 
     // make sure all teams have equal number

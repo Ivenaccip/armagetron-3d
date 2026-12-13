@@ -1075,6 +1075,13 @@ game_menu_twoteams_off_text   Libre
 game_menu_twoteams_off_help   Se usan los ajustes de equipos de siempre.
 game_menu_twoteams_on_text    Azules contra rojos
 game_menu_twoteams_on_help    Dos equipos: tú eres azul y el enemigo es rojo. Los bots completan los equipos y cada quien lleva el color de su equipo.
+countdown_go_3d               ¡YA!
+announce_crashed_3d           Chocaste
+announce_fell_3d              Caíste al vacío
+announce_killed_by_3d         Te eliminó \1
+announce_teammate_wall_3d     Chocaste con la estela de \1
+announce_you_killed_3d        Eliminaste a \1
+announce_teamkill_3d          Eliminaste a tu compañero \1
 pref_playlog_text             Guardar mis partidas:
 pref_playlog_help             Escribe un diario de partidas (rondas, tus acciones y lo que ve tu moto, diez veces por segundo) en la carpeta partidas de los datos del juego, un archivo por día. Son datos para entrenar bots más adelante.
 

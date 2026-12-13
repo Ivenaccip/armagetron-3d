@@ -70,9 +70,15 @@ void rConsole::DisplayAtNewline(){
     autoDisplayAtSwap=sw;
 }
 
-REAL centerMessageY=0;
+// CM_LOCY is still read (old configuration files have it), but the 3D fork puts the
+// messages in the middle of the screen, between the score and the cycle, with its own
+// setting, so old values that put them low on the screen don't apply any more
+static REAL sr_oldCenterMessageY=0;
+static tConfItem<REAL> cmlocy("CM_LOCY",sr_oldCenterMessageY);
+REAL centerMessageY=.3;
+static tConfItem<REAL> cmlocy3D("CENTER_MESSAGE_Y_3D",centerMessageY);
 
-static tConfItem<REAL> cmlocy("CM_LOCY",centerMessageY);
+bool sr_hideConsoleText3D = false;
 
 static int sr_columns = 0;
 static tConfItem<int> sr_columnsConf("CONSOLE_COLUMNS",sr_columns);
@@ -186,7 +192,7 @@ void rConsole::Render(){
             sr_ResetRenderState(true);
         }
 
-        if (sr_textOut || rForceTextCallback::ForceText()){
+        if ((sr_textOut && !sr_hideConsoleText3D) || rForceTextCallback::ForceText()){
             if (lastCustomTimeout<Time-5 &&
                     lastTimeout+timeout<Time && currentTop<currentIn){
                 currentTop++;

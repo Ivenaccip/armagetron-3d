@@ -92,6 +92,11 @@ public:
 
 extern rConsole sr_con; // where all the output is directed to
 
+//! 3D fork: set by the game while a round is played alone with the cabina HUD; the
+//! console lines at the top of the screen are hidden then (what matters to the player
+//! is announced in the middle of the screen instead)
+extern bool sr_hideConsoleText3D;
+
 #ifdef DEDICATED
 void sr_Read_stdin();
 #endif

@@ -545,9 +545,11 @@ void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
             r = .95; g = .3; b = .78;
         }
     }
+    // 3D fork: no blue or red above the ground, those are the team colors: ramps
+    // white, first floor amber, second floor green
     else if ( height <= 1.8 )
     {
-        r = .25; g = .55; b = 1;
+        r = .82; g = .86; b = .92;
     }
     else if ( height <= 3 )
     {
@@ -555,6 +557,6 @@ void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
     }
     else
     {
-        r = 1; g = .38; b = .36;
+        r = .35; g = 1; b = .55;
     }
 }

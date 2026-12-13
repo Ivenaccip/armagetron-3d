@@ -2988,6 +2988,7 @@ bool gCycle::Timestep(REAL currentTime){
     if ( fellIntoVoid3d_ )
     {
         fellIntoVoid3d_ = false;
+        diedInVoid3d_ = true;
         if ( Alive() && sn_GetNetState() != nCLIENT )
         {
             KillAt( pos );
@@ -3462,6 +3463,47 @@ void gCycle::Die( REAL time )
 }
 
 static eLadderLogWriter sg_deathFragWriter( "DEATH_FRAG", true, "prey hunter" );
+
+// 3D fork: deaths that concern the player at this computer are announced in the
+// middle of the screen (the console at the top is hidden while playing alone)
+static bool sg_LocalHuman3D( ePlayerNetID const * player )
+{
+    return player && player->IsHuman() && player->Owner() == sn_myNetID;
+}
+
+static void sg_AnnounceDeath3D( ePlayerNetID * prey, ePlayerNetID * hunter, bool fellIntoVoid )
+{
+    if ( sn_GetNetState() != nSTANDALONE || !prey )
+    {
+        return;
+    }
+    tColoredString preyName, hunterName;
+    preyName << *prey << tColoredString::ColorString( 1, 1, 1 );
+    if ( hunter )
+    {
+        hunterName << *hunter << tColoredString::ColorString( 1, 1, 1 );
+    }
+    if ( sg_LocalHuman3D( prey ) )
+    {
+        if ( !hunter || hunter == prey )
+        {
+            con.CenterDisplay( tString( tOutput( fellIntoVoid ? "$announce_fell_3d" : "$announce_crashed_3d" ) ), 2.5, 1, .55, .5 );
+        }
+        else if ( hunter->CurrentTeam() == prey->CurrentTeam() )
+        {
+            con.CenterDisplay( tString( tOutput( "$announce_teammate_wall_3d", hunterName ) ), 2.5, 1, .55, .5 );
+        }
+        else
+        {
+            con.CenterDisplay( tString( tOutput( "$announce_killed_by_3d", hunterName ) ), 2.5, 1, .55, .5 );
+        }
+    }
+    else if ( hunter && hunter != prey && sg_LocalHuman3D( hunter ) )
+    {
+        bool teammate = hunter->CurrentTeam() == prey->CurrentTeam();
+        con.CenterDisplay( tString( tOutput( teammate ? "$announce_teamkill_3d" : "$announce_you_killed_3d", preyName ) ), 2, .55, 1, .6 );
+    }
+}
 static eLadderLogWriter sg_deathSuicideWriter( "DEATH_SUICIDE", true, "player" );
 static eLadderLogWriter sg_deathTeamkillWriter("DEATH_TEAMKILL", true, "prey hunter" );
 
@@ -3495,6 +3537,10 @@ void gCycle::KillAt( const eCoord& deathPos){
 
     // 3D fork: game diary
     gPlayLog::Death( this, lastTime, hunter );
+
+    // 3D fork: what happened to you, in the middle of the screen
+    sg_AnnounceDeath3D( Player(), hunter, diedInVoid3d_ );
+    diedInVoid3d_ = false;
 
 #ifdef KRAWALL_SERVER_LEAGUE
     if (    hunter           && Player()          &&

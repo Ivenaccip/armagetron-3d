@@ -1163,7 +1163,24 @@ void init_game_objects(eGrid *grid){
     if (sn_GetNetState()!=nCLIENT)
     {
         // update team settings
-        gAIPlayer::SetNumberOfAIs(sg_currentSettings->numAIs,
+        // 3D fork, blue against red: no separate team of bots (it would be a third team);
+        // the bots go into the two teams instead, evenly: you and your bots against theirs
+        int freeAIs = sg_currentSettings->numAIs;
+        gAITeam::teamSize3D = 0;
+        if ( sg_currentSettings->twoTeams )
+        {
+            int humans = 0;
+            for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+            {
+                if ( se_PlayerNetIDs( i )->IsHuman() && se_PlayerNetIDs( i )->NextTeam() )
+                {
+                    ++humans;
+                }
+            }
+            gAITeam::teamSize3D = std::max( 1, ( humans + freeAIs + 1 ) / 2 );
+            freeAIs = 0;
+        }
+        gAIPlayer::SetNumberOfAIs(freeAIs,
                                   sg_currentSettings->minPlayers,
                                   sg_currentSettings->AI_IQ);
 
@@ -4604,6 +4621,11 @@ bool gGame::GameLoop(bool input){
     REAL gtime=0;
     REAL time=0;
     se_SyncGameTimer();
+#ifndef DEDICATED
+    // 3D fork: playing alone with the cabina HUD, the console lines at the top are hidden
+    // during the round; what concerns the player is announced in the middle instead
+    sr_hideConsoleText3D = state == GS_PLAY && sg_hud3D && sn_GetNetState() == nSTANDALONE;
+#endif
     if (state==GS_PLAY){
         if ( netstate != sn_GetNetState() )
         {
@@ -4620,7 +4642,14 @@ bool gGame::GameLoop(bool input){
         if (cd>=0 && cd<PREPARE_TIME && cd!=lastcountdown && se_mainGameTimer && se_mainGameTimer->IsSynced() ){
             lastcountdown=cd;
             tString s;
-            s << cd;
+            if ( cd > 0 )
+            {
+                s << cd;
+            }
+            else
+            {
+                s << tOutput( "$countdown_go_3d" );   // 3D fork: "Go!" instead of 0
+            }
 
             switch (cd) {
             case 3:

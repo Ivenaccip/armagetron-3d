@@ -1679,6 +1679,13 @@ game_menu_twoteams_off_text	Free
 game_menu_twoteams_off_help	The usual team settings apply.
 game_menu_twoteams_on_text	Blue vs red
 game_menu_twoteams_on_help	Two teams: you are blue, the enemy is red. Bots even out the teams and everyone wears their team's color.
+countdown_go_3d		Go!
+announce_crashed_3d		You crashed
+announce_fell_3d		You fell into the void
+announce_killed_by_3d		\1 got you
+announce_teammate_wall_3d	You hit your teammate \1's trail
+announce_you_killed_3d		You got \1
+announce_teamkill_3d		You got your teammate \1
 pref_playlog_text		Save my games:
 pref_playlog_help		Writes a game diary (rounds, your actions and what your cycle sees, ten times a second) to the partidas folder of your game data, one file per day. Data for training AI players later.
 
