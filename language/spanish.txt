@@ -800,7 +800,7 @@ hud3d_speed                   velocidad
 hud3d_rubber                  Goma
 hud3d_nitro                   Nitro
 hud3d_brake                   Freno
-hud3d_score                   Tú \1  ·  Mejor \2  ·  Rivales \3
+hud3d_score                   Tú \1  ·  Mejor \2
 hud3d_info                    \5  ·  \1 FPS  ·  ping \2 ms  ·  más rápido: \3 (\4)
 pref_hud3d_text               Pantalla tipo cabina
 pref_hud3d_help               Tablero de velocidad con arcos de goma, nitro y freno, marcador arriba y un radar con tu flecha. Apagada: la pantalla clásica.

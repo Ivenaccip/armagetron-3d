@@ -172,7 +172,9 @@ void rConsole::Render(){
             REAL len=sr_centerString.LongestLine();
             REAL lines=(REAL)(sr_centerString.Count('\n')+1);
 
-            REAL space = 1.6;
+            // 3D fork: at most the middle of the screen, so long messages don't run
+            // into the radar in the top right corner
+            REAL space = 1.15;
             REAL needed = width * len;
             if (needed > space) {
                 width *= space/needed;

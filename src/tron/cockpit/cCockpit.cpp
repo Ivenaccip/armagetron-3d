@@ -964,13 +964,11 @@ void cCockpit::RenderCabina3D( REAL top )
         DisplayText( cx + .185, cy - .15, .036, label.c_str(), sr_fontCockpit, -1 );
     }
 
-    // ---------- the score, top centre ----------
+    // ---------- the score, top centre (the teams are on the rim of the radar) ----------
     {
         ePlayerNetID * me = GetCurrentOrFocusedPlayer();
         int mine = me ? me->TotalScore() : 0;
         int best = 0;
-        int enemies = 0;
-        eTeam * team = me ? me->CurrentTeam() : 0;
         for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
         {
             ePlayerNetID * p = se_PlayerNetIDs( i );
@@ -978,16 +976,11 @@ void cCockpit::RenderCabina3D( REAL top )
             {
                 best = p->Score();
             }
-            if ( p->Object() && p->Object()->Alive() && p->CurrentTeam() != team )
-            {
-                ++enemies;
-            }
         }
         char const * mineColor = mine > best ? "0x60ff80" : ( mine == best ? "0xffd060" : "0xffffff" );
         tOutput score;
         score.SetTemplateParameter( 1, hud3d_Colored( mineColor, mine ) );
         score.SetTemplateParameter( 2, best );
-        score.SetTemplateParameter( 3, hud3d_Colored( "0xff8070", enemies ) );
         score << "$hud3d_score";
         tString text( score );
 
@@ -1171,6 +1164,101 @@ void cCockpit::RenderCabina3D( REAL top )
         glLineWidth( 1.5 );
         hud3d_Circle( rx, ry, rad );
         glLineWidth( 1 );
+
+        // ---------- the teams, on the lower rim of the radar ----------
+        // one segment per player: your team on the left (you first), the rivals on
+        // the right, both filling towards the bottom; bright while alive, dim once
+        // out. Below them, how many of each side are still alive.
+        {
+            // your own team, also while you watch someone else after dying
+            ePlayerNetID * me = m_Player && m_Player->netPlayer ? static_cast< ePlayerNetID * >( m_Player->netPlayer ) : GetCurrentOrFocusedPlayer();
+            eTeam * myTeam = me ? me->CurrentTeam() : 0;
+            struct Mark { REAL r, g, b; bool alive; };
+            std::vector< Mark > mine, rivals;
+            auto alive = []( ePlayerNetID * p )
+            {
+                return p->Object() && p->Object()->Alive();
+            };
+            auto mark = [&]( ePlayerNetID * p )
+            {
+                eTeam * team = p->CurrentTeam();
+                Mark m;
+                m.r = team ? team->R() / 15.0 : .8;
+                m.g = team ? team->G() / 15.0 : .8;
+                m.b = team ? team->B() / 15.0 : .8;
+                m.alive = alive( p );
+                return m;
+            };
+            if ( me && myTeam )
+            {
+                mine.push_back( mark( me ) );
+            }
+            for ( int i = 0; i < se_PlayerNetIDs.Len(); ++i )
+            {
+                ePlayerNetID * p = se_PlayerNetIDs( i );
+                if ( p == me || !p->CurrentTeam() )
+                {
+                    continue;
+                }
+                ( p->CurrentTeam() == myTeam ? mine : rivals ).push_back( mark( p ) );
+            }
+
+            REAL const r0 = rad + .012, r1 = rad + .026;
+            auto side = [&]( std::vector< Mark > const & marks, REAL from, REAL towards )
+            {
+                // from the side of the radar towards its bottom; up to three players get
+                // full sized segments, more share the same arc
+                size_t n = marks.size();
+                if ( n == 0 )
+                {
+                    return;
+                }
+                REAL span = towards - from;
+                REAL step = span / ( n < 3 ? 3 : n );
+                for ( size_t k = 0; k < n; ++k )
+                {
+                    REAL a = from + step * ( k + .5 );
+                    REAL half = fabs( step ) * .38;
+                    Mark const & m = marks[k];
+                    if ( m.alive )
+                    {
+                        glColor4f( m.r, m.g, m.b, .95 );
+                    }
+                    else
+                    {
+                        glColor4f( m.r * .45, m.g * .45, m.b * .45, .55 );
+                    }
+                    hud3d_Arc( rx, ry, r0, r1, a - half, a + half );
+                }
+            };
+            REAL const degree = sg_hudPi / 180;
+            side( mine, 200 * degree, 266 * degree );     // left, down to the bottom
+            side( rivals, 340 * degree, 274 * degree );   // right, down to the bottom
+
+            auto count = []( std::vector< Mark > const & marks )
+            {
+                int n = 0;
+                for ( auto const & m: marks ) n += m.alive ? 1 : 0;
+                return n;
+            };
+            auto hex = []( Mark const & m )
+            {
+                char code[16];
+                snprintf( code, sizeof( code ), "0x%02x%02x%02x",
+                          static_cast< int >( 100 + 155 * m.r ), static_cast< int >( 100 + 155 * m.g ), static_cast< int >( 100 + 155 * m.b ) );
+                return std::string( code );
+            };
+            REAL const ny = ry - rad - .062;
+            if ( !mine.empty() )
+            {
+                DisplayText( rx - .1, ny, .058, hud3d_Colored( hex( mine[0] ).c_str(), count( mine ) ).c_str(), sr_fontCockpit, 0 );
+            }
+            if ( !rivals.empty() )
+            {
+                DisplayText( rx, ny - .003, .03, "0x8890a0vs", sr_fontCockpit, 0 );
+                DisplayText( rx + .1, ny, .058, hud3d_Colored( hex( rivals[0] ).c_str(), count( rivals ) ).c_str(), sr_fontCockpit, 0 );
+            }
+        }
     }
 
     // ---------- technical details, only on request ----------
