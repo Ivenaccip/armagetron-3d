@@ -73,6 +73,13 @@ public:
     // access the size multiplier
     static float	SizeMultiplier();
     static void     SetSizeMultiplier(float mult);
+
+    // 3D fork: arena presets selectable from the game settings menu.
+    // Preset 0 keeps ARENA_SURFACES and CYCLE_JUMP as configured.
+    static int          Num3DPresets();
+    static char const * Preset3DText( int preset );
+    static char const * Preset3DHelp( int preset );
+    static void         Apply3DPreset( int preset );
     static float    GetSizeMultiplier();
 
     void RemoveAllSpawn();

@@ -1609,6 +1609,15 @@ game_menu_max_teams_help	Maximum number of teams
 game_menu_min_teams_text	Min. teams:
 game_menu_min_teams_help	Minimum number of teams
 
+game_menu_arena3d_text		3D Arena:
+game_menu_arena3d_help		Raised surfaces and jumping for this game. Pick a ready-made map, or keep what ARENA_SURFACES and CYCLE_JUMP say in your configuration.
+game_menu_arena3d_config_text		From config
+game_menu_arena3d_config_help		Uses ARENA_SURFACES and CYCLE_JUMP as they are set in the configuration files.
+game_menu_arena3d_flat_text		Flat
+game_menu_arena3d_flat_help		The classic flat arena, without raised surfaces and without jumping.
+game_menu_arena3d_plateau_text		Plateau with ramps
+game_menu_arena3d_plateau_help		A plateau 4 meters high in the middle of the arena with two ramps up to it. Jumping is on.
+
 game_menu_wallstayup_text		Wall Delay:
 game_menu_wallstayup_help		Time the walls stay up after a player got killed
 

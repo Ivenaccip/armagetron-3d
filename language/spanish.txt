@@ -773,6 +773,8 @@ input_mess_down_help          Desplaza los mensajes una página hacia abajo.
 
 input_cycle_brake_text        Freno
 input_cycle_brake_help        Decrementa tu velocidad en situaciones criticas
+input_cycle_jump_text         Saltar
+input_cycle_jump_help         Salta por encima de los muros cuando el salto está activado (arenas 3D)
 
 input_cycle_turn_right_text   Giro hacia la derecha
 input_cycle_turn_right_help   Realiza un giro de 90 grados hacia la derecha
@@ -1002,6 +1004,15 @@ game_menu_max_teams_help      Número máximo de equipos
 
 game_menu_min_teams_text      Número mín equipos:
 game_menu_min_teams_help      Número mínimo de equipos
+
+game_menu_arena3d_text        Arena 3D:
+game_menu_arena3d_help        Superficies elevadas y salto para esta partida. Elige un mapa listo o deja lo que digan ARENA_SURFACES y CYCLE_JUMP en tu configuración.
+game_menu_arena3d_config_text Según configuración
+game_menu_arena3d_config_help Usa ARENA_SURFACES y CYCLE_JUMP tal como están en los archivos de configuración.
+game_menu_arena3d_flat_text   Plano
+game_menu_arena3d_flat_help   La arena plana clásica, sin superficies elevadas y sin salto.
+game_menu_arena3d_plateau_text Meseta con rampas
+game_menu_arena3d_plateau_help Una meseta de 4 metros de alto en el centro de la arena, con dos rampas para subir. El salto está activado.
 
 game_menu_wallstayup_text     Duración de los muros:
 game_menu_wallstayup_help     Tiempo que los muros permanecen levantados después de morir un jugador

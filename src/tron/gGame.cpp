@@ -377,6 +377,7 @@ gGameSettings::gGameSettings(int a_scoreWin,
     wallsStayUpDelay = 2.0f;
     wallsLength      = -1.0f;
     explosionRadius  = 4.0f;
+    arena3D          = 0;
 }
 
 void gGameSettings::AutoAI(bool success){
@@ -536,6 +537,16 @@ void gGameSettings::Menu()
      "$game_menu_size_text",
      "$game_menu_size_help",
      sizeFactor,(REAL)-10,(REAL)10,(REAL)0.5);
+
+    uMenuItemSelection<int> arena3Dconf
+    (&GameSettings,
+     "$game_menu_arena3d_text",
+     "$game_menu_arena3d_help",
+     arena3D);
+    for ( int i = 0; i < gArena::Num3DPresets(); ++i )
+    {
+        arena3Dconf.NewChoice( gArena::Preset3DText( i ), gArena::Preset3DHelp( i ), i );
+    }
 
     uMenuItemSelection<REAL> wsuconf
     (&GameSettings,
@@ -730,6 +741,7 @@ static tConfItem<bool>   mp_tboq	("TEAM_BALANCE_ON_QUIT",		multiPlayer.enforceTe
 static tConfItem<REAL>   mp_wsu		("WALLS_STAY_UP_DELAY"	,		multiPlayer.wallsStayUpDelay);
 static tConfItem<REAL>   mp_wl		("WALLS_LENGTH"		    ,		multiPlayer.wallsLength     );
 static tConfItem<REAL>   mp_er		("EXPLOSION_RADIUS"		,		multiPlayer.explosionRadius );
+static tConfItem<int>    mp_a3d		("ARENA_3D"		,		multiPlayer.arena3D );
 
 static tSettingItem<int> sp_sw("SP_SCORE_WIN"   ,singlePlayer.scoreWin);
 static tSettingItem<int> sp_lt("SP_LIMIT_TIME"  ,singlePlayer.limitTime);
@@ -765,6 +777,7 @@ static tConfItem<bool>   sp_tboq	("SP_TEAM_BALANCE_ON_QUIT",		singlePlayer.enfor
 static tConfItem<REAL>   sp_wsu		("SP_WALLS_STAY_UP_DELAY"	,		singlePlayer.wallsStayUpDelay);
 static tConfItem<REAL>   sp_wl		("SP_WALLS_LENGTH"		    ,		singlePlayer.wallsLength     );
 static tConfItem<REAL>   sp_er		("SP_EXPLOSION_RADIUS"		,		singlePlayer.explosionRadius );
+static tConfItem<int>    sp_a3d		("SP_ARENA_3D"		,		singlePlayer.arena3D );
 
 #ifndef DEDICATED
 static void GameSettingsMP(){
@@ -1001,6 +1014,7 @@ void sg_copySettings()
     gCycle::SetExplosionRadius	( sg_currentSettings->explosionRadius 	);
     gCycle::SetSpeedMultiplier	( exponent( sg_currentSettings->speedFactor ) );
     gArena::SetSizeMultiplier 	( exponent( sg_currentSettings->sizeFactor ) );
+    gArena::Apply3DPreset       ( sg_currentSettings->arena3D );
 }
 
 void update_settings( bool const * goon )

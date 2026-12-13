@@ -40,6 +40,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gCycle.h"
 #include "eTerrain.h"
 #include "tConsole.h"
+#include "tConfiguration.h"
+#include <sstream>
+#include <string>
 
 static float sizeMultiplier = .5f;
 static nSettingItem<float> conf_mult ("REAL_ARENA_SIZE_FACTOR", sizeMultiplier);
@@ -63,6 +66,74 @@ static void sg_BuildTerrain()
     if ( !terrain.IsFlat() )
     {
         con << "3D arena: " << terrain.SurfaceCount() << " raised surfaces, jumping " << ( sg_CycleJumpEnabled() ? "on" : "off" ) << ".\n";
+    }
+}
+
+// 3D fork: arena presets for the "3D arena" menu entry. To add a map, add a line
+// here (surfaces in ARENA_SURFACES format) and its two language strings.
+struct gArena3DPreset
+{
+    char const * text;
+    char const * help;
+    char const * surfaces; // nullptr: leave ARENA_SURFACES and CYCLE_JUMP alone
+    bool jump;
+};
+
+static gArena3DPreset const sg_arena3DPresets[] =
+{
+    { "$game_menu_arena3d_config_text", "$game_menu_arena3d_config_help", nullptr, false },
+    { "$game_menu_arena3d_flat_text", "$game_menu_arena3d_flat_help", "", false },
+    { "$game_menu_arena3d_plateau_text", "$game_menu_arena3d_plateau_help",
+      "200,200,4/300,200,4/300,300,4/200,300,4;"
+      "200,140,0/300,140,0/300,200,4/200,200,4;"
+      "140,200,0/200,200,4/200,300,4/140,300,0", true },
+};
+
+int gArena::Num3DPresets()
+{
+    return sizeof( sg_arena3DPresets ) / sizeof( sg_arena3DPresets[0] );
+}
+
+char const * gArena::Preset3DText( int preset )
+{
+    return sg_arena3DPresets[ preset ].text;
+}
+
+char const * gArena::Preset3DHelp( int preset )
+{
+    return sg_arena3DPresets[ preset ].help;
+}
+
+static void sg_LoadSettingLine( std::string const & line )
+{
+    std::istringstream s( line );
+    tConfItemBase::LoadLine( s );
+}
+
+void gArena::Apply3DPreset( int preset )
+{
+    if ( preset <= 0 || preset >= Num3DPresets() )
+    {
+        return;
+    }
+    gArena3DPreset const & p = sg_arena3DPresets[ preset ];
+    if ( !p.surfaces )
+    {
+        return;
+    }
+
+    tCurrentAccessLevel level( tAccessLevel_Owner, true );
+    if ( std::string( sg_arenaSurfaces.c_str() ) != p.surfaces )
+    {
+        sg_LoadSettingLine( std::string( "ARENA_SURFACES " ) + p.surfaces );
+        if ( p.surfaces[0] == 0 )
+        {
+            sg_arenaSurfaces = "";
+        }
+    }
+    if ( sg_CycleJumpEnabled() != p.jump )
+    {
+        sg_LoadSettingLine( p.jump ? "CYCLE_JUMP 1" : "CYCLE_JUMP 0" );
     }
 }
 
