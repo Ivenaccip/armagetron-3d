@@ -143,6 +143,7 @@ hud_3d_info_help		3D: with the cabina HUD, also show a line with the clock, fram
 hud_3d_radar_range_help		3D: how far the radar of the cabina HUD reaches, in arena units
 hud_3d_radar_rotate_help	3D: 1 makes the radar of the cabina HUD turn smoothly with the player; 0 keeps it fixed like the classic map, with the player's arrow turning
 floor_alpha_3d_help		3D: how strongly the floor is drawn on arenas with platforms (1: as on flat arenas)
+terrain_fade_under_help		3D: platforms over you or your camera fade away so they don't hide what is around you (0: off)
 hud3d_speed			speed
 hud3d_rubber			Rubber
 hud3d_nitro			Nitro

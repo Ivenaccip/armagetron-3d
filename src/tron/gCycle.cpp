@@ -3122,15 +3122,18 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
 
     // animate cycle direction
     {
+        // 3D fork: while drifting, the bike sweeps round in one smooth motion
+        eCoord dirLook = drifting3d_ ? DriftLookDir3D() : dirDrive;
+
         // move it a bit closer to dirDrive
-        dir=dir+dirDrive*animts*verletSpeed_*3;
+        dir=dir+dirLook*animts*verletSpeed_*3;
 
         // if it's too far away from dirDrive, clamp it
-        eCoord dirDistance = dir - dirDrive;
+        eCoord dirDistance = dir - dirLook;
         REAL dist = dirDistance.NormSquared();
         const REAL maxDist = .8;
         if (dirDistance.NormSquared() > maxDist)
-            dir = dirDrive + dirDistance* (1/sqrt(dist/maxDist));
+            dir = dirLook + dirDistance* (1/sqrt(dist/maxDist));
 
         // normalize
         dir=dir*(1/sqrt(dir.NormSquared()));
@@ -3208,7 +3211,14 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
 
         // ODE for skew
         const REAL skewrelax=24;
-        skewDot-=128*(skew+lr/2)*animts;
+
+        // 3D fork: lean into a drift, less and less as it comes out of it
+        REAL driftLean = 0;
+        if ( drifting3d_ )
+        {
+            driftLean = .4 * driftSign3d_ * ( 1 - .6 * DriftProgress3D() );
+        }
+        skewDot-=128*(skew+lr/2-driftLean)*animts;
         skewDot/=1+skewrelax*animts;
         if (skew*skewDot>4) skewDot=4/skew;
         skew+=skewDot*animts;
@@ -3221,6 +3231,20 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
         if ( skew < -fl.hit * fac )
         {
             skew = -fl.hit * fac;
+        }
+
+        // 3D fork: sparks from the rear wheel while drifting
+        if ( drifting3d_ && animts > 0 )
+        {
+            driftSparks3d_ -= animts;
+            while ( driftSparks3d_ <= 0 )
+            {
+                driftSparks3d_ += .035;
+                eCoord rear = pos - dir * .6;
+                REAL ccw = driftFrom3d_.x * driftTo3d_.y - driftFrom3d_.y * driftTo3d_.x > 0 ? 1 : -1;
+                eCoord out = dir.Turn( 0, -ccw ) * 2 - dir * 2; // outward and back
+                new gSpark( grid, rear, out, currentTime, color_.r_, color_.g_, color_.b_, 1, .8, .3 );
+            }
         }
 
         // generate sparks
@@ -4253,6 +4277,31 @@ namespace
     auto const cycleTurnSoundVolume = 4.0f;
 }
 
+// 3D fork: how far along the diagonal the drift is (0..1)
+REAL gCycle::DriftProgress3D() const
+{
+    if ( !drifting3d_ || sg_cycleDriftLength <= 0 )
+    {
+        return 1;
+    }
+    eCoord driven = pos - driftStart3d_;
+    REAL t = sqrt( driven.x * driven.x + driven.y * driven.y ) / sg_cycleDriftLength;
+    return t > 1 ? 1 : t;
+}
+
+// 3D fork: where the bike points while drifting. It turns from the old to the new
+// direction in one sweep, nose ahead of the diagonal it drives, so the tail swings out.
+eCoord gCycle::DriftLookDir3D() const
+{
+    REAL t = DriftProgress3D();
+    REAL f = .35 + .65 * ( 1 - ( 1 - t ) * ( 1 - t ) );
+    REAL angle = atan2( driftFrom3d_.x * driftTo3d_.y - driftFrom3d_.y * driftTo3d_.x,
+                        driftFrom3d_.x * driftTo3d_.x + driftFrom3d_.y * driftTo3d_.y ) * f;
+    eCoord look = driftFrom3d_.Turn( cos( angle ), sin( angle ) );
+    REAL len = sqrt( look.NormSquared() );
+    return len > EPS ? look * ( 1 / len ) : dirDrive;
+}
+
 void gCycle::FinishDrift3D()
 {
     drifting3d_ = false;
@@ -4345,6 +4394,10 @@ bool gCycle::DoTurn(int d)
                 REAL len = sqrt( diagonal.x * diagonal.x + diagonal.y * diagonal.y );
                 if ( len > .1 )
                 {
+                    driftFrom3d_ = lastDirDrive;
+                    driftTo3d_ = dirDrive;
+                    driftSign3d_ = d > 0 ? 1 : -1;
+                    driftSparks3d_ = 0;
                     dirDrive = diagonal * ( 1 / len );
                     drifting3d_ = true;
                     driftStart3d_ = pos;

@@ -357,6 +357,7 @@ public:
     REAL Nitro3D( REAL time ) const;                       //!< jump nitro available at the given time
     REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
     REAL CamLift3D() const override;                       //!< how far the chase camera should rise (0..1)
+    REAL Base3D() const override { return z3d_; }          //!< height of the cycle base, for the display
 
     //! where a jump started now would go
     struct JumpPrediction3D
@@ -406,6 +407,12 @@ private:
     bool driftHeld3d_ = false;      //!< the drift key is held down
     bool drifting3d_ = false;       //!< cutting a corner diagonally after a drift turn
     eCoord driftStart3d_;           //!< where the diagonal started
+    eCoord driftFrom3d_;            //!< direction before the drift turn (for the look of the bike)
+    eCoord driftTo3d_;              //!< direction after the drift (for the look of the bike)
+    REAL driftSign3d_ = 0;          //!< which way the drift turns (+1/-1)
+    REAL driftSparks3d_ = 0;        //!< time until the next drift spark
+    REAL DriftProgress3D() const;   //!< how far along the diagonal the drift is (0..1)
+    eCoord DriftLookDir3D() const;  //!< where the bike points while drifting: nose leads, tail swings out
     void FinishDrift3D();           //!< ends the diagonal: turns the rest of the way and boosts
     mutable REAL edgeTestZ3d_ = -1E+20; //!< height used for wall tests while predicting a jump (-1E+20: current height)
     friend class gJumpSensor3D;

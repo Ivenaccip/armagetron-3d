@@ -795,6 +795,7 @@ hud_3d_info_help              3D: con la cabina, mostrar también una línea con l
 hud_3d_radar_range_help       3D: hasta dónde llega el radar de la cabina, en unidades de la arena
 hud_3d_radar_rotate_help      3D: 1 hace que el radar de la cabina gire suave contigo; 0 lo deja fijo como el mapa clásico y gira tu flecha
 floor_alpha_3d_help           3D: qué tan fuerte se dibuja el piso en arenas con plataformas (1: igual que en arenas planas)
+terrain_fade_under_help       3D: las plataformas que tienes encima, o encima de la cámara, se desvanecen para que veas lo que hay alrededor (0: apagado)
 hud3d_speed                   velocidad
 hud3d_rubber                  Goma
 hud3d_nitro                   Nitro

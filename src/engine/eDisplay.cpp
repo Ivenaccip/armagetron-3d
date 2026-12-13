@@ -56,6 +56,8 @@ static tSettingItem<REAL> f_m("FLOOR_MIRROR_INT",sr_floorMirror_strength);
 #include "tDirectories.h"
 #include "eRectangle.h"
 #include "eTerrain.h"
+#include "tSysTime.h"
+#include <map>
 
 #define eWall_h 4
 #define view_h 2.7
@@ -94,8 +96,25 @@ static REAL se_FloorAlpha3D()
     return se_floorAlpha3D;
 }
 
-// 3D fork: draws the raised surfaces of the arena as translucent decks
-static void se_RenderTerrain()
+// 3D fork: platforms you are under fade away, so they don't hide what is around you
+static bool se_terrainFadeUnder = true;
+static tConfItem<bool> se_terrainFadeUnderConf( "TERRAIN_FADE_UNDER", se_terrainFadeUnder );
+
+// how much each surface is faded for a camera (0: normal, 1: faded), eased over time
+struct eTerrainFade
+{
+    std::vector< REAL > fade;
+    double lastTime = -1;
+};
+
+// is p under surface s (with some head room, so driving on top of it does not count)?
+static bool se_UnderSurface( eTerrainSurface const & s, eCoord const & p, REAL z )
+{
+    return s.Contains( p ) && z + .5 < s.PlaneHeight( p );
+}
+
+// draws the raised surfaces of the arena as translucent decks
+static void se_RenderTerrain( eCamera const * cam )
 {
     eTerrain const & terrain = eTerrain::Current();
     if ( terrain.SurfaceCount() == 0 )
@@ -103,11 +122,46 @@ static void se_RenderTerrain()
         return;
     }
 
+    // which surfaces are over the camera or the object it follows?
+    static std::map< eCamera const *, eTerrainFade > fades;
+    eTerrainFade & fade = fades[ cam ];
+    if ( static_cast< int >( fade.fade.size() ) != terrain.SurfaceCount() )
+    {
+        fade.fade.assign( terrain.SurfaceCount(), 0 );
+        fade.lastTime = -1;
+    }
+    double now = tSysTimeFloat();
+    REAL dt = fade.lastTime < 0 ? 1 : now - fade.lastTime;
+    if ( dt < 0 || dt > 1 )
+    {
+        dt = 1;
+    }
+    fade.lastTime = now;
+    REAL ease = 1 - exp( -dt / .12 );
+    for ( int i = 0; i < terrain.SurfaceCount(); ++i )
+    {
+        REAL target = 0;
+        if ( se_terrainFadeUnder && cam )
+        {
+            eTerrainSurface const & surface = terrain.Surface( i );
+            eGameObject const * center = cam->Center();
+            if ( se_UnderSurface( surface, cam->CameraPos(), cam->CameraZ() - .5 ) ||
+                 ( center && se_UnderSurface( surface, center->Position(), center->Base3D() ) ) )
+            {
+                target = 1;
+            }
+        }
+        fade.fade[i] += ( target - fade.fade[i] ) * ease;
+    }
+
     glDisable( GL_TEXTURE_2D );
     glDisable( GL_LIGHTING );
     glDisable( GL_CULL_FACE );
     glEnable( GL_BLEND );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+
+    // the decks are see-through, so they must not hide walls and cycles drawn after them
+    glDepthMask( GL_FALSE );
 
     for ( int i = 0; i < terrain.SurfaceCount(); ++i )
     {
@@ -128,8 +182,12 @@ static void se_RenderTerrain()
         GLfloat cr, cg, cb;
         se_TerrainColor( height, cr, cg, cb );
 
+        // faded surfaces are almost see-through
+        GLfloat f = fade.fade[i];
+        GLfloat keep = 1 - .8f * f;
+
         // the deck itself, filled in its color (convex polygons are drawn correctly)
-        glColor4f( cr, cg, cb, .3f );
+        glColor4f( cr, cg, cb, .3f * keep );
         glBegin( GL_TRIANGLE_FAN );
         for ( auto const & p: polygon )
         {
@@ -138,7 +196,7 @@ static void se_RenderTerrain()
         glEnd();
 
         // faint sides down to the ground, so a platform reads as a block
-        glColor4f( cr, cg, cb, .12f );
+        glColor4f( cr, cg, cb, .12f * keep );
         glBegin( GL_QUADS );
         for ( size_t j = 0; j < polygon.size(); ++j )
         {
@@ -152,8 +210,8 @@ static void se_RenderTerrain()
         glEnd();
 
         // its bright border, and posts down to the ground for depth perception
-        glLineWidth( 2.5f );
-        glColor4f( .5f + .5f * cr, .5f + .5f * cg, .5f + .5f * cb, 1.f );
+        glLineWidth( 2.5f - f );
+        glColor4f( .5f + .5f * cr, .5f + .5f * cg, .5f + .5f * cb, 1.f - .6f * f );
         glBegin( GL_LINE_LOOP );
         for ( auto const & p: polygon )
         {
@@ -161,7 +219,7 @@ static void se_RenderTerrain()
         }
         glEnd();
         glLineWidth( 1 );
-        glColor4f( cr, cg, cb, .5f );
+        glColor4f( cr, cg, cb, .5f * keep );
         glBegin( GL_LINES );
         for ( auto const & p: polygon )
         {
@@ -171,6 +229,7 @@ static void se_RenderTerrain()
         glEnd();
     }
 
+    glDepthMask( GL_TRUE );
     glEnable( GL_CULL_FACE );
 }
 
@@ -653,7 +712,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
 
         // 3D fork: raised surfaces
         RenderEnd();
-        se_RenderTerrain();
+        se_RenderTerrain( cam );
 
         if (sr_lowerSky && sr_highRim){
             //      glEnable(GL_TEXTURE_GEN_S);
