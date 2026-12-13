@@ -51,6 +51,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gExplosion.h"
 #include "gWall.h"
 #include "eTerrain.h"
+#include "gPlayLog.h"
 #include "nKrawall.h"
 #include "gAIBase.h"
 #include "eDebugLine.h"
@@ -290,6 +291,32 @@ static REAL sg_cycleDriftBoost = 1.12;
 static nSettingItem<REAL> sg_cycleDriftBoostConf( "CYCLE_DRIFT_BOOST", sg_cycleDriftBoost );
 static int sg_cycleDriftBots = 0;
 static nSettingItem<int> sg_cycleDriftBotsConf( "CYCLE_DRIFT_BOTS", sg_cycleDriftBots );
+
+// 3D fork: slope inertia. Driving down a ramp speeds the cycle up, driving up
+// slows it down, in proportion to how steep the ramp is. The speed gained going
+// down decays slowly (like any speed above the base speed), so a valley works as
+// a slingshot. On flat ground the slope is zero and nothing changes.
+static bool sg_cycleSlope = false;
+static nSettingItem<bool> sg_cycleSlopeConf( "CYCLE_SLOPE", sg_cycleSlope );
+static REAL sg_cycleSlopeAccel = 30;  // acceleration per unit of slope, going down
+static nSettingItem<REAL> sg_cycleSlopeAccelConf( "CYCLE_SLOPE_ACCEL", sg_cycleSlopeAccel );
+static REAL sg_cycleSlopeBrake = 45;  // deceleration per unit of slope, going up
+static nSettingItem<REAL> sg_cycleSlopeBrakeConf( "CYCLE_SLOPE_BRAKE", sg_cycleSlopeBrake );
+
+bool sg_CycleSlopeEnabled()
+{
+    return sg_cycleSlope;
+}
+
+void sg_ApplyCycleSlope( bool slope )
+{
+    if ( sg_cycleSlope != slope )
+    {
+        tCurrentAccessLevel level( tAccessLevel_Owner, true );
+        std::istringstream s( slope ? "CYCLE_SLOPE 1" : "CYCLE_SLOPE 0" );
+        tConfItemBase::LoadLine( s );
+    }
+}
 
 bool sg_CycleDriftEnabled()
 {
@@ -2957,6 +2984,9 @@ bool gCycle::Timestep(REAL currentTime){
         rubber = 0;
     }
 
+    // 3D fork: game diary (only reads the state)
+    gPlayLog::Step( this );
+
     return ret;
 }
 
@@ -3453,6 +3483,9 @@ void gCycle::KillAt( const eCoord& deathPos){
     if (!Alive() || sn_GetNetState()==nCLIENT)
         return;
 
+    // 3D fork: game diary
+    gPlayLog::Death( this, lastTime, hunter );
+
 #ifdef KRAWALL_SERVER_LEAGUE
     if (    hunter           && Player()          &&
             !dynamic_cast<gAIPlayer*>(hunter)     &&
@@ -3946,6 +3979,35 @@ static REAL sg_SupportVerticalSpeed( eTerrain const & terrain, int support, eCoo
     return terrain.SupportSlope( support, dirDrive * ( 1 / norm ) ) * speed;
 }
 
+REAL gCycle::SlopeAcceleration3D() const
+{
+    if ( !sg_cycleSlope || vertical_.airborne || support3d_ < 0 )
+    {
+        return 0;
+    }
+    eTerrain const & terrain = eTerrain::Current();
+    REAL norm = dirDrive.Norm();
+    if ( terrain.IsFlat() || norm <= 0 )
+    {
+        return 0;
+    }
+
+    // height change per unit of distance driven: positive uphill
+    REAL slope = terrain.SupportSlope( support3d_, dirDrive * ( 1 / norm ) );
+    return -slope * ( slope > 0 ? sg_cycleSlopeBrake : sg_cycleSlopeAccel );
+}
+
+void gCycle::CalculateAcceleration()
+{
+    gCycleMovement::CalculateAcceleration();
+
+    REAL slope = SlopeAcceleration3D();
+    if ( slope != 0 )
+    {
+        acceleration += slope;
+    }
+}
+
 static void sg_Trace3D( char const * what, REAL time, eCoord const & pos, REAL z, REAL vz )
 {
     if ( sg_headlessTrace )
@@ -3987,6 +4049,7 @@ bool gCycle::Jump3D()
     nextFlightCheckpoint3d_ = lastTime + sg_cycleFlightCheckpoint3D;
     Bend3D();
     sg_Trace3D( "jump", lastTime, pos, z3d_, vertical_.vz0 );
+    gPlayLog::Jump( this, lastTime );
 
     if ( sn_GetNetState() == nSERVER )
     {
@@ -4169,9 +4232,17 @@ void gCycle::UpdateVertical3D( REAL time )
     }
     else
     {
+        // where the cycle would be if it had kept following its surface: on a
+        // ramp, the height changes with the distance driven, however long the
+        // time step was (on slow server ticks, a cycle driving down a ramp must
+        // not take off at every step)
+        REAL follow = support3d_ >= 0 ? terrain.Surface( support3d_ ).PlaneHeight( pos ) : 0;
+        REAL highest = oldZ > follow ? oldZ : follow;
+        REAL lowest  = oldZ < follow ? oldZ : follow;
+
         int index;
-        REAL support = terrain.Support( pos, oldZ + sg_cycleStep3D, index );
-        if ( support >= oldZ - sg_cycleStep3D )
+        REAL support = terrain.Support( pos, highest + sg_cycleStep3D, index );
+        if ( support >= lowest - sg_cycleStep3D )
         {
             // still on the ground or on a surface, possibly a different one
             z3d_ = support;
@@ -4418,6 +4489,9 @@ bool gCycle::DoTurn(int d)
             }
 
             sg_ArchiveCoord( pos, 1 );
+
+            // 3D fork: game diary
+            gPlayLog::Turn( this, lastTime, d, drift && drifting3d_ );
 
             skewDot+=4*d;
 

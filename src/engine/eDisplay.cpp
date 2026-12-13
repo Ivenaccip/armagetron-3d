@@ -56,6 +56,7 @@ static tSettingItem<REAL> f_m("FLOOR_MIRROR_INT",sr_floorMirror_strength);
 #include "tDirectories.h"
 #include "eRectangle.h"
 #include "eTerrain.h"
+#include "eFloor.h"
 #include "tSysTime.h"
 #include <map>
 
@@ -113,6 +114,156 @@ static bool se_UnderSurface( eTerrainSurface const & s, eCoord const & p, REAL z
     return s.Contains( p ) && z + .5 < s.PlaneHeight( p );
 }
 
+// 3D fork: is the camera down in a valley, below the level of the ground?
+// Then the floor plane at z = 0 is above it and must not be drawn.
+static bool se_CameraInValley( eCamera const * cam )
+{
+    eTerrain const & terrain = eTerrain::Current();
+    return cam && terrain.HasValleys() && cam->CameraZ() < -.05;
+}
+
+// 3D fork: grid lines across a convex surface, on its plane, so you feel the speed in valleys
+static void se_RenderSurfaceGrid( eTerrainSurface const & surface, REAL spacing )
+{
+    std::vector< eCoord > const & polygon = surface.Polygon();
+    size_t n = polygon.size();
+    if ( n < 3 || spacing <= 0 )
+    {
+        return;
+    }
+
+    // bounding box
+    eCoord low = polygon[0], high = polygon[0];
+    for ( auto const & p: polygon )
+    {
+        low.x = std::min( low.x, p.x ); low.y = std::min( low.y, p.y );
+        high.x = std::max( high.x, p.x ); high.y = std::max( high.y, p.y );
+    }
+
+    glBegin( GL_LINES );
+    for ( int axis = 0; axis < 2; ++axis )
+    {
+        REAL from = axis == 0 ? low.x : low.y;
+        REAL to   = axis == 0 ? high.x : high.y;
+        for ( int k = static_cast< int >( ceil( from / spacing ) ); k * spacing <= to; ++k )
+        {
+            REAL c = k * spacing;
+
+            // where does the line (x = c or y = c) cut the polygon?
+            REAL lo = 1E+20, hi = -1E+20;
+            for ( size_t i = 0, j = n - 1; i < n; j = i++ )
+            {
+                eCoord const & a = polygon[j];
+                eCoord const & b = polygon[i];
+                REAL ca = axis == 0 ? a.x : a.y, cb = axis == 0 ? b.x : b.y;
+                if ( ( ca - c ) * ( cb - c ) > 0 || ca == cb )
+                {
+                    continue;
+                }
+                REAL t = ( c - ca ) / ( cb - ca );
+                REAL other = axis == 0 ? a.y + t * ( b.y - a.y ) : a.x + t * ( b.x - a.x );
+                lo = std::min( lo, other );
+                hi = std::max( hi, other );
+            }
+            if ( hi <= lo )
+            {
+                continue;
+            }
+            eCoord p1 = axis == 0 ? eCoord( c, lo ) : eCoord( lo, c );
+            eCoord p2 = axis == 0 ? eCoord( c, hi ) : eCoord( hi, c );
+            glVertex3f( p1.x, p1.y, surface.PlaneHeight( p1 ) + .02f );
+            glVertex3f( p2.x, p2.y, surface.PlaneHeight( p2 ) + .02f );
+        }
+    }
+    glEnd();
+}
+
+// 3D fork: draws the valleys as solid ground with a grid, below the level of the floor.
+// They are solid, so they hide what is below them and write depth like real ground.
+static void se_RenderValleys( eTerrain const & terrain )
+{
+    if ( !terrain.HasValleys() )
+    {
+        return;
+    }
+
+    GLboolean depthTest = glIsEnabled( GL_DEPTH_TEST );
+    glEnable( GL_DEPTH_TEST );
+    glDepthMask( GL_TRUE );
+    glDisable( GL_BLEND );
+
+    for ( int i = 0; i < terrain.SurfaceCount(); ++i )
+    {
+        eTerrainSurface const & surface = terrain.Surface( i );
+        std::vector< eCoord > const & polygon = surface.Polygon();
+        if ( !surface.Sunken() || polygon.size() < 3 )
+        {
+            continue;
+        }
+
+        REAL height = 0;
+        for ( auto const & p: polygon )
+        {
+            height += surface.PlaneHeight( p );
+        }
+        height /= polygon.size();
+        GLfloat cr, cg, cb;
+        se_TerrainColor( height, cr, cg, cb );
+
+        // the ground of the valley: dark, tinted by its depth
+        glColor4f( cr * .16f, cg * .16f, cb * .16f, 1 );
+        glBegin( GL_TRIANGLE_FAN );
+        for ( auto const & p: polygon )
+        {
+            glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
+        }
+        glEnd();
+    }
+
+    // grid lines and borders on top, translucent
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    glDepthMask( GL_FALSE );
+    REAL spacing = se_GridSize();
+    for ( int i = 0; i < terrain.SurfaceCount(); ++i )
+    {
+        eTerrainSurface const & surface = terrain.Surface( i );
+        std::vector< eCoord > const & polygon = surface.Polygon();
+        if ( !surface.Sunken() || polygon.size() < 3 )
+        {
+            continue;
+        }
+
+        REAL height = 0;
+        for ( auto const & p: polygon )
+        {
+            height += surface.PlaneHeight( p );
+        }
+        height /= polygon.size();
+        GLfloat cr, cg, cb;
+        se_TerrainColor( height, cr, cg, cb );
+
+        glLineWidth( 1 );
+        glColor4f( cr, cg, cb, .35f );
+        se_RenderSurfaceGrid( surface, spacing );
+
+        glLineWidth( 2 );
+        glColor4f( .5f + .5f * cr, .5f + .5f * cg, .5f + .5f * cb, .8f );
+        glBegin( GL_LINE_LOOP );
+        for ( auto const & p: polygon )
+        {
+            glVertex3f( p.x, p.y, surface.PlaneHeight( p ) + .02f );
+        }
+        glEnd();
+    }
+    glLineWidth( 1 );
+
+    if ( !depthTest )
+    {
+        glDisable( GL_DEPTH_TEST );
+    }
+}
+
 // draws the raised surfaces of the arena as translucent decks
 static void se_RenderTerrain( eCamera const * cam )
 {
@@ -157,6 +308,10 @@ static void se_RenderTerrain( eCamera const * cam )
     glDisable( GL_TEXTURE_2D );
     glDisable( GL_LIGHTING );
     glDisable( GL_CULL_FACE );
+
+    // valleys are solid ground below the floor level
+    se_RenderValleys( terrain );
+
     glEnable( GL_BLEND );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
@@ -167,7 +322,7 @@ static void se_RenderTerrain( eCamera const * cam )
     {
         eTerrainSurface const & surface = terrain.Surface( i );
         std::vector< eCoord > const & polygon = surface.Polygon();
-        if ( polygon.size() < 3 )
+        if ( polygon.size() < 3 || surface.Sunken() )
         {
             continue;
         }
@@ -586,7 +741,8 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
         paint_sr_lowerSky(this, viewer,sr_upperSky, cam);
     }
 
-    if (floor){
+    // 3D fork: from down in a valley, the floor plane is overhead; don't draw it
+    if (floor && !se_CameraInValley( cam )){
         sr_DepthOffset(false);
 
         su_FetchAndStoreSDLInput();

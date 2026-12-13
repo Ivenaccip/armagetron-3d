@@ -1663,6 +1663,16 @@ game_menu_drift_off_text	No
 game_menu_drift_off_help	Turns are always right angles, as in the original game.
 game_menu_drift_on_text	Yes
 game_menu_drift_on_help	Hold Drift while turning to cut the corner. Assign the key in the player's key setup.
+game_menu_arena3d_valleys_text		Valleys
+game_menu_arena3d_valleys_help		A deep bowl in the middle and four shallow dips in the corners, sunk into the ground. With slope inertia on, driving down speeds you up and climbing out slows you down.
+game_menu_slope_text		Slope inertia:
+game_menu_slope_help		Ramps pull on the cycle: going down speeds it up, going up slows it down. No effect on flat ground.
+game_menu_slope_off_text	No
+game_menu_slope_off_help	Ramps don't change your speed.
+game_menu_slope_on_text	Yes
+game_menu_slope_on_help	Going down a ramp speeds you up, going up slows you down. The extra speed fades slowly, so a valley works like a slingshot.
+pref_playlog_text		Save my games:
+pref_playlog_help		Writes a game diary (rounds, your actions and what your cycle sees, ten times a second) to the partidas folder of your game data, one file per day. Data for training AI players later.
 
 game_menu_wallstayup_text		Wall Delay:
 game_menu_wallstayup_help		Time the walls stay up after a player got killed

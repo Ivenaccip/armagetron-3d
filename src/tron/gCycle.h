@@ -306,6 +306,9 @@ public:
     bool Timestep(REAL currentTime) override;
     bool TimestepCore(REAL currentTime,bool calculateAcceleration = true) override;
 
+    void CalculateAcceleration() override; //!< 3D fork: adds the pull of ramps (slope inertia)
+    REAL SlopeAcceleration3D() const;      //!< 3D fork: acceleration from the ramp the cycle drives on
+
     void InteractWith(eGameObject *target,REAL time,int recursion=1) override;
 
     bool EdgeIsDangerous(const eWall *w, REAL time, REAL a) const override;
@@ -431,6 +434,11 @@ bool sg_CycleJumpEnabled();
 bool sg_CycleDriftEnabled();
 //! switches drifting on or off for the coming rounds (3D fork, game menu)
 void sg_ApplyCycleDrift( bool drift );
+
+//! true if ramps speed you up going down and slow you down going up (3D fork)
+bool sg_CycleSlopeEnabled();
+//! switches slope inertia on or off for the coming rounds (3D fork, game menu)
+void sg_ApplyCycleSlope( bool slope );
 
 #endif
 

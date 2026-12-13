@@ -34,9 +34,58 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // tolerance for "standing on" a surface
 static const REAL se_terrainEpsilon = 1E-4f;
 
+// tolerance for the borders of valley surfaces: cycles get moved exactly onto
+// surface borders, and a point on a shared border must still belong to a surface
+static const REAL se_valleyBorderEpsilon = 1E-3f;
+
+// a value below every real height
+static const REAL se_noHeight = -1E+20f;
+
 eTerrainSurface::eTerrainSurface( std::vector< eCoord > const & polygon, REAL a, REAL b, REAL c )
-    : polygon_( polygon ), a_( a ), b_( b ), c_( c )
+    : polygon_( polygon ), a_( a ), b_( b ), c_( c ), sunken_( false )
 {
+    // sunken: no corner above the ground, at least one clearly below it
+    if ( polygon_.size() >= 3 )
+    {
+        REAL highest = se_noHeight, lowest = -se_noHeight;
+        for ( auto const & p: polygon_ )
+        {
+            REAL h = PlaneHeight( p );
+            highest = std::max( highest, h );
+            lowest  = std::min( lowest, h );
+        }
+        sunken_ = highest <= se_terrainEpsilon && lowest < -se_terrainEpsilon;
+    }
+}
+
+bool eTerrainSurface::ContainsTolerant( eCoord const & p, REAL eps ) const
+{
+    if ( Contains( p ) )
+    {
+        return true;
+    }
+
+    // close to the border?
+    size_t n = polygon_.size();
+    if ( n < 3 )
+    {
+        return false;
+    }
+    REAL eps2 = eps * eps;
+    for ( size_t i = 0, j = n - 1; i < n; j = i++ )
+    {
+        eCoord const & a = polygon_[j];
+        eCoord e = polygon_[i] - a;
+        REAL len2 = e.NormSquared();
+        REAL t = len2 > 0 ? eCoord::F( e, p - a ) / len2 : 0;
+        t = std::max( REAL(0), std::min( REAL(1), t ) );
+        eCoord closest = a + e * t;
+        if ( ( p - closest ).NormSquared() <= eps2 )
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool eTerrainSurface::Contains( eCoord const & p ) const
@@ -104,20 +153,84 @@ eTerrain & eTerrain::Current()
 void eTerrain::Clear()
 {
     surfaces_.clear();
+    sunkenCount_ = 0;
 }
 
 int eTerrain::AddSurface( eTerrainSurface const & surface )
 {
     surfaces_.push_back( surface );
+    if ( surface.Sunken() )
+    {
+        ++sunkenCount_;
+    }
     return static_cast< int >( surfaces_.size() ) - 1;
+}
+
+REAL eTerrain::ValleyHeight( eCoord const & p, REAL zMax, int & index ) const
+{
+    REAL best = se_noHeight;
+    index = -1;
+    for ( size_t i = 0; i < surfaces_.size(); ++i )
+    {
+        eTerrainSurface const & surface = surfaces_[i];
+        if ( surface.Sunken() && surface.ContainsTolerant( p, se_valleyBorderEpsilon ) )
+        {
+            REAL h = surface.PlaneHeight( p );
+            if ( h > best && h <= zMax )
+            {
+                best = h;
+                index = static_cast< int >( i );
+            }
+        }
+    }
+    return best;
+}
+
+bool eTerrain::InValley( eCoord const & p ) const
+{
+    if ( sunkenCount_ == 0 )
+    {
+        return false;
+    }
+    for ( auto const & surface: surfaces_ )
+    {
+        // tolerant test: points exactly on the border between two valley surfaces
+        // must not fall back to the ground; on the rim both heights are 0 anyway
+        if ( surface.Sunken() && surface.ContainsTolerant( p, se_valleyBorderEpsilon ) )
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+REAL eTerrain::FloorHeight( eCoord const & p ) const
+{
+    if ( !InValley( p ) )
+    {
+        return 0;
+    }
+    int index;
+    REAL h = ValleyHeight( p, -se_noHeight, index );
+    return index >= 0 ? h : 0;
 }
 
 REAL eTerrain::HeightAt( eCoord const & p ) const
 {
+    // in a valley, the ground is replaced by the valley surfaces
     REAL best = 0;
+    if ( sunkenCount_ > 0 && InValley( p ) )
+    {
+        int index;
+        best = ValleyHeight( p, -se_noHeight, index );
+        if ( index < 0 )
+        {
+            best = 0;
+        }
+    }
     for ( auto const & surface: surfaces_ )
     {
-        if ( surface.Contains( p ) )
+        if ( !surface.Sunken() && surface.Contains( p ) )
         {
             REAL h = surface.PlaneHeight( p );
             if ( h > best )
@@ -133,10 +246,32 @@ REAL eTerrain::Support( eCoord const & p, REAL z, int & index ) const
 {
     REAL best = 0;
     index = -1;
+
+    // in a valley, the valley surfaces replace the ground
+    if ( sunkenCount_ > 0 && InValley( p ) )
+    {
+        best = ValleyHeight( p, z + se_terrainEpsilon, index );
+        if ( index < 0 )
+        {
+            // below all valley surfaces (should not happen): stand on the lowest one
+            REAL lowest = -se_noHeight;
+            for ( size_t i = 0; i < surfaces_.size(); ++i )
+            {
+                eTerrainSurface const & surface = surfaces_[i];
+                if ( surface.Sunken() && surface.ContainsTolerant( p, se_valleyBorderEpsilon ) && surface.PlaneHeight( p ) < lowest )
+                {
+                    lowest = surface.PlaneHeight( p );
+                    index = static_cast< int >( i );
+                }
+            }
+            best = index >= 0 ? lowest : 0;
+        }
+    }
+
     for ( size_t i = 0; i < surfaces_.size(); ++i )
     {
         eTerrainSurface const & surface = surfaces_[i];
-        if ( surface.Contains( p ) )
+        if ( !surface.Sunken() && surface.Contains( p ) )
         {
             REAL h = surface.PlaneHeight( p );
             if ( h > best && h <= z + se_terrainEpsilon )
@@ -312,10 +447,26 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
 }
 
 // display color of a surface by its height, in three clearly different bands:
-// blue up to 1.8, amber up to 3, coral above (no blends, they turn gray in between)
+// blue up to 1.8, amber up to 3, coral above (no blends, they turn gray in between).
+// Valleys get their own three bands by depth: teal, violet, magenta.
 void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
 {
-    if ( height <= 1.8 )
+    if ( height < -se_terrainEpsilon )
+    {
+        if ( height >= -1.8 )
+        {
+            r = .15; g = .85; b = .75;
+        }
+        else if ( height >= -3 )
+        {
+            r = .62; g = .45; b = 1;
+        }
+        else
+        {
+            r = .95; g = .3; b = .78;
+        }
+    }
+    else if ( height <= 1.8 )
     {
         r = .25; g = .55; b = 1;
     }

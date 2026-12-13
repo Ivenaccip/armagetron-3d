@@ -98,6 +98,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "nSocket.h"
 
 #include "gArena.h"
+#include "gPlayLog.h"
 gArena Arena;
 
 static gTutorialBase * sg_tutorial = NULL;
@@ -379,6 +380,7 @@ gGameSettings::gGameSettings(int a_scoreWin,
     explosionRadius  = 4.0f;
     arena3D          = 0;
     drift            = false;
+    slopeInertia     = true;
 }
 
 void gGameSettings::AutoAI(bool success){
@@ -556,6 +558,14 @@ void gGameSettings::Menu()
      drift);
     driftconf.NewChoice( "$game_menu_drift_off_text", "$game_menu_drift_off_help", false );
     driftconf.NewChoice( "$game_menu_drift_on_text", "$game_menu_drift_on_help", true );
+
+    uMenuItemSelection<bool> slopeconf
+    (&GameSettings,
+     "$game_menu_slope_text",
+     "$game_menu_slope_help",
+     slopeInertia);
+    slopeconf.NewChoice( "$game_menu_slope_off_text", "$game_menu_slope_off_help", false );
+    slopeconf.NewChoice( "$game_menu_slope_on_text", "$game_menu_slope_on_help", true );
 
     uMenuItemSelection<REAL> wsuconf
     (&GameSettings,
@@ -789,6 +799,8 @@ static tConfItem<REAL>   sp_wl		("SP_WALLS_LENGTH"		    ,		singlePlayer.wallsLen
 static tConfItem<REAL>   sp_er		("SP_EXPLOSION_RADIUS"		,		singlePlayer.explosionRadius );
 static tConfItem<int>    sp_a3d		("SP_ARENA_3D"		,		singlePlayer.arena3D );
 static tConfItem<bool>   sp_drift	("SP_DRIFT"		,		singlePlayer.drift );
+static tConfItem<bool>   mp_slope	("SLOPE_INERTIA"	,		multiPlayer.slopeInertia );
+static tConfItem<bool>   sp_slope	("SP_SLOPE_INERTIA"	,		singlePlayer.slopeInertia );
 
 #ifndef DEDICATED
 static void GameSettingsMP(){
@@ -1027,6 +1039,7 @@ void sg_copySettings()
     gArena::SetSizeMultiplier 	( exponent( sg_currentSettings->sizeFactor ) );
     gArena::Apply3DPreset       ( sg_currentSettings->arena3D );
     sg_ApplyCycleDrift          ( sg_currentSettings->drift );
+    sg_ApplyCycleSlope          ( sg_currentSettings->slopeInertia );
 }
 
 void update_settings( bool const * goon )
@@ -3149,6 +3162,7 @@ void gGame::StateUpdate(){
             se_sendEventNotification(tString("New Round"), tString("Starting a new round"));
             sg_newRoundWriter << st_GetCurrentTime("%Y-%m-%d %H:%M:%S %Z");
             sg_newRoundWriter.write();
+            gPlayLog::RoundStart();
             if ( rounds < 0 )
             {
                 se_warmup.MatchCanStart();
@@ -3174,6 +3188,7 @@ void gGame::StateUpdate(){
                     }
                     sg_newMatchWriter << st_GetCurrentTime("%Y-%m-%d %H:%M:%S %Z");
                     sg_newMatchWriter.write();
+                    gPlayLog::MatchStart();
                 }
             }
 
@@ -4085,6 +4100,7 @@ void gGame::Analysis(REAL time){
                             se_SaveToScoreFile(message);
                         }
 
+                        gPlayLog::RoundEnd( eTeam::teams[winner-1], time );
                         sg_roundWinnerWriter << eTeam::teams[winner-1]->GetLogName();
                         eTeam::WritePlayers( sg_roundWinnerWriter, eTeam::teams[winner-1] );
                         sg_roundWinnerWriter.write();
@@ -4112,6 +4128,7 @@ void gGame::Analysis(REAL time){
 
                     sn_CenterMessage(tOutput("$gamestate_draw_center"));
                     sn_ConsoleOut(drawmsg);
+                    gPlayLog::RoundEnd( nullptr, time );
                 }
                 //gStatistics - highscore check
                 if (sg_singlePlayer && gStats && se_PlayerNetIDs.Len() > 0 && se_PlayerNetIDs(0)->IsHuman())
@@ -4425,6 +4442,7 @@ void gGame::StartNewMatchNow(){
         {
             sg_newMatchWriter << st_GetCurrentTime("%Y-%m-%d %H:%M:%S %Z");
             sg_newMatchWriter.write();
+            gPlayLog::MatchStart();
         }
         se_sendEventNotification(tString("New match"), tString("Starting a new match"));
     }

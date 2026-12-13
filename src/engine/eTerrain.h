@@ -38,6 +38,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 //
 // Surfaces are thin decks: something below a surface can drive underneath it.
 // On a flat arena (no surfaces) gameplay is identical to the original game.
+//
+// Sunken surfaces (all corners at or below the ground, at least one below it)
+// make valleys: inside their polygons the ground at z = 0 does not exist, the
+// sunken surfaces replace it. A valley is a set of sunken surfaces that tile a
+// hole in the ground, for example a floor and four ramps (a bowl).
 
 #include "defs.h"
 #include "eCoord.h"
@@ -49,11 +54,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 class eTerrainSurface
 {
 public:
-    eTerrainSurface(): a_( 0 ), b_( 0 ), c_( 0 ) {}
+    eTerrainSurface(): a_( 0 ), b_( 0 ), c_( 0 ), sunken_( false ) {}
     eTerrainSurface( std::vector< eCoord > const & polygon, REAL a, REAL b, REAL c );
 
     //! true if the projection of p lies inside the polygon (even-odd rule)
     bool Contains( eCoord const & p ) const;
+
+    //! true if p lies inside the polygon or at most eps away from its border
+    bool ContainsTolerant( eCoord const & p, REAL eps ) const;
+
+    //! true if the surface lies below the ground (part of a valley)
+    bool Sunken() const { return sunken_; }
 
     //! height of the surface plane at p (valid even outside the polygon)
     REAL PlaneHeight( eCoord const & p ) const { return a_ * p.x + b_ * p.y + c_; }
@@ -73,6 +84,7 @@ public:
 private:
     std::vector< eCoord > polygon_;
     REAL a_, b_, c_;
+    bool sunken_;    //!< all corners at or below the ground, at least one below
 };
 
 //! collection of surfaces of the current arena
@@ -96,6 +108,15 @@ public:
 
     //! true if there are no raised surfaces (pure classic gameplay)
     bool IsFlat() const { return surfaces_.empty() && !verticalPlay_; }
+
+    //! true if some surfaces are sunken (the arena has valleys)
+    bool HasValleys() const { return sunkenCount_ > 0; }
+
+    //! true if p is inside a valley, where the ground at z = 0 does not exist
+    bool InValley( eCoord const & p ) const;
+
+    //! height of the ground level at p, ignoring raised decks: 0, or the valley surface
+    REAL FloorHeight( eCoord const & p ) const;
 
     //! enables vertical play (jumps) even without raised surfaces
     void SetVerticalPlay( bool vertical ) { verticalPlay_ = vertical; }
@@ -138,12 +159,17 @@ public:
     //! linear interpolation of a height between two wall coordinates
     static REAL Lerp( REAL pos0, REAL z0, REAL pos1, REAL z1, REAL pos );
 
-    //! display color of a surface at the given height: blue low, amber middle, coral high
+    //! display color of a surface at the given height: blue low, amber middle, coral high;
+    //! below the ground (valleys): teal shallow, violet middle, magenta deep
     static void HeightColor( REAL height, REAL & r, REAL & g, REAL & b );
 
 private:
     std::vector< eTerrainSurface > surfaces_;
     bool verticalPlay_ = false;
+    int  sunkenCount_ = 0;  //!< number of sunken surfaces
+
+    //! height of the highest sunken surface containing p (tolerant), -1 if none; index in index
+    REAL ValleyHeight( eCoord const & p, REAL zMax, int & index ) const;
 };
 
 //! vertical state of a moving object: either on a support, or flying on a parabola.

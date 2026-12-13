@@ -846,6 +846,12 @@ static uMenuItemToggle hud3d
 (&screen_menu_prefs,"$pref_hud3d_text",
  "$pref_hud3d_help",sg_hud3D);
 
+// 3D fork: game diary
+extern bool sg_playerLog;
+static uMenuItemToggle playlog
+(&screen_menu_prefs,"$pref_playlog_text",
+ "$pref_playlog_help",sg_playerLog);
+
 #ifdef USE_HEADLIGHT
 static uMenuItemToggle uchl(&screen_menu_prefs,"$pref_headlight_text","$pref_headlight_help",
                             headlights);

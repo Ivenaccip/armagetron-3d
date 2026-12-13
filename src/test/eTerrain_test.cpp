@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "eTerrain.h"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -132,5 +133,130 @@ TEST_SUITE("eTerrain")
     {
         CHECK( eTerrain::Lerp( 0, 0, 10, 2, 5 ) == doctest::Approx( 1 ) );
         CHECK( eTerrain::Lerp( 3, 1, 3, 1, 3 ) == doctest::Approx( 1 ) );
+    }
+
+    // a bowl: floor at -6 from 20 to 80, ramps down from the ground at 0 to 100
+    void AddBowl( eTerrain & terrain )
+    {
+        std::string errors;
+        int added = terrain.AddSurfaces(
+            "20,20,-6/80,20,-6/80,80,-6/20,80,-6;"
+            "0,0,0/100,0,0/80,20,-6/20,20,-6;"
+            "100,0,0/100,100,0/80,80,-6/80,20,-6;"
+            "100,100,0/0,100,0/20,80,-6/80,80,-6;"
+            "0,100,0/0,0,0/20,20,-6/20,80,-6", 1, errors );
+        CHECK( added == 5 );
+        CHECK( errors.empty() );
+    }
+
+    TEST_CASE("valley surfaces are recognized as sunken")
+    {
+        eTerrain terrain;
+        CHECK_FALSE( terrain.HasValleys() );
+        AddBowl( terrain );
+        CHECK( terrain.HasValleys() );
+        for ( int i = 0; i < terrain.SurfaceCount(); ++i )
+        {
+            CHECK( terrain.Surface( i ).Sunken() );
+        }
+
+        // raised surfaces and ramps that start at the ground and go up are not sunken
+        std::string errors;
+        terrain.AddSurfaces( "200,0,0/300,0,0/300,100,4/200,100,4", 1, errors );
+        CHECK_FALSE( terrain.Surface( terrain.SurfaceCount() - 1 ).Sunken() );
+    }
+
+    TEST_CASE("the ground does not exist inside a valley")
+    {
+        eTerrain terrain;
+        AddBowl( terrain );
+
+        CHECK( terrain.InValley( eCoord( 50, 50 ) ) );
+        CHECK_FALSE( terrain.InValley( eCoord( 150, 50 ) ) );
+
+        // bottom of the bowl
+        CHECK( terrain.HeightAt( eCoord( 50, 50 ) ) == doctest::Approx( -6 ) );
+        CHECK( terrain.FloorHeight( eCoord( 50, 50 ) ) == doctest::Approx( -6 ) );
+        int index = -5;
+        CHECK( terrain.Support( eCoord( 50, 50 ), -6, index ) == doctest::Approx( -6 ) );
+        CHECK( index == 0 );
+
+        // halfway down the south ramp
+        CHECK( terrain.HeightAt( eCoord( 50, 10 ) ) == doctest::Approx( -3 ) );
+        CHECK( terrain.Support( eCoord( 50, 10 ), -3, index ) == doctest::Approx( -3 ) );
+        CHECK( index == 1 );
+
+        // outside: the ground
+        CHECK( terrain.HeightAt( eCoord( 150, 50 ) ) == 0 );
+        CHECK( terrain.Support( eCoord( 150, 50 ), 0, index ) == 0 );
+        CHECK( index == -1 );
+    }
+
+    TEST_CASE("something falling into a valley lands on its floor, not on the ground level")
+    {
+        eTerrain terrain;
+        AddBowl( terrain );
+        int index;
+        CHECK( terrain.Support( eCoord( 50, 50 ), 10, index ) == doctest::Approx( -6 ) );
+        CHECK( index == 0 );
+        CHECK( terrain.HeightBelow( eCoord( 50, 50 ), -1 ) == doctest::Approx( -6 ) );
+    }
+
+    TEST_CASE("valley heights are continuous across borders")
+    {
+        eTerrain terrain;
+        AddBowl( terrain );
+        int index;
+
+        // exactly on the diagonal border between the south and the east ramp
+        eCoord border( 90, 10 );
+        CHECK( terrain.InValley( border ) );
+        CHECK( terrain.Support( border, -1, index ) == doctest::Approx( -6 * 10 / 20.0 ) );
+        CHECK( index >= 1 );
+
+        // exactly on the border between the floor and a ramp
+        CHECK( terrain.Support( eCoord( 50, 20 ), -6, index ) == doctest::Approx( -6 ) );
+
+        // on the rim: ground level on both sides
+        CHECK( terrain.HeightAt( eCoord( 50, 0 ) ) == doctest::Approx( 0 ) );
+        CHECK( std::fabs( terrain.HeightAt( eCoord( 50, -.0001 ) ) ) < 1E-3 );
+        CHECK( std::fabs( terrain.HeightAt( eCoord( 50, .0001 ) ) ) < 1E-3 );
+    }
+
+    TEST_CASE("ramps of a valley slope down towards the floor")
+    {
+        eTerrain terrain;
+        AddBowl( terrain );
+        // south ramp, driving north (into the bowl): going down
+        CHECK( terrain.SupportSlope( 1, eCoord( 0, 1 ) ) == doctest::Approx( -.3 ) );
+        // driving south (out of the bowl): going up
+        CHECK( terrain.SupportSlope( 1, eCoord( 0, -1 ) ) == doctest::Approx( .3 ) );
+        // the floor is level
+        CHECK( terrain.SupportSlope( 0, eCoord( 1, 0 ) ) == doctest::Approx( 0 ) );
+    }
+
+    TEST_CASE("a deck over a valley carries what is above it")
+    {
+        eTerrain terrain;
+        AddBowl( terrain );
+        std::string errors;
+        terrain.AddSurfaces( "40,0,2/60,0,2/60,100,2/40,100,2", 1, errors );
+        int index;
+        CHECK( terrain.Support( eCoord( 50, 50 ), 3, index ) == doctest::Approx( 2 ) );
+        CHECK( index == 5 );
+        CHECK( terrain.Support( eCoord( 50, 50 ), -5, index ) == doctest::Approx( -6 ) );
+        CHECK( terrain.FloorHeight( eCoord( 50, 50 ) ) == doctest::Approx( -6 ) );
+    }
+
+    TEST_CASE("valleys have their own colors")
+    {
+        REAL r1, g1, b1, r2, g2, b2, r3, g3, b3, ru, gu, bu;
+        eTerrain::HeightColor( -1, r1, g1, b1 );
+        eTerrain::HeightColor( -2.5, r2, g2, b2 );
+        eTerrain::HeightColor( -5, r3, g3, b3 );
+        eTerrain::HeightColor( 1, ru, gu, bu );
+        CHECK( ( r1 != r2 || g1 != g2 || b1 != b2 ) );
+        CHECK( ( r2 != r3 || g2 != g3 || b2 != b3 ) );
+        CHECK( ( r1 != ru || g1 != gu || b1 != bu ) );
     }
 }

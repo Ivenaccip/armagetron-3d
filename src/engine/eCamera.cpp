@@ -53,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "nConfig.h"
 #include "eFloor.h"
 #include "eGrid.h"
+#include "eTerrain.h"
 #include "eDebugLine.h"
 #include "tMath.h"
 #include "eNetGameObject.h"
@@ -2419,6 +2420,19 @@ void eCamera::Timestep(REAL ts){
         if ( dist > 1 )
         {
             newrise -= lift / dist;
+        }
+    }
+
+    // 3D fork: in valleys, keep the camera above the valley ground
+    {
+        eTerrain const & terrain = eTerrain::Current();
+        if ( terrain.HasValleys() )
+        {
+            REAL ground = terrain.FloorHeight( newpos );
+            if ( ground < 0 && newz < ground + .5 )
+            {
+                newz = ground + .5;
+            }
         }
     }
 

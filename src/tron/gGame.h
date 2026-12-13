@@ -224,6 +224,7 @@ public:
     REAL		explosionRadius;	// the radius of the holes blewn in by an explosion
     int			arena3D;			// 3D fork: arena preset (0: as configured)
     bool		drift;				// 3D fork: drifting allowed
+    bool		slopeInertia;		// 3D fork: ramps speed up going down, slow down going up
 
     gGameSettings(int a_scoreWin,
                   int a_limitTime, int a_limitRounds, int a_limitScore,
