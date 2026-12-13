@@ -52,6 +52,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include <iostream>
 #include "eSoundMixer.h"
 #include "eGrid.h"
+#include "eAdvWall.h"
+#include "gWall.h"
+#include "tLocale.h"
+#include <sstream>
 
 #include <time.h>
 
@@ -698,6 +702,445 @@ void cCockpit::ProcessWidgetCore(node cur, cWidget::Base &widget) {
 //    }
 //}
 
+// *******************************************************************************
+// 3D fork: the "cabina" HUD. A speed dial at the bottom centre (its arc is the
+// rubber meter) with the jump nitro and the brakes as thinner arcs beside it,
+// the score at the top centre and a round radar at the top right that turns
+// with the player. HUD_3D 0 brings back the cockpit file's widgets.
+// *******************************************************************************
+
+bool sg_hud3D = true;
+static tConfItem<bool> sg_hud3DConf( "HUD_3D", sg_hud3D );
+bool sg_hud3DInfo = false;
+static tConfItem<bool> sg_hud3DInfoConf( "HUD_3D_INFO", sg_hud3DInfo );
+static REAL sg_hud3DRadarRange = 90;
+static tConfItem<REAL> sg_hud3DRadarRangeConf( "HUD_3D_RADAR_RANGE", sg_hud3DRadarRange );
+
+static REAL const sg_hudPi = 3.14159265358979;
+
+// a band of a ring between angles a0 and a1 (radians, either order)
+static void hud3d_Arc( REAL cx, REAL cy, REAL r0, REAL r1, REAL a0, REAL a1 )
+{
+    int segments = 2 + static_cast< int >( fabs( a1 - a0 ) * 12 );
+    glBegin( GL_TRIANGLE_STRIP );
+    for ( int i = 0; i <= segments; ++i )
+    {
+        REAL a = a0 + ( a1 - a0 ) * i / segments;
+        REAL c = cos( a ), s = sin( a );
+        glVertex2f( cx + r0 * c, cy + r0 * s );
+        glVertex2f( cx + r1 * c, cy + r1 * s );
+    }
+    glEnd();
+}
+
+static void hud3d_Disc( REAL cx, REAL cy, REAL r )
+{
+    glBegin( GL_TRIANGLE_FAN );
+    glVertex2f( cx, cy );
+    for ( int i = 0; i <= 40; ++i )
+    {
+        REAL a = 2 * sg_hudPi * i / 40;
+        glVertex2f( cx + r * cos( a ), cy + r * sin( a ) );
+    }
+    glEnd();
+}
+
+static void hud3d_Circle( REAL cx, REAL cy, REAL r )
+{
+    glBegin( GL_LINE_LOOP );
+    for ( int i = 0; i < 40; ++i )
+    {
+        REAL a = 2 * sg_hudPi * i / 40;
+        glVertex2f( cx + r * cos( a ), cy + r * sin( a ) );
+    }
+    glEnd();
+}
+
+// clips the segment p-q to the circle of radius r around the origin; false if nothing is left
+static bool hud3d_ClipSegment( eCoord & p, eCoord & q, REAL r )
+{
+    eCoord d = q - p;
+    REAL a = d.x * d.x + d.y * d.y;
+    REAL b = 2 * ( p.x * d.x + p.y * d.y );
+    REAL c = p.x * p.x + p.y * p.y - r * r;
+    if ( a < 1E-12 )
+    {
+        return c <= 0;
+    }
+    REAL disc = b * b - 4 * a * c;
+    if ( disc <= 0 )
+    {
+        return false;
+    }
+    REAL root = sqrt( disc );
+    REAL t0 = ( -b - root ) / ( 2 * a ), t1 = ( -b + root ) / ( 2 * a );
+    if ( t0 < 0 ) t0 = 0;
+    if ( t1 > 1 ) t1 = 1;
+    if ( t0 >= t1 )
+    {
+        return false;
+    }
+    eCoord p0 = p;
+    p = p0 + d * t0;
+    q = p0 + d * t1;
+    return true;
+}
+
+// clips a polygon to the circle of radius r around the origin (approximated by a 32-gon)
+static void hud3d_ClipPolygon( std::vector< eCoord > & poly, REAL r )
+{
+    int const sides = 32;
+    for ( int k = 0; k < sides && poly.size() > 0; ++k )
+    {
+        REAL a = 2 * sg_hudPi * ( k + .5 ) / sides;
+        eCoord n( cos( a ), sin( a ) );
+        REAL limit = r * cos( sg_hudPi / sides );
+        std::vector< eCoord > out;
+        for ( size_t i = 0; i < poly.size(); ++i )
+        {
+            eCoord const & p = poly[i];
+            eCoord const & q = poly[ ( i + 1 ) % poly.size() ];
+            REAL dp = p.x * n.x + p.y * n.y - limit;
+            REAL dq = q.x * n.x + q.y * n.y - limit;
+            if ( dp <= 0 )
+            {
+                out.push_back( p );
+            }
+            if ( ( dp < 0 ) != ( dq < 0 ) && dp != dq )
+            {
+                out.push_back( p + ( q - p ) * ( dp / ( dp - dq ) ) );
+            }
+        }
+        poly.swap( out );
+    }
+}
+
+static void hud3d_Color( gRealColor const & color, REAL alpha )
+{
+    glColor4f( color.r_, color.g_, color.b_, alpha );
+}
+
+// a number as text in a given color code
+static tString hud3d_Colored( char const * color, int value )
+{
+    std::ostringstream s;
+    s << color << value << "0xffffff";
+    return tString( s.str().c_str() );
+}
+
+void cCockpit::RenderCabina3D( REAL top )
+{
+    gCycle * cycle = m_FocusCycle;
+    if ( !cycle )
+    {
+        return;
+    }
+
+    glDisable( GL_TEXTURE_2D );
+    glDisable( GL_DEPTH_TEST );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+
+    // ---------- the dial ----------
+    REAL const cx = 0, cy = -.775;
+    REAL const r0 = .112, r1 = .14;        // rubber arc
+    REAL const s0 = .152, s1 = .168;       // nitro and brake arcs
+    REAL const aStart = 1.25 * sg_hudPi, aEnd = -.25 * sg_hudPi;
+
+    // dark plate behind the dial so it reads on any background
+    glColor4f( 0, .02, .06, .45 );
+    hud3d_Disc( cx, cy, .182 );
+
+    // rubber: the main arc fills up as rubber gets used, white to yellow to red
+    REAL rubber = 0;
+    if ( sg_rubberCycle > 0 )
+    {
+        rubber = cycle->GetRubber() / sg_rubberCycle;
+    }
+    if ( rubber < 0 ) rubber = 0;
+    if ( rubber > 1 ) rubber = 1;
+    glColor4f( 1, 1, 1, .15 );
+    hud3d_Arc( cx, cy, r0, r1, aStart, aEnd );
+    if ( rubber > 0 )
+    {
+        REAL r = 1, g = 1, b = 1;
+        if ( rubber < .5 )
+        {
+            b = 1 - 2 * rubber;
+        }
+        else
+        {
+            g = 1 - ( rubber - .5 ) * 1.6;
+            b = 0;
+        }
+        glColor4f( r, g, b, .9 );
+        hud3d_Arc( cx, cy, r0, r1, aStart, aStart + ( aEnd - aStart ) * rubber );
+    }
+
+    // nitro on the left, orange, filling upwards; only where cycles can jump
+    bool showNitro = sg_CycleJumpEnabled() && !eTerrain::Current().IsFlat();
+    REAL const nBottom = 1.3 * sg_hudPi, nTop = .8 * sg_hudPi;
+    if ( showNitro )
+    {
+        REAL nitro = cycle->NitroFraction3D();
+        if ( nitro < 0 ) nitro = 0;
+        if ( nitro > 1 ) nitro = 1;
+        glColor4f( 1, .55, .1, .2 );
+        hud3d_Arc( cx, cy, s0, s1, nBottom, nTop );
+        glColor4f( 1, .55, .1, .95 );
+        hud3d_Arc( cx, cy, s0, s1, nBottom, nBottom + ( nTop - nBottom ) * nitro );
+        // marks between the three jumps
+        glColor4f( 0, 0, 0, .8 );
+        glLineWidth( 2 );
+        glBegin( GL_LINES );
+        for ( int i = 1; i < 3; ++i )
+        {
+            REAL a = nBottom + ( nTop - nBottom ) * i / 3;
+            glVertex2f( cx + ( s0 - .004 ) * cos( a ), cy + ( s0 - .004 ) * sin( a ) );
+            glVertex2f( cx + ( s1 + .004 ) * cos( a ), cy + ( s1 + .004 ) * sin( a ) );
+        }
+        glEnd();
+        glLineWidth( 1 );
+    }
+
+    // brakes on the right, green, filling upwards
+    {
+        REAL brakes = cycle->GetBrakingReservoir();
+        if ( brakes < 0 ) brakes = 0;
+        if ( brakes > 1 ) brakes = 1;
+        REAL const bBottom = -.3 * sg_hudPi, bTop = .2 * sg_hudPi;
+        glColor4f( .2, 1, .35, .2 );
+        hud3d_Arc( cx, cy, s0, s1, bBottom, bTop );
+        glColor4f( .2, 1, .35, .95 );
+        hud3d_Arc( cx, cy, s0, s1, bBottom, bBottom + ( bTop - bBottom ) * brakes );
+    }
+
+    // speed in big digits, with labels
+    {
+        std::ostringstream s;
+        s << static_cast< int >( cycle->Speed() + .5 );
+        DisplayText( cx, cy + .022, .1, s.str().c_str(), sr_fontCockpit, 0 );
+        DisplayText( cx, cy - .048, .03, tString( tOutput( "$hud3d_speed" ) ).c_str(), sr_fontCockpit, 0 );
+        tString rubberLabel( "0xddddff" );
+        rubberLabel << tOutput( "$hud3d_rubber" );
+        DisplayText( cx, cy - .12, .034, rubberLabel.c_str(), sr_fontCockpit, 0 );
+        if ( showNitro )
+        {
+            tString label( "0xffa030" );
+            label << tOutput( "$hud3d_nitro" );
+            DisplayText( cx - .185, cy - .15, .036, label.c_str(), sr_fontCockpit, 1 );
+        }
+        tString label( "0x40ff60" );
+        label << tOutput( "$hud3d_brake" );
+        DisplayText( cx + .185, cy - .15, .036, label.c_str(), sr_fontCockpit, -1 );
+    }
+
+    // ---------- the score, top centre ----------
+    {
+        ePlayerNetID * me = GetCurrentOrFocusedPlayer();
+        int mine = me ? me->TotalScore() : 0;
+        int best = 0;
+        int enemies = 0;
+        eTeam * team = me ? me->CurrentTeam() : 0;
+        for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+        {
+            ePlayerNetID * p = se_PlayerNetIDs( i );
+            if ( p != me && p->Score() > best )
+            {
+                best = p->Score();
+            }
+            if ( p->Object() && p->Object()->Alive() && p->CurrentTeam() != team )
+            {
+                ++enemies;
+            }
+        }
+        char const * mineColor = mine > best ? "0x60ff80" : ( mine == best ? "0xffd060" : "0xffffff" );
+        tOutput score;
+        score.SetTemplateParameter( 1, hud3d_Colored( mineColor, mine ) );
+        score.SetTemplateParameter( 2, best );
+        score.SetTemplateParameter( 3, hud3d_Colored( "0xff8070", enemies ) );
+        score << "$hud3d_score";
+        tString text( score );
+
+        glDisable( GL_TEXTURE_2D );
+        glColor4f( 0, .02, .06, .45 );
+        REAL w = rTextField::GetTextLength( text, .05, true ) * .5 + .03;
+        glBegin( GL_QUADS );
+        glVertex2f( -w, top - .1 );
+        glVertex2f( w, top - .1 );
+        glVertex2f( w, top - .015 );
+        glVertex2f( -w, top - .015 );
+        glEnd();
+        DisplayText( 0, top - .058, .05, text.c_str(), sr_fontCockpit, 0 );
+    }
+
+    // ---------- the radar, top right ----------
+    {
+        REAL const rad = .2;
+        REAL const rx = 1 - rad - .03, ry = top - rad - .03;
+        REAL range = sg_hud3DRadarRange > 10 ? sg_hud3DRadarRange : 10;
+        REAL scale = rad / range;
+
+        eCoord center = cycle->Position();
+        eCoord dir = cycle->Direction();
+        REAL len = sqrt( dir.x * dir.x + dir.y * dir.y );
+        dir = len > 1E-6 ? dir * ( 1 / len ) : eCoord( 0, 1 );
+        eCoord right( dir.y, -dir.x );
+        auto local = [&]( eCoord const & p )
+        {
+            eCoord d = p - center;
+            return eCoord( ( d.x * right.x + d.y * right.y ) * scale, ( d.x * dir.x + d.y * dir.y ) * scale );
+        };
+
+        glDisable( GL_TEXTURE_2D );
+        glColor4f( 0, .02, .06, .6 );
+        hud3d_Disc( rx, ry, rad );
+
+        glPushMatrix();
+        glTranslatef( rx, ry, 0 );
+
+        // raised surfaces, filled in their height color
+        eTerrain const & terrain = eTerrain::Current();
+        for ( int i = 0; i < terrain.SurfaceCount(); ++i )
+        {
+            eTerrainSurface const & surface = terrain.Surface( i );
+            std::vector< eCoord > const & polygon = surface.Polygon();
+            if ( polygon.size() < 3 )
+            {
+                continue;
+            }
+            REAL height = 0;
+            std::vector< eCoord > poly;
+            for ( auto const & p: polygon )
+            {
+                height += surface.PlaneHeight( p );
+                poly.push_back( local( p ) );
+            }
+            height /= polygon.size();
+            hud3d_ClipPolygon( poly, rad );
+            if ( poly.size() < 3 )
+            {
+                continue;
+            }
+            REAL r, g, b;
+            eTerrain::HeightColor( height, r, g, b );
+            glColor4f( r, g, b, .45 );
+            glBegin( GL_TRIANGLE_FAN );
+            for ( auto const & p: poly )
+            {
+                glVertex2f( p.x, p.y );
+            }
+            glEnd();
+            glColor4f( r, g, b, .9 );
+            glBegin( GL_LINE_LOOP );
+            for ( auto const & p: poly )
+            {
+                glVertex2f( p.x, p.y );
+            }
+            glEnd();
+        }
+
+        // arena border and light trails
+        glBegin( GL_LINES );
+        glColor4f( 1, 1, 1, .55 );
+        for ( int i = se_rimWalls.Len() - 1; i >= 0; --i )
+        {
+            eWallRim * wall = se_rimWalls[i];
+            eCoord p = local( wall->EndPoint( 0 ) ), q = local( wall->EndPoint( 1 ) );
+            if ( hud3d_ClipSegment( p, q, rad ) )
+            {
+                glVertex2f( p.x, p.y );
+                glVertex2f( q.x, q.y );
+            }
+        }
+        tList< gNetPlayerWall > * lists[2] = { &sg_netPlayerWalls, &sg_netPlayerWallsGridded };
+        for ( auto list: lists )
+        {
+            for ( int i = list->Len() - 1; i >= 0; --i )
+            {
+                gNetPlayerWall * wall = ( *list )[i];
+                gCycle * owner = wall->Cycle();
+                if ( !owner || !owner->Alive() )
+                {
+                    continue;
+                }
+                eCoord p = local( wall->EndPoint( 0 ) ), q = local( wall->EndPoint( 1 ) );
+                if ( hud3d_ClipSegment( p, q, rad ) )
+                {
+                    hud3d_Color( owner->color_, .85 );
+                    glVertex2f( p.x, p.y );
+                    glVertex2f( q.x, q.y );
+                }
+            }
+        }
+        glEnd();
+
+        // other cycles as dots; ones out of range sit on the edge, fainter
+        for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+        {
+            gCycle * other = dynamic_cast< gCycle * >( se_PlayerNetIDs( i )->Object() );
+            if ( !other || other == cycle || !other->Alive() )
+            {
+                continue;
+            }
+            eCoord p = local( other->Position() );
+            REAL d = sqrt( p.x * p.x + p.y * p.y );
+            REAL alpha = 1, size = .013;
+            if ( d > rad * .92 )
+            {
+                p = p * ( rad * .92 / d );
+                alpha = .55;
+                size = .009;
+            }
+            glColor4f( 0, 0, 0, alpha );
+            hud3d_Disc( p.x, p.y, size + .004 );
+            hud3d_Color( other->color_, alpha );
+            hud3d_Disc( p.x, p.y, size );
+        }
+
+        // the player: an arrow in the middle, always pointing up
+        glColor4f( 0, 0, 0, .9 );
+        glBegin( GL_TRIANGLES );
+        glVertex2f( 0, .036 ); glVertex2f( -.024, -.026 ); glVertex2f( .024, -.026 );
+        glEnd();
+        hud3d_Color( cycle->color_, 1 );
+        glBegin( GL_TRIANGLES );
+        glVertex2f( 0, .028 ); glVertex2f( -.017, -.02 ); glVertex2f( 0, -.008 );
+        glVertex2f( 0, .028 ); glVertex2f( 0, -.008 ); glVertex2f( .017, -.02 );
+        glEnd();
+
+        glPopMatrix();
+
+        glColor4f( .6, .8, 1, .7 );
+        glLineWidth( 1.5 );
+        hud3d_Circle( rx, ry, rad );
+        glLineWidth( 1 );
+    }
+
+    // ---------- technical details, only on request ----------
+    if ( sg_hud3DInfo )
+    {
+        tOutput info;
+        info.SetTemplateParameter( 1, se_FPS() );
+        info.SetTemplateParameter( 2, m_ViewportPlayer ? static_cast< int >( m_ViewportPlayer->ping * 1000 ) : 0 );
+        info.SetTemplateParameter( 3, stc_fastestNameRound );
+        info.SetTemplateParameter( 4, static_cast< int >( stc_fastestSpeedRound + .5 ) );
+        {
+            time_t rawtime;
+            time( &rawtime );
+            struct tm * now = localtime( &rawtime );
+            char clock[16];
+            snprintf( clock, sizeof( clock ), "%02d:%02d", now->tm_hour, now->tm_min );
+            info.SetTemplateParameter( 5, clock );
+        }
+        info << "$hud3d_info";
+        DisplayText( -.97, -.97, .03, tString( info ).c_str(), sr_fontCockpit, -1 );
+    }
+
+    glEnable( GL_TEXTURE_2D );
+    Color( 1, 1, 1 );
+}
+
 void cCockpit::SetCycle(gCycle const &cycle) {
     m_ViewportPlayer = m_FocusPlayer = cycle.Player();
     if(m_FocusPlayer != 0) {
@@ -717,6 +1160,10 @@ void cCockpit::Render() {
                 if (m_FocusCycle && ( !m_Player->netPlayer || !m_Player->netPlayer->IsChatting()) && se_GameTime()>-2){
                     //h->Speed()>maxmeterspeed?maxmeterspeed+=10:1;
 
+                    // 3D fork: the cabina HUD replaces the widgets
+                    if (sg_hud3D) {
+                        RenderCabina3D(m_Top3D);
+                    } else
                     for(widget_list_t::const_iterator i=m_Widgets.begin(); i!=m_Widgets.end(); ++i)
                     {
                         int cam = (*i)->GetCam();
@@ -757,6 +1204,8 @@ void cCockpit::Render() {
         }
         break;
     case VIEWPORT_TOP:
+        // 3D fork: the cabina HUD shows the clock and the technical details in one line instead
+        if (sg_hud3D) break;
         sr_ResetRenderState(true);
         glViewport (GLsizei(0),
                     GLsizei(0),
@@ -839,6 +1288,10 @@ static void display_cockpit_lucifer() {
         }
 
         player_cockpit->SetPlayer(player);
+        // 3D fork: top edge of the visible area in the cockpit's square coordinates
+        if (sr_screenWidth > 0 && dims.x > 0) {
+            player_cockpit->m_Top3D = -1 + 2. * (sr_screenHeight * dims.y) / (sr_screenWidth * dims.x);
+        }
         // delegate
         player_cockpit->Render();
     }

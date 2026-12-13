@@ -138,6 +138,9 @@ public:
     //! linear interpolation of a height between two wall coordinates
     static REAL Lerp( REAL pos0, REAL z0, REAL pos1, REAL z1, REAL pos );
 
+    //! display color of a surface at the given height: blue low, amber middle, coral high
+    static void HeightColor( REAL height, REAL & r, REAL & g, REAL & b );
+
 private:
     std::vector< eTerrainSurface > surfaces_;
     bool verticalPlay_ = false;

@@ -72,22 +72,26 @@ static tSettingItem<REAL> sec_lowerSkyHeight("LOWER_SKY_HEIGHT",se_lowerSkyHeigh
 
 #ifndef DEDICATED
 
-// 3D fork: color of a surface by its height: cyan low, orange middle, magenta high
+// 3D fork: color of a surface by its height: blue low, amber middle, coral high
 static void se_TerrainColor( REAL height, GLfloat & r, GLfloat & g, GLfloat & b )
 {
-    REAL t = height / 6;
-    if ( t < 0 ) t = 0;
-    if ( t > 1 ) t = 1;
-    if ( t < .5 )
+    REAL rr, gg, bb;
+    eTerrain::HeightColor( height, rr, gg, bb );
+    r = rr; g = gg; b = bb;
+}
+
+// 3D fork: how strongly the floor is drawn on arenas with raised surfaces,
+// so the platforms stand out against it (1: as on flat arenas)
+static REAL se_floorAlpha3D = .45;
+static tConfItem<REAL> se_floorAlpha3DConf( "FLOOR_ALPHA_3D", se_floorAlpha3D );
+
+static REAL se_FloorAlpha3D()
+{
+    if ( eTerrain::Current().SurfaceCount() == 0 )
     {
-        REAL u = t * 2;
-        r = .3f + .7f * u; g = .9f - .15f * u; b = 1.f - .8f * u;
+        return 1;
     }
-    else
-    {
-        REAL u = ( t - .5 ) * 2;
-        r = 1.f; g = .75f - .45f * u; b = .2f + .7f * u;
-    }
+    return se_floorAlpha3D;
 }
 
 // 3D fork: draws the raised surfaces of the arena as translucent decks
@@ -124,8 +128,8 @@ static void se_RenderTerrain()
         GLfloat cr, cg, cb;
         se_TerrainColor( height, cr, cg, cb );
 
-        // the deck itself (convex polygons are drawn correctly)
-        glColor4f( .2f + .2f * cr, .2f + .25f * cg, .35f + .4f * cb, .35f );
+        // the deck itself, filled in its color (convex polygons are drawn correctly)
+        glColor4f( cr, cg, cb, .3f );
         glBegin( GL_TRIANGLE_FAN );
         for ( auto const & p: polygon )
         {
@@ -133,9 +137,23 @@ static void se_RenderTerrain()
         }
         glEnd();
 
+        // faint sides down to the ground, so a platform reads as a block
+        glColor4f( cr, cg, cb, .12f );
+        glBegin( GL_QUADS );
+        for ( size_t j = 0; j < polygon.size(); ++j )
+        {
+            eCoord const & p = polygon[j];
+            eCoord const & q = polygon[ ( j + 1 ) % polygon.size() ];
+            glVertex3f( p.x, p.y, 0 );
+            glVertex3f( q.x, q.y, 0 );
+            glVertex3f( q.x, q.y, surface.PlaneHeight( q ) );
+            glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
+        }
+        glEnd();
+
         // its bright border, and posts down to the ground for depth perception
-        glLineWidth( 2 );
-        glColor4f( cr, cg, cb, 1.f );
+        glLineWidth( 2.5f );
+        glColor4f( .5f + .5f * cr, .5f + .5f * cg, .5f + .5f * cb, 1.f );
         glBegin( GL_LINE_LOOP );
         for ( auto const & p: polygon )
         {
@@ -143,7 +161,7 @@ static void se_RenderTerrain()
         }
         glEnd();
         glLineWidth( 1 );
-        glColor4f( cr, cg, cb, .4f );
+        glColor4f( cr, cg, cb, .5f );
         glBegin( GL_LINES );
         for ( auto const & p: polygon )
         {
@@ -545,14 +563,14 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
                 for(int i=xn-EXTENSION;i<=xn+EXTENSION;i++){
                     REAL intens=INTENSITY(i*SIDELEN,x);
                     if (intens<0) intens=0;
-                    se_glFloorColor(intens,intens);
+                    se_glFloorColor(intens*se_FloorAlpha3D(),intens);
                     glVertex2f(i*SIDELEN,y-SIDELEN*(EXTENSION+1));
                     glVertex2f(i*SIDELEN,y+SIDELEN*(EXTENSION+1));
                 }
                 for(int j=yn-EXTENSION;j<=yn+EXTENSION;j++){
                     REAL intens=INTENSITY(j*SIDELEN,y);
                     if (intens<0) intens=0;
-                    se_glFloorColor(intens,intens);
+                    se_glFloorColor(intens*se_FloorAlpha3D(),intens);
                     glVertex2f(x-(EXTENSION+1)*SIDELEN,j*SIDELEN);
                     glVertex2f(x+(EXTENSION+1)*SIDELEN,j*SIDELEN);
                 }
@@ -566,7 +584,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
             glScalef(1/se_GridSize(),1/se_GridSize(),1.);
 
             se_glFloorTexture();
-            se_glFloorColor(flooralpha);
+            se_glFloorColor(flooralpha*se_FloorAlpha3D());
 
             infinity_xy_plane( cam->CameraPos(), cam->CameraDir()); 
 
@@ -587,7 +605,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
             break;
 
         case rFLOOR_TWOTEXTURE:
-            se_glFloorColor(flooralpha);
+            se_glFloorColor(flooralpha*se_FloorAlpha3D());
 
             TexMatrix();
             glLoadIdentity();
@@ -597,7 +615,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
             se_glFloorTexture_a();
             infinity_xy_plane( cam->CameraPos(), cam->CameraDir()); 
 
-            se_glFloorColor(flooralpha);
+            se_glFloorColor(flooralpha*se_FloorAlpha3D());
 
             TexMatrix();
             glLoadIdentity();

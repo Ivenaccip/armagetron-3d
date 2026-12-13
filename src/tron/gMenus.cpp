@@ -832,6 +832,16 @@ uMenuItemToggle fps2
 (&screen_menu_prefs,"$misc_fps_text",
  "$misc_fps_help",sr_FPSOut);
 
+// 3D fork: cabina HUD and its technical details
+extern bool sg_hud3D;
+extern bool sg_hud3DInfo;
+static uMenuItemToggle hud3dInfo
+(&screen_menu_prefs,"$pref_hud3d_info_text",
+ "$pref_hud3d_info_help",sg_hud3DInfo);
+static uMenuItemToggle hud3d
+(&screen_menu_prefs,"$pref_hud3d_text",
+ "$pref_hud3d_help",sg_hud3D);
+
 #ifdef USE_HEADLIGHT
 static uMenuItemToggle uchl(&screen_menu_prefs,"$pref_headlight_text","$pref_headlight_help",
                             headlights);

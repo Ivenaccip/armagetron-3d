@@ -780,6 +780,20 @@ cycle_nitro_refill_3d_help    3D: nitro del salto que se recarga por segundo
 cycle_nitro_cost_3d_help      3D: nitro del salto que se gasta por segundo en el aire
 cycle_jump_preview_3d_help    3D: mantén la tecla de salto para ver dónde caerías y salta al soltarla (1), o salta en cuanto la presionas (0)
 camera_jump_rise_3d_help      3D: cuánto sube la cámara de persecución mientras apuntas o vuelas un salto
+hud_3d_help                   3D: pantalla tipo cabina (tablero de velocidad con arcos de goma, nitro y freno, marcador arriba, radar); 0 regresa la pantalla clásica
+hud_3d_info_help              3D: con la cabina, mostrar también una línea con la hora, los cuadros por segundo, el ping y el más rápido
+hud_3d_radar_range_help       3D: hasta dónde llega el radar de la cabina, en unidades de la arena
+floor_alpha_3d_help           3D: qué tan fuerte se dibuja el piso en arenas con plataformas (1: igual que en arenas planas)
+hud3d_speed                   velocidad
+hud3d_rubber                  Goma
+hud3d_nitro                   Nitro
+hud3d_brake                   Freno
+hud3d_score                   Tú \1  ·  Mejor \2  ·  Rivales \3
+hud3d_info                    \5  ·  \1 FPS  ·  ping \2 ms  ·  más rápido: \3 (\4)
+pref_hud3d_text               Pantalla tipo cabina
+pref_hud3d_help               Tablero de velocidad con arcos de goma, nitro y freno, marcador arriba y un radar que gira contigo. Apagada: la pantalla clásica.
+pref_hud3d_info_text          Datos técnicos
+pref_hud3d_info_help          Con la cabina, mostrar también una línea con la hora, los cuadros por segundo, el ping y el más rápido.
 camera_jump_speed_3d_help     3D: qué tan rápido sube y baja la cámara en los saltos
 
 input_cycle_turn_right_text   Giro hacia la derecha

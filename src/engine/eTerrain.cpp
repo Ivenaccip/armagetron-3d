@@ -310,3 +310,21 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
     }
     return added;
 }
+
+// display color of a surface by its height, in three clearly different bands:
+// blue up to 1.8, amber up to 3, coral above (no blends, they turn gray in between)
+void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
+{
+    if ( height <= 1.8 )
+    {
+        r = .25; g = .55; b = 1;
+    }
+    else if ( height <= 3 )
+    {
+        r = 1; g = .72; b = .15;
+    }
+    else
+    {
+        r = 1; g = .38; b = .36;
+    }
+}

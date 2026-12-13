@@ -131,6 +131,20 @@ cycle_nitro_refill_3d_help	3D: jump nitro refilled per second
 cycle_nitro_cost_3d_help	3D: jump nitro spent per second in the air
 cycle_jump_preview_3d_help	3D: hold the jump key to see where you would land and jump when you release it (1), or jump as soon as you press it (0)
 camera_jump_rise_3d_help	3D: how far chase cameras rise while you aim or fly a jump
+hud_3d_help			3D: cabina HUD (speed dial with rubber, nitro and brake arcs, score at the top, radar); 0 brings back the cockpit file
+hud_3d_info_help		3D: with the cabina HUD, also show a line with the clock, framerate, ping and fastest player
+hud_3d_radar_range_help		3D: how far the radar of the cabina HUD reaches, in arena units
+floor_alpha_3d_help		3D: how strongly the floor is drawn on arenas with platforms (1: as on flat arenas)
+hud3d_speed			speed
+hud3d_rubber			Rubber
+hud3d_nitro			Nitro
+hud3d_brake			Brake
+hud3d_score			You \1    Best \2    Rivals \3
+hud3d_info			\5    \1 FPS    ping \2 ms    fastest: \3 (\4)
+pref_hud3d_text			Cabina HUD
+pref_hud3d_help			Speed dial with rubber, nitro and brake arcs, score at the top and a radar that turns with you. Off: the classic cockpit.
+pref_hud3d_info_text		Technical details
+pref_hud3d_info_help		With the cabina HUD, also show a line with the clock, framerate, ping and fastest player.
 camera_jump_speed_3d_help	3D: how fast the camera rises and comes back down for jumps
 arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
 headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)
