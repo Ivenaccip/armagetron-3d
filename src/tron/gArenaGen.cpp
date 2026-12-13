@@ -44,6 +44,10 @@ namespace
     const int s_runway = 16;      // free ground in front of the foot of a ramp
     const int s_gap    = 24;      // free space between structures, so they never pile up
     const int s_jumpGap = 12;     // gap in a bridge that has to be jumped (a jump flies about 16)
+    const int s_walkLeg = 36;     // shortest straight stretch of a walkway before or after a corner
+    const int s_walkLegShort = 24; // the same, where nothing else fits
+    const int s_walkPad = 6;      // how far the landing at a walkway corner sticks out to each side
+    const int s_walkBend = 80;    // a corner counts like this much extra length: straight routes come first
 
     // small deterministic random generator (xorshift), the same on every computer
     class Random
@@ -442,7 +446,8 @@ namespace
     }
 }
 
-std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
+// one try at an arena; unlinked counts the structures no walkway reaches
+static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, int & unlinked )
 {
     Random random( seed );
 
@@ -488,6 +493,19 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
     {
         int half = random.Range( 30, 45 );
         middle = Plateau( random, { s_center - half, s_center - half, s_center + half, s_center + half }, false );
+    }
+
+    // a middle without a first floor gets a hub deck for the walkways to meet on (placed
+    // now, so structures keep away from it; taken out again if no walkway reaches it)
+    size_t withoutHub = middle.surfaces.size();
+    bool hub = middle.floor1.empty();
+    if ( hub )
+    {
+        int half = random.Range( 18, 24 );
+        Rect deck = { s_center - half, s_center - half, s_center + half, s_center + half };
+        middle.Deck( deck, s_floor1 );
+        middle.overhead.push_back( deck );
+        middle.floor1.push_back( deck );
     }
 
     // 2. structures in one part of the map, later copied to the others by turning
@@ -589,21 +607,6 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
     // 3. walkways on the first floor, so the floors form one network: every structure
     // with a first floor deck gets a bridge to the first floor in the middle (a small
     // hub deck is added there if the middle has none)
-    bool anyFloor1 = false;
-    for ( auto const & m: placed )
-    {
-        anyFloor1 = anyFloor1 || !m.floor1.empty();
-    }
-    size_t withoutHub = middle.surfaces.size();
-    bool hub = anyFloor1 && middle.floor1.empty();
-    if ( hub )
-    {
-        int half = random.Range( 18, 24 );
-        Rect hub = { s_center - half, s_center - half, s_center + half, s_center + half };
-        middle.Deck( hub, s_floor1 );
-        middle.overhead.push_back( hub );
-        middle.floor1.push_back( hub );
-    }
 
     // everything turned into the other parts of the map, so walkways (which may reach past
     // our part to meet the middle) can be checked against what is there
@@ -667,7 +670,8 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
             continue;
         }
         Rect const d = m.floor1.front();
-        int w = random.Range( 14, 18 );
+        int w = random.Range( 20, 24 );
+        w -= w % 2;
         std::vector< Rect > const targets = pass == 0 ? middleTargets : reached;
 
         // a route is free if its pieces are real, stay inside the rim, do not cross ramps,
@@ -720,7 +724,7 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
         // along it: straight when the decks face each other, else with one corner, leaving
         // our deck at any point of its sides. Worked out for the bottom side; the other
         // sides are the same after turning or mirroring the map.
-        auto candidates = [&]( Rect const & target )
+        auto candidates = [&]( Rect const & target, int minLeg )
         {
             auto mirror = []( Rect const & r ) { return Rect{ r.x0, -r.y1, r.x1, -r.y0 }; };
             auto swap = []( Rect const & r ) { return Rect{ r.y0, r.x0, r.y1, r.x1 }; };
@@ -751,23 +755,34 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
                         out.push_back( { t.y0 - a.y1, route } );
                         continue;
                     }
+                    // with a corner: a long enough straight stretch on both sides of it, and
+                    // a landing at the corner, wider than the walkway, to turn on
+                    int p = s_walkPad;
                     for ( int yy = a.y0 + lo; yy + hi <= a.y1; yy += 6 )
                     {
                         route.clear();
-                        if ( tx - lo >= a.x1 )
+                        Rect pad = { tx - lo - p, yy - lo - p, tx + hi + p, yy + hi + p };
+                        Rect leg;
+                        if ( tx - lo - p - a.x1 >= minLeg )
                         {
-                            route.push_back( { a.x1, yy - lo, tx - lo, yy + hi } );
+                            leg = { a.x1, yy - lo, pad.x0, yy + hi };
                         }
-                        else if ( tx + hi <= a.x0 )
+                        else if ( a.x0 - ( tx + hi + p ) >= minLeg )
                         {
-                            route.push_back( { tx + hi, yy - lo, a.x0, yy + hi } );
+                            leg = { pad.x1, yy - lo, a.x0, yy + hi };
                         }
                         else
                         {
-                            break;
+                            continue;
                         }
-                        route.push_back( { tx - lo, yy - lo, tx + hi, t.y0 } );
-                        int length = std::abs( tx - ( a.x0 + a.x1 ) / 2 ) + t.y0 - yy;
+                        if ( t.y0 - pad.y1 < minLeg )
+                        {
+                            break;   // further up only gets shorter
+                        }
+                        route.push_back( leg );
+                        route.push_back( pad );
+                        route.push_back( { tx - lo, pad.y1, tx + hi, t.y0 } );
+                        int length = std::abs( tx - ( a.x0 + a.x1 ) / 2 ) + t.y0 - yy + s_walkBend;
                         for ( auto & r: route )
                         {
                             r = back( r, side );
@@ -783,21 +798,31 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
             return out;
         };
 
+        // long straight stretches first; if nothing fits, a narrower walkway with
+        // shorter ones (still with a landing at the corner)
         bool done = false;
-        for ( auto const & t: targets )
+        for ( int relaxed = 0; relaxed < 2 && !done; ++relaxed )
         {
-            for ( auto const & candidate: candidates( t ) )
+            if ( relaxed )
             {
-                if ( routeFree( candidate.second, t ) )
+                w = std::min( w, 16 );
+            }
+            int minLeg = relaxed ? s_walkLegShort : s_walkLeg;
+            for ( auto const & t: targets )
+            {
+                for ( auto const & candidate: candidates( t, minLeg ) )
                 {
-                    walks.insert( walks.end(), candidate.second.begin(), candidate.second.end() );
-                    done = true;
+                    if ( routeFree( candidate.second, t ) )
+                    {
+                        walks.insert( walks.end(), candidate.second.begin(), candidate.second.end() );
+                        done = true;
+                        break;
+                    }
+                }
+                if ( done )
+                {
                     break;
                 }
-            }
-            if ( done )
-            {
-                break;
             }
         }
         if ( done )
@@ -811,7 +836,7 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
         }
     }
 
-    int unlinked = 0;
+    unlinked = 0;
     for ( size_t i = 0; i < placed.size(); ++i )
     {
         unlinked += !linked[i] && !placed[i].floor1.empty() ? 1 : 0;
@@ -867,6 +892,8 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
                         avoid( m.footprint, 10 ); avoid( m.overhead, 10 ); avoid( m.low, 10 );
                     }
                     avoid( middle.footprint, 10 ); avoid( middle.overhead, 10 ); avoid( middle.low, 10 );
+                    // the copies of the hole in the other parts must miss the middle too
+                    avoid( turnedCopies( middle.footprint ), 10 ); avoid( turnedCopies( middle.overhead ), 10 );
                     avoid( walks, 10 );
                     avoid( turnedCopies( walks ), 10 );
                     avoid( lanes, 6 );     // the lanes already keep 18 to each side of the spawn paths
@@ -946,4 +973,29 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
         *summary = buf;
     }
     return Format( all );
+}
+
+std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
+{
+    // a map where some structure can't be joined to the others is made again from
+    // seeds derived from this one; the same seed still gives the same arena everywhere
+    std::string best, bestSummary;
+    int bestUnlinked = 1 << 20;
+    for ( unsigned int attempt = 0; attempt < 6 && bestUnlinked > 0; ++attempt )
+    {
+        int unlinked = 0;
+        std::string text;
+        std::string arena = sg_GenerateOnce( attempt == 0 ? seed : seed * 2654435761u + attempt * 40503u, &text, unlinked );
+        if ( unlinked < bestUnlinked )
+        {
+            best = arena;
+            bestSummary = text;
+            bestUnlinked = unlinked;
+        }
+    }
+    if ( summary )
+    {
+        *summary = bestSummary;
+    }
+    return best;
 }
