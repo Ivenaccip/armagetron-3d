@@ -98,6 +98,7 @@ protected:
     REAL lastrendertime; // the time this was last rendered
 
     REAL smartcamSkewSmooth, smartcamIncamSmooth, smartcamFrontSmooth, centerSpeedSmooth;
+    REAL lift3d_ = 0; //!< 3D fork: how far the camera is lifted for a jump (0..1, smoothed)
     eCoord centerDirSmooth;
     eCoord centerDirLast;
     eCoord centerPos;

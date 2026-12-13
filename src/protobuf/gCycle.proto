@@ -89,4 +89,5 @@ message CycleSync
     optional float flight_z0  = 33; // take off height
     optional float flight_vz0 = 34; // vertical take off speed
     optional int32 support3d  = 35; // supporting surface while on the ground (-1: ground)
+    optional float nitro3d    = 36; // jump nitro left
 }

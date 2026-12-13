@@ -254,6 +254,11 @@ static tSettingItem<REAL> s_iBackSpeed("CAMERA_CUSTOM_BACK_FROMSPEED", s_customB
 static tSettingItem<REAL> s_iRiseSpeed("CAMERA_CUSTOM_RISE_FROMSPEED", s_customRiseSpeed);
 static tSettingItem<REAL> s_iPitch("CAMERA_CUSTOM_PITCH", s_customPitch);
 static tSettingItem<REAL> s_iZoom("CAMERA_CUSTOM_ZOOM", s_customZoom);
+
+// 3D fork: chase cameras rise while a jump is aimed or flown, so you see where you land
+static REAL se_cameraJumpRise3D = 10, se_cameraJumpSpeed3D = 3;
+static tSettingItem<REAL> se_cameraJumpRise3DConf("CAMERA_JUMP_RISE_3D", se_cameraJumpRise3D);
+static tSettingItem<REAL> se_cameraJumpSpeed3DConf("CAMERA_JUMP_SPEED_3D", se_cameraJumpSpeed3D);
 static tSettingItem<REAL> s_iCustomTurnSpeed("CAMERA_CUSTOM_TURN_SPEED", s_customTurnSpeed);
 static tSettingItem<REAL> s_iCustomTurnSpeed180("CAMERA_CUSTOM_TURN_SPEED_180", s_customTurnSpeed180);
 
@@ -1860,6 +1865,17 @@ void eCamera::SwitchCenter(int d){
 }
 
 void eCamera::Timestep(REAL ts){
+    // 3D fork: ease the jump lift in and out
+    {
+        REAL target = Center() ? Center()->CamLift3D() : 0;
+        REAL k = fabs( ts ) * se_cameraJumpSpeed3D;
+        if ( k > 1 )
+        {
+            k = 1;
+        }
+        lift3d_ += ( target - lift3d_ ) * k;
+    }
+
     // adjust total sound volume; try yo do so smoothly
     {
         auto bestTotalContinuousSoundNormalizer = 1.0f/std::max(1.0f, sqrtf(_totalContinuousSoundVolume));
@@ -2392,6 +2408,18 @@ void eCamera::Timestep(REAL ts){
         break;
     case CAMERA_COUNT:
         break;
+    }
+
+    // 3D fork: lift chase cameras for jumps and tilt them down so the cycle stays in view
+    if ( lift3d_ > .001 && ( newmode == CAMERA_CUSTOM || newmode == CAMERA_SERVER_CUSTOM || newmode == CAMERA_FOLLOW || newmode == CAMERA_SMART ) )
+    {
+        REAL lift = lift3d_ * se_cameraJumpRise3D;
+        REAL dist = ( newpos - CenterPos() ).Norm();
+        newz += lift;
+        if ( dist > 1 )
+        {
+            newrise -= lift / dist;
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////

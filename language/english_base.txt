@@ -126,6 +126,12 @@ cycle_flight_checkpoint_3d_help	3D: seconds between the points that shape a flyi
 cycle_height_3d_help		3D: height of a cycle for collisions with walls
 wall_height_3d_help		3D: height of the cycle walls
 ai_jump_3d_help			3D: let bots jump when they are about to crash
+cycle_nitro_3d_help		3D: size of the jump nitro bar; every jump spends nitro (0: unlimited jumps)
+cycle_nitro_refill_3d_help	3D: jump nitro refilled per second
+cycle_nitro_cost_3d_help	3D: jump nitro spent per second in the air
+cycle_jump_preview_3d_help	3D: hold the jump key to see where you would land and jump when you release it (1), or jump as soon as you press it (0)
+camera_jump_rise_3d_help	3D: how far chase cameras rise while you aim or fly a jump
+camera_jump_speed_3d_help	3D: how fast the camera rises and comes back down for jumps
 arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
 headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)
 headless_trace_help		Print a line with exact data for every death (for regression tests)
@@ -1244,7 +1250,7 @@ input_cycle_brake_help		decreases your speed in critical situations
 input_cycle_brake_toggle_text		Toggle Brake
 input_cycle_brake_toggle_help		turns your brake on and off permanently without you needing to hold down a key
 input_cycle_jump_text		Jump
-input_cycle_jump_help		jumps over walls when jumping is enabled (3D arenas)
+input_cycle_jump_help		hold to see where you would land, release to jump (3D arenas)
 
 input_cycle_turn_right_tooltip	Press \1 to turn right.
 input_cycle_turn_right_text	Turn right

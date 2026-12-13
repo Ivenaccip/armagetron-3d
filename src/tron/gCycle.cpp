@@ -256,6 +256,18 @@ static tSettingItem<REAL> sg_cycleFlightCheckpoint3DConf( "CYCLE_FLIGHT_CHECKPOI
 static bool sg_aiJump3D = true;
 static tSettingItem<bool> sg_aiJump3DConf( "AI_JUMP_3D", sg_aiJump3D );
 
+// 3D fork: jump nitro. One bar that refills over time; every jump spends nitro
+// in proportion to its time in the air. A capacity of 0 turns the limit off.
+static REAL sg_cycleNitro3D = 3;
+static nSettingItem<REAL> sg_cycleNitro3DConf( "CYCLE_NITRO_3D", sg_cycleNitro3D );
+static REAL sg_cycleNitroRefill3D = .2;
+static nSettingItem<REAL> sg_cycleNitroRefill3DConf( "CYCLE_NITRO_REFILL_3D", sg_cycleNitroRefill3D );
+static REAL sg_cycleNitroCost3D = 1;
+static nSettingItem<REAL> sg_cycleNitroCost3DConf( "CYCLE_NITRO_COST_3D", sg_cycleNitroCost3D );
+// hold the jump key to see where you would land, release to jump (0: jump on press)
+static bool sg_cycleJumpPreview3D = true;
+static tSettingItem<bool> sg_cycleJumpPreview3DConf( "CYCLE_JUMP_PREVIEW_3D", sg_cycleJumpPreview3D );
+
 bool sg_CycleJumpEnabled()
 {
     return sg_cycleJump;
@@ -3485,7 +3497,7 @@ bool gCycle::EdgeIsDangerous(const eWall* ww, REAL time, REAL a) const{
         // On a flat arena everything sits at height 0 and this never filters.
         if ( !eTerrain::Current().IsFlat() )
         {
-            REAL cycleZ = Z3D();
+            REAL cycleZ = edgeTestZ3d_ > -1E+19 ? edgeTestZ3d_ : Z3D();
             REAL wallZ  = w->BaseZ( a );
             if ( !eTerrain::VerticalOverlap( cycleZ, cycleZ + sg_CycleHeight3D(), wallZ, wallZ + sg_WallHeight3D() ) )
                 return false;
@@ -3821,9 +3833,26 @@ bool gCycle::Act(uActionPlayer *Act, REAL x){
     }
     else if(s_jump==*Act){
         // jumps are decided by the server (or a local game); network clients can't send them yet
-        if ( x > .5 && sn_GetNetState() != nCLIENT )
+        if ( sn_GetNetState() != nCLIENT )
         {
-            Jump3D();
+            if ( !sg_cycleJumpPreview3D )
+            {
+                if ( x > .5 )
+                {
+                    Jump3D();
+                }
+            }
+            else if ( x > .5 )
+            {
+                // aim: the preview shows while the key is held
+                jumpHeld3d_ = sg_cycleJump && !eTerrain::Current().IsFlat();
+            }
+            else if ( jumpHeld3d_ )
+            {
+                // jump on release, so aiming never delays the jump
+                jumpHeld3d_ = false;
+                Jump3D();
+            }
         }
         return true;
     }
@@ -3864,6 +3893,20 @@ bool gCycle::Jump3D()
         return false;
     }
 
+    // pay with nitro
+    JumpPrediction3D prediction;
+    PredictJump3D( prediction, pos, false );
+    if ( !prediction.affordable )
+    {
+        return false;
+    }
+    if ( sg_cycleNitro3D > 0 )
+    {
+        nitro3d_ = Nitro3D( lastTime ) - prediction.cost;
+        nitroTime3d_ = lastTime;
+    }
+    jumpFlight3d_ = true;
+
     vertical_.airborne = true;
     vertical_.t0  = lastTime;
     vertical_.z0  = z3d_;
@@ -3880,6 +3923,128 @@ bool gCycle::Jump3D()
     }
 
     return true;
+}
+
+REAL gCycle::Nitro3D( REAL time ) const
+{
+    if ( sg_cycleNitro3D <= 0 )
+    {
+        return 1E+20;
+    }
+    REAL nitro = nitro3d_;
+    if ( nitro < sg_cycleNitro3D && time > nitroTime3d_ )
+    {
+        nitro += ( time - nitroTime3d_ ) * sg_cycleNitroRefill3D;
+    }
+    return nitro > sg_cycleNitro3D ? sg_cycleNitro3D : nitro;
+}
+
+REAL gCycle::NitroFraction3D() const
+{
+    if ( sg_cycleNitro3D <= 0 )
+    {
+        return 1;
+    }
+    REAL f = Nitro3D( lastTime ) / sg_cycleNitro3D;
+    return f < 0 ? 0 : f;
+}
+
+REAL gCycle::CamLift3D() const
+{
+    return ( Alive() && ( jumpHeld3d_ || jumpFlight3d_ ) ) ? 1 : 0;
+}
+
+// sensor for the jump preview: tests walls at the height the cycle would fly at
+class gJumpSensor3D: public eSensor
+{
+public:
+    gJumpSensor3D( gCycle * cycle, eCoord const & start, eCoord const & dir,
+                   REAL speed, REAL z0, REAL vz0 )
+    : eSensor( cycle, start, dir ), cycle_( cycle ), speed_( speed ), z0_( z0 ), vz0_( vz0 ){}
+
+    REAL FlightZ( REAL distance ) const
+    {
+        REAL t = speed_ > 0 ? distance / speed_ : 0;
+        return z0_ + vz0_ * t - .5 * sg_cycleGravity3D * t * t;
+    }
+
+    ePassEdgeResult PassEdge( const eWall *w, REAL time, REAL a, int r ) override
+    {
+        cycle_->edgeTestZ3d_ = FlightZ( time );
+        ePassEdgeResult result = eSensor::PassEdge( w, time, a, r );
+        cycle_->edgeTestZ3d_ = -1E+20;
+        return result;
+    }
+private:
+    gCycle * cycle_;
+    REAL speed_, z0_, vz0_;
+};
+
+void gCycle::PredictJump3D( JumpPrediction3D & p, eCoord const & start, bool checkWalls ) const
+{
+    eTerrain const & terrain = eTerrain::Current();
+    p.xy.clear();
+    p.z.clear();
+
+    REAL speed = Speed();
+    eCoord dir = dirDrive;
+    REAL norm = dir.Norm();
+    if ( norm > 0 )
+    {
+        dir = dir * ( 1 / norm );
+    }
+    REAL z0  = z3d_;
+    REAL vz0 = sg_SupportVerticalSpeed( terrain, support3d_, dirDrive, speed ) + sg_cycleJumpSpeed;
+    REAL g   = sg_cycleGravity3D > 0 ? sg_cycleGravity3D : 1;
+
+    // follow the parabola until it comes down on the ground or a surface
+    REAL const dt = .02;
+    REAL oldZ = z0;
+    REAL t = 0;
+    p.xy.push_back( start );
+    p.z.push_back( z0 );
+    p.landPos = start;
+    p.landZ = z0;
+    for ( int i = 1; i <= 400; ++i )
+    {
+        t = i * dt;
+        eCoord xy = start + dir * ( speed * t );
+        REAL z = z0 + vz0 * t - .5 * g * t * t;
+        int index;
+        REAL support = terrain.Support( xy, oldZ > z ? oldZ : z, index );
+        if ( z <= support && vz0 - g * t <= 0 )
+        {
+            z = support;
+            p.xy.push_back( xy );
+            p.z.push_back( z );
+            p.landPos = xy;
+            p.landZ = z;
+            break;
+        }
+        p.xy.push_back( xy );
+        p.z.push_back( z );
+        p.landPos = xy;
+        p.landZ = z;
+        oldZ = z;
+    }
+    p.airTime = t;
+    p.cost = t * sg_cycleNitroCost3D;
+    p.lower = p.landZ < z0 - sg_cycleStep3D;
+    p.affordable = sg_cycleNitro3D <= 0 || Nitro3D( lastTime ) >= p.cost;
+    p.hitsWall = false;
+
+    if ( checkWalls && speed > 0 && CurrentFace() )
+    {
+        REAL range = speed * t;
+        gJumpSensor3D sensor( const_cast< gCycle * >( this ), start, dir, speed, z0, vz0 );
+        sensor.detect( range );
+        if ( sensor.ehit && sensor.hit < range )
+        {
+            p.hitsWall = true;
+            p.hitPos = start + dir * sensor.hit;
+            p.hitZ = sensor.FlightZ( sensor.hit );
+        }
+    }
 }
 
 void gCycle::Bend3D()
@@ -3916,6 +4081,7 @@ void gCycle::UpdateVertical3D( REAL time )
             z3d_ = support;
             support3d_ = index;
             vertical_.airborne = false;
+            jumpFlight3d_ = false;
             bend = true;
             sg_Trace3D( "land", time, pos, z3d_, vertical_.FlightVZ( time, sg_cycleGravity3D ) );
         }
@@ -3977,6 +4143,10 @@ void gCycle::WriteVertical3D( Game::CycleSync & sync ) const
     }
     sync.set_z3d( z3d_ );
     sync.set_support3d( support3d_ );
+    if ( sg_cycleJump && sg_cycleNitro3D > 0 )
+    {
+        sync.set_nitro3d( Nitro3D( lastTime ) );
+    }
     if ( vertical_.airborne )
     {
         sync.set_airborne( true );
@@ -3994,6 +4164,11 @@ void gCycle::ReadVertical3D( Game::CycleSync const & sync )
     }
     z3d_ = sync.z3d();
     support3d_ = sync.has_support3d() ? sync.support3d() : -1;
+    if ( sync.has_nitro3d() )
+    {
+        nitro3d_ = sync.nitro3d();
+        nitroTime3d_ = lastTime;
+    }
     vertical_.airborne = sync.airborne();
     if ( vertical_.airborne )
     {
@@ -4554,6 +4729,104 @@ void gCycleWallsDisplayListManager::RenderAll( eCamera const * camera, gCycle * 
     RenderAll( camera, cycle, wallList_ );
 }
 
+// 3D fork: while the jump key is held, draw the flight arc and where the cycle would land.
+// Green: lands at least as high as it took off. Yellow: lands lower (falls off).
+// Red: a wall is in the way. Grey: not enough nitro.
+void gCycle::RenderJumpPreview3D( const eCamera * cam )
+{
+    if ( !jumpHeld3d_ || !cam || cam->Center() != this || vertical_.airborne || !Alive() )
+    {
+        return;
+    }
+
+    JumpPrediction3D p;
+    PredictJump3D( p, PredictPosition(), true );
+    if ( p.xy.size() < 2 )
+    {
+        return;
+    }
+
+    GLfloat r = .2f, g = 1.f, b = .35f;
+    if ( !p.affordable )
+    {
+        r = g = b = .6f;
+    }
+    else if ( p.hitsWall )
+    {
+        r = 1.f; g = .2f; b = .2f;
+    }
+    else if ( p.lower )
+    {
+        r = 1.f; g = .85f; b = .2f;
+    }
+
+    ModelMatrix();
+    glPushAttrib( GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT );
+    glDisable( GL_TEXTURE_2D );
+    glDisable( GL_LIGHTING );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    glLineWidth( 3 );
+
+    // the arc, up to the wall if one is in the way
+    REAL stop = 1E+20;
+    if ( p.hitsWall )
+    {
+        stop = ( p.hitPos - p.xy[0] ).Norm();
+    }
+    glColor4f( r, g, b, .9f );
+    glBegin( GL_LINE_STRIP );
+    for ( size_t i = 0; i < p.xy.size(); ++i )
+    {
+        if ( ( p.xy[i] - p.xy[0] ).Norm() > stop )
+        {
+            glVertex3f( p.hitPos.x, p.hitPos.y, p.hitZ + .5f );
+            break;
+        }
+        glVertex3f( p.xy[i].x, p.xy[i].y, p.z[i] + .5f );
+    }
+    glEnd();
+
+    // landing marker: a ring on the surface with a post, or a cross where the wall is hit
+    if ( p.hitsWall )
+    {
+        REAL s = 1.5;
+        GLfloat zz = p.hitZ + .5f;
+        glBegin( GL_LINES );
+        glVertex3f( p.hitPos.x - s, p.hitPos.y - s, zz );
+        glVertex3f( p.hitPos.x + s, p.hitPos.y + s, zz );
+        glVertex3f( p.hitPos.x - s, p.hitPos.y + s, zz );
+        glVertex3f( p.hitPos.x + s, p.hitPos.y - s, zz );
+        glEnd();
+    }
+    else
+    {
+        GLfloat zz = p.landZ + .05f;
+        for ( int ring = 0; ring < 2; ++ring )
+        {
+            REAL radius = ring ? 1.0 : 2.0;
+            glBegin( GL_LINE_LOOP );
+            for ( int i = 0; i < 24; ++i )
+            {
+                REAL angle = i * ( 2 * M_PI / 24 );
+                glVertex3f( p.landPos.x + radius * cos( angle ), p.landPos.y + radius * sin( angle ), zz );
+            }
+            glEnd();
+        }
+        glColor4f( r, g, b, .35f );
+        glBegin( GL_TRIANGLE_FAN );
+        glVertex3f( p.landPos.x, p.landPos.y, zz );
+        for ( int i = 0; i <= 24; ++i )
+        {
+            REAL angle = i * ( 2 * M_PI / 24 );
+            glVertex3f( p.landPos.x + 2.0 * cos( angle ), p.landPos.y + 2.0 * sin( angle ), zz );
+        }
+        glEnd();
+    }
+
+    glPopAttrib();
+}
+
 void gCycle::Render(const eCamera *cam){
     /*
     // for use when there's rendering problems on one specific occasion
@@ -4592,6 +4865,9 @@ void gCycle::Render(const eCamera *cam){
         st_Breakpoint();
     if (Alive()){
         //con << "Drawing cycle at " << pos << '\n';
+
+        // 3D fork: show where a jump would go
+        RenderJumpPreview3D( cam );
 
 #ifdef DEBUG
         /*     {

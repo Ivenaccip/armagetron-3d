@@ -132,6 +132,44 @@
                 </Solid>
             </LineColor>
         </BarGauge>
+        <!-- 3D fork: jump nitro, only shown on arenas where cycles can jump -->
+        <BarGauge camera="^in">
+            <DataSet>
+                <AtomicData field="source" source="player_nitro" />
+                <AtomicData field="minimum" source="0" />
+                <AtomicData field="maximum" source="1" />
+            </DataSet>
+            <Position x="0.25" y="-0.77" />
+            <Size height="0.05" width="0.15" />
+            <ShowCurrent value="false" />
+            <ShowMaximum value="false" />
+            <ShowMinimum value="false" />
+            <Caption location="top">
+                <Text value="Nitro" />
+            </Caption>
+            <Background>
+                <Image>
+                    <Graphic author="wrtlprnft" version="1" name="gauge_horizontal" uri="http://wrtlprnft.ath.cx/gauge_horizontal.png" />
+                </Image>
+                <Solid>
+                    <Color r="1." g="1." b="1." alpha=".5" />
+                </Solid>
+            </Background>
+            <Foreground>
+                <Image>
+                    <Graphic author="wrtlprnft" version="1" name="gauge_horizontal_filled" uri="http://wrtlprnft.ath.cx/gauge_horizontal_filled.png" />
+                </Image>
+                <Gradient orientation="value">
+                    <Color r=".5" g=".2" b="1." alpha=".9" at="0." />
+                    <Color r="0." g=".8" b="1." alpha=".9" at="1." />
+                </Gradient>
+            </Foreground>
+            <LineColor>
+                <Solid>
+                    <Color r="0" g="0" b="0" alpha="0" />
+                </Solid>
+            </LineColor>
+        </BarGauge>
 
         <!-- Example configuration for a Enemies: x Mates: y display -->
         <Label camera="^in">

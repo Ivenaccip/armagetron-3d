@@ -352,6 +352,27 @@ public:
     bool Airborne3D() const { return vertical_.airborne; } //!< true while flying
     bool Jump3D();                                         //!< start a jump if allowed; returns true on success
     static uActionPlayer s_jump;                           //!< jump action
+    REAL Nitro3D( REAL time ) const;                       //!< jump nitro available at the given time
+    REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
+    REAL CamLift3D() const override;                       //!< how far the chase camera should rise (0..1)
+
+    //! where a jump started now would go
+    struct JumpPrediction3D
+    {
+        std::vector< eCoord > xy;  //!< points of the flight arc
+        std::vector< REAL > z;     //!< and their heights
+        eCoord landPos;            //!< where the cycle lands
+        REAL landZ = 0;            //!< at what height
+        REAL airTime = 0;          //!< seconds in the air
+        REAL cost = 0;             //!< nitro the jump costs
+        bool lower = false;        //!< lands lower than it took off (falls off a surface)
+        bool hitsWall = false;     //!< a wall is in the way
+        eCoord hitPos;             //!< where the wall is hit
+        REAL hitZ = 0;             //!< at what height
+        bool affordable = true;    //!< enough nitro
+    };
+    //! predicts a jump from the given position; checkWalls also looks for walls in the way (slower)
+    void PredictJump3D( JumpPrediction3D & prediction, eCoord const & start, bool checkWalls ) const;
 
 #ifdef POWERPAK_DEB
     virtual void PPDisplay();
@@ -376,6 +397,13 @@ private:
     int  support3d_ = -1;           //!< index of the supporting surface (-1: ground)
     REAL nextJump3d_ = -1E+20;      //!< earliest time of the next jump
     REAL nextFlightCheckpoint3d_ = 0; //!< next time a wall checkpoint is set while flying
+    REAL nitro3d_ = 1E+20;          //!< jump nitro at nitroTime3d_ (clamped to the capacity)
+    REAL nitroTime3d_ = 0;          //!< time nitro3d_ was valid
+    bool jumpHeld3d_ = false;       //!< the jump key is held down (aiming)
+    bool jumpFlight3d_ = false;     //!< flying because of a jump (not a fall)
+    mutable REAL edgeTestZ3d_ = -1E+20; //!< height used for wall tests while predicting a jump (-1E+20: current height)
+    friend class gJumpSensor3D;
+    void RenderJumpPreview3D( const eCamera * cam );     //!< draws the predicted jump while aiming
     void UpdateVertical3D( REAL time ); //!< moves the cycle vertically after it moved on the plane
     void Bend3D();                  //!< puts a kink into the current wall at the current position
 public:

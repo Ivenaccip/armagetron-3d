@@ -72,6 +72,24 @@ static tSettingItem<REAL> sec_lowerSkyHeight("LOWER_SKY_HEIGHT",se_lowerSkyHeigh
 
 #ifndef DEDICATED
 
+// 3D fork: color of a surface by its height: cyan low, orange middle, magenta high
+static void se_TerrainColor( REAL height, GLfloat & r, GLfloat & g, GLfloat & b )
+{
+    REAL t = height / 6;
+    if ( t < 0 ) t = 0;
+    if ( t > 1 ) t = 1;
+    if ( t < .5 )
+    {
+        REAL u = t * 2;
+        r = .3f + .7f * u; g = .9f - .15f * u; b = 1.f - .8f * u;
+    }
+    else
+    {
+        REAL u = ( t - .5 ) * 2;
+        r = 1.f; g = .75f - .45f * u; b = .2f + .7f * u;
+    }
+}
+
 // 3D fork: draws the raised surfaces of the arena as translucent decks
 static void se_RenderTerrain()
 {
@@ -96,8 +114,18 @@ static void se_RenderTerrain()
             continue;
         }
 
+        // average height picks the color
+        REAL height = 0;
+        for ( auto const & p: polygon )
+        {
+            height += surface.PlaneHeight( p );
+        }
+        height /= polygon.size();
+        GLfloat cr, cg, cb;
+        se_TerrainColor( height, cr, cg, cb );
+
         // the deck itself (convex polygons are drawn correctly)
-        glColor4f( .2f, .45f, .9f, .35f );
+        glColor4f( .2f + .2f * cr, .2f + .25f * cg, .35f + .4f * cb, .35f );
         glBegin( GL_TRIANGLE_FAN );
         for ( auto const & p: polygon )
         {
@@ -105,15 +133,17 @@ static void se_RenderTerrain()
         }
         glEnd();
 
-        // its border, and posts down to the ground for depth perception
-        glColor4f( .5f, .8f, 1.f, .9f );
+        // its bright border, and posts down to the ground for depth perception
+        glLineWidth( 2 );
+        glColor4f( cr, cg, cb, 1.f );
         glBegin( GL_LINE_LOOP );
         for ( auto const & p: polygon )
         {
             glVertex3f( p.x, p.y, surface.PlaneHeight( p ) + .02f );
         }
         glEnd();
-        glColor4f( .5f, .8f, 1.f, .4f );
+        glLineWidth( 1 );
+        glColor4f( cr, cg, cb, .4f );
         glBegin( GL_LINES );
         for ( auto const & p: polygon )
         {

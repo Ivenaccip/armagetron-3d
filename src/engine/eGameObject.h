@@ -230,6 +230,7 @@ public:
     virtual REAL  CamRise()  const {return 0;}
     virtual eCoord CamPos()  const {return pos;}
     virtual REAL  CamZ()     const {return z;}
+    virtual REAL  CamLift3D() const {return 0;} //!< 3D fork: how far chase cameras should rise (0..1)
     virtual eCoord  CamTop() const {return eCoord(0,0);}
 
     // sr_laggometer

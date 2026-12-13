@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 */
 
 #include "cockpit/cCockpit.h"
+#include "eTerrain.h"
 #include "tValue.h"
 #include "values/vParser.h"
 #include "cockpit/cGauges.h"
@@ -79,6 +80,7 @@ static const cbpair cbarray[] = {
                                     cbpair(tString("player_speed")        , &cCockpit::cb_CurrentSpeed),
                                     cbpair(tString("max_speed")           , &cCockpit::cb_MaxSpeed),
                                     cbpair(tString("player_brakes")       , &cCockpit::cb_CurrentBrakingReservoir),
+                                    cbpair(tString("player_nitro")        , &cCockpit::cb_CurrentNitro3D),
                                     cbpair(tString("enemies_alive")       , &cCockpit::cb_AliveEnemies),
                                     cbpair(tString("friends_alive")       , &cCockpit::cb_AliveTeammates),
                                     cbpair(tString("current_framerate")   , &cCockpit::cb_Framerate),
@@ -213,6 +215,11 @@ tValue::BasePtr cCockpit::cb_MaxSpeed(void) {
 tValue::BasePtr cCockpit::cb_CurrentBrakingReservoir(void) {
     if(m_Type == VIEWPORT_TOP) return tValue::BasePtr(new tValue::Base());
     return tValue::BasePtr(new tValue::Float(m_FocusCycle->GetBrakingReservoir()));
+}
+tValue::BasePtr cCockpit::cb_CurrentNitro3D(void) {
+    // 3D fork: only shown where jumping is possible
+    if(m_Type == VIEWPORT_TOP || !sg_CycleJumpEnabled() || eTerrain::Current().IsFlat()) return tValue::BasePtr(new tValue::Base());
+    return tValue::BasePtr(new tValue::Float(m_FocusCycle->NitroFraction3D()));
 }
 tValue::BasePtr cCockpit::cb_AliveEnemies(void){
     if(m_Type == VIEWPORT_TOP) return tValue::BasePtr(new tValue::Base());

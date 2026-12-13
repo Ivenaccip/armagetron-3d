@@ -143,6 +143,7 @@ public:
     tValue::BasePtr cb_CurrentSpeed(void);            //!< Gets the speed of the currently watched cycle in m/s
     tValue::BasePtr cb_MaxSpeed(void);                //!< Gets the maximum possible speed on the server
     tValue::BasePtr cb_CurrentBrakingReservoir(void); //!< Gets the available brakes for the currently watched cycle
+    tValue::BasePtr cb_CurrentNitro3D(void); //!< Gets the jump nitro of the currently watched cycle (3D fork)
 
     tValue::BasePtr cb_AliveEnemies(void);            //!< Gets the number of enemies alive (from the viewport owner's perspective)
     tValue::BasePtr cb_AliveTeammates(void);          //!< Gets the number of Teammates alive (from the viewport owner's perspective)

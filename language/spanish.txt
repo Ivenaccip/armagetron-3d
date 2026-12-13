@@ -774,7 +774,13 @@ input_mess_down_help          Desplaza los mensajes una página hacia abajo.
 input_cycle_brake_text        Freno
 input_cycle_brake_help        Decrementa tu velocidad en situaciones criticas
 input_cycle_jump_text         Saltar
-input_cycle_jump_help         Salta por encima de los muros cuando el salto está activado (arenas 3D)
+input_cycle_jump_help         Mantén presionado para ver dónde caerías y suelta para saltar (arenas 3D)
+cycle_nitro_3d_help           3D: tamaño de la barra de nitro del salto; cada salto gasta nitro (0: saltos ilimitados)
+cycle_nitro_refill_3d_help    3D: nitro del salto que se recarga por segundo
+cycle_nitro_cost_3d_help      3D: nitro del salto que se gasta por segundo en el aire
+cycle_jump_preview_3d_help    3D: mantén la tecla de salto para ver dónde caerías y salta al soltarla (1), o salta en cuanto la presionas (0)
+camera_jump_rise_3d_help      3D: cuánto sube la cámara de persecución mientras apuntas o vuelas un salto
+camera_jump_speed_3d_help     3D: qué tan rápido sube y baja la cámara en los saltos
 
 input_cycle_turn_right_text   Giro hacia la derecha
 input_cycle_turn_right_help   Realiza un giro de 90 grados hacia la derecha
