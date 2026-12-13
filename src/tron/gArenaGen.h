@@ -38,7 +38,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // cycles spawn. Walkways on the first floor join every structure to the middle
 // (or to one already joined), so the floors form one network. Traps: holes in the
 // ground that open into the void from time to time, or a piece of walkway that
-// drops away; they blink red before opening.
+// drops away; they blink red before opening. Every ramp up to the second floor has
+// at least 36 of straight first floor (or walkway) in its lane before its foot.
 //
 // The same seed always gives the same arena, on every computer.
 

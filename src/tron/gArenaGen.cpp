@@ -115,6 +115,9 @@ namespace
         std::vector< Rect > low;        //!< ground it covers that bridges may pass over (valleys)
         std::vector< Rect > floor1;     //!< decks on the first floor, where walkways can connect
         bool secondFloor = false;
+        int laneWidth = 0;              //!< if set, walkways reach floor1 only in the middle of a side, this wide
+        int directSurface[4] = { -1, -1, -1, -1 }; //!< per side: ramp from the ground in that lane (taken out where a walkway arrives)
+        std::vector< Rect > directFoot; //!< the ground those ramps cover (part of footprint)
 
         void Add( Module const & o )
         {
@@ -222,10 +225,12 @@ namespace
 
         // the second floor sits at one end of the first one
         int topEnd = -1; // side of the first floor the second floor is on
-        int a = std::min( random.Range( 26, 36 ), length - s_run - 12 );
-        if ( secondFloor && a >= 22 && across >= 34 )
+        // in front of the ramp up to it, at least s_walkLeg of straight first floor
+        int a = std::min( random.Range( 22, 30 ), length - s_run - 6 - s_walkLeg );
+        if ( secondFloor && a >= 20 && across >= 34 )
         {
-            int b = std::min( random.Range( 24, 32 ), across - 10 ), rw = std::min( random.Range( 14, 18 ), b - 6 );
+            int b = std::min( random.Range( 26, 32 ), across - 10 ), rw = std::min( random.Range( 18, 22 ), b - 4 );
+            rw -= rw % 2;
             bool atEnd = random.Chance( 50 );
             if ( alongX )
             {
@@ -398,26 +403,43 @@ namespace
         return m;
     }
 
-    // a two floor tower: four ramps from the ground, four more on the first floor up to the second
+    // a two floor tower. Its second floor is reached by four ramps that start right at the
+    // edge of the first floor, in the middle of each side. Walkways arrive there in line
+    // with them; where no walkway arrives, a ramp from the ground continues straight up.
+    // Either way the second floor is reached without turning on the tower. The first
+    // floor has ramps of its own near the corners, turning around the tower.
     Module Tower( Random & random )
     {
         Module m;
-        int half1 = 66, half2 = random.Range( 18, 22 ), rw = random.Range( 16, 22 ), rw2 = 14;
+        int half2 = random.Range( 18, 22 ), rw2 = random.Range( 20, 24 ), rw = random.Range( 16, 20 );
+        rw2 -= rw2 % 2;
+        int half1 = half2 + s_run;
         Rect d1 = { s_center - half1, s_center - half1, s_center + half1, s_center + half1 };
         Rect d2 = { s_center - half2, s_center - half2, s_center + half2, s_center + half2 };
         m.Deck( d1, s_floor1 );
         m.Deck( d2, s_floor2 );
         m.overhead.push_back( d1 );
         m.floor1.push_back( d1 );
+        int h = rw2 / 2;
+        m.Ramp( { s_center - h, d1.y0, s_center + h, d2.y0 }, 0, s_floor1, s_floor2 );
+        m.Ramp( { d2.x1, s_center - h, d1.x1, s_center + h }, 1, s_floor1, s_floor2 );
+        m.Ramp( { s_center - h, d2.y1, s_center + h, d1.y1 }, 2, s_floor1, s_floor2 );
+        m.Ramp( { d1.x0, s_center - h, d2.x0, s_center + h }, 3, s_floor1, s_floor2 );
         for ( int side = 0; side < 4; ++side )
         {
-            m.GroundRamp( d1, side, s_center, rw, s_floor1 );
+            m.GroundRamp( d1, side, s_center, rw2, s_floor1 );
+            m.directSurface[ side ] = static_cast< int >( m.surfaces.size() ) - 1;
+            m.directFoot.push_back( m.footprint[ m.footprint.size() - 2 ] );
+            m.directFoot.push_back( m.footprint[ m.footprint.size() - 1 ] );
         }
-        m.Ramp( { s_center - rw2 / 2, d2.y0 - s_run, s_center + rw2 / 2, d2.y0 }, 0, s_floor1, s_floor2 );
-        m.Ramp( { d2.x1, s_center - rw2 / 2, d2.x1 + s_run, s_center + rw2 / 2 }, 1, s_floor1, s_floor2 );
-        m.Ramp( { s_center - rw2 / 2, d2.y1, s_center + rw2 / 2, d2.y1 + s_run }, 2, s_floor1, s_floor2 );
-        m.Ramp( { d2.x0 - s_run, s_center - rw2 / 2, d2.x0, s_center + rw2 / 2 }, 3, s_floor1, s_floor2 );
+        // the first floor's own ramps, one per side near a corner, all turning the same way
+        int nearCorner = 6 + rw / 2;
+        m.GroundRamp( d1, 0, d1.x0 + nearCorner, rw, s_floor1 );
+        m.GroundRamp( d1, 1, d1.y0 + nearCorner, rw, s_floor1 );
+        m.GroundRamp( d1, 2, d1.x1 - nearCorner, rw, s_floor1 );
+        m.GroundRamp( d1, 3, d1.y1 - nearCorner, rw, s_floor1 );
         m.secondFloor = true;
+        m.laneWidth = rw2;
         return m;
     }
 
@@ -473,7 +495,16 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
         // walkways of all four parts meet it the same way
         if ( threeFloors )
         {
-            middle = turns == 2 && random.Chance( 50 ) ? Interchange( random ) : Tower( random );
+            // the tower in one of three four-fold maps (otherwise the crossroads, and the
+            // second floor goes on a plateau in each part); in half the two-fold ones
+            if ( turns == 4 )
+            {
+                middle = random.Chance( 33 ) ? Tower( random ) : Crossroads( random );
+            }
+            else
+            {
+                middle = random.Chance( 50 ) ? Interchange( random ) : Tower( random );
+            }
         }
         else if ( turns == 4 )
         {
@@ -525,7 +556,7 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
             bool needSecond = threeFloors && !haveSecond;
             if ( needSecond || ( threeFloors && kind < 25 ) )
             {
-                int w = random.Range( 80, 100 ), h = random.Range( 50, 64 );
+                int w = random.Range( 108, 124 ), h = random.Range( 50, 60 );
                 if ( random.Chance( 50 ) ) std::swap( w, h );
                 int x0 = random.Range( partX0, partX1 - w );
                 int y0 = random.Range( partY0, partY1 - h );
@@ -673,12 +704,33 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
         int w = random.Range( 20, 24 );
         w -= w % 2;
         std::vector< Rect > const targets = pass == 0 ? middleTargets : reached;
+        int freeWidth = w;
 
         // a route is free if its pieces are real, stay inside the rim, do not cross ramps,
         // keep apart from other decks on the first floor (touching its own two decks is
         // fine), and keep off their own copies in the other parts of the map
         auto routeFree = [&]( std::vector< Rect > const & route, Rect const & target )
         {
+            // the ramps from the ground in the lanes this walkway (and its copies) arrive in
+            // give way to it
+            std::vector< Rect > lastPieces = turnedCopies( { route.back() } );
+            lastPieces.push_back( route.back() );
+            auto givesWay = [&]( Rect const & o )
+            {
+                bool direct = false;
+                for ( auto const & f: middle.directFoot ) direct = direct || same( f, o );
+                if ( !direct ) return false;
+                for ( auto const & l: lastPieces )
+                {
+                    if ( ( o.x0 == l.x0 && o.x1 == l.x1 ) || ( o.y0 == l.y0 && o.y1 == l.y1 ) ) return true;
+                }
+                return false;
+            };
+            std::vector< Rect > middleRamps;
+            for ( auto const & o: middle.footprint )
+            {
+                if ( !givesWay( o ) ) middleRamps.push_back( o );
+            }
             auto blocked = [&]( Rect const & r, std::vector< Rect > const & list, int gap )
             {
                 for ( auto const & o: list )
@@ -702,7 +754,7 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
                 {
                     if ( blocked( r, other.footprint, 0 ) || blocked( r, other.floor1, 6 ) ) return false;
                 }
-                if ( blocked( r, middle.footprint, 0 ) || blocked( r, middle.floor1, 6 ) ||
+                if ( blocked( r, middleRamps, 0 ) || blocked( r, middle.floor1, 6 ) ||
                      blocked( r, otherRamps, 0 ) || blocked( r, otherDecks, 6 ) || blocked( r, walks, 6 ) )
                 {
                     return false;
@@ -714,7 +766,7 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
             // the copies in the other parts must not run into the middle either
             for ( auto const & r: turnedRoute )
             {
-                for ( auto const & o: middle.footprint ) if ( r.Overlaps( o, 0 ) ) return false;
+                for ( auto const & o: middleRamps ) if ( r.Overlaps( o, 0 ) ) return false;
                 for ( auto const & o: middle.floor1 )    if ( r.Overlaps( o, 0 ) ) return false;
             }
             return true;
@@ -738,6 +790,9 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
             };
 
             std::vector< std::pair< int, std::vector< Rect > > > out;   // (length, route)
+            // walkways to the tower come in along the middle of a side, as wide as its ramps
+            bool lane = middle.laneWidth > 0 && !middle.floor1.empty() && same( target, middle.floor1.front() );
+            w = lane ? middle.laneWidth : freeWidth;
             int lo = w / 2, hi = w - w / 2;
             for ( int side = 0; side < 4; ++side )
             {
@@ -746,7 +801,12 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
                 {
                     continue;   // our deck is not below this side
                 }
-                for ( int tx = t.x0 + lo + 1; tx + hi + 1 <= t.x1; tx += 4 )
+                int txFrom = t.x0 + lo + 1, txTo = t.x1 - hi - 1;
+                if ( lane )
+                {
+                    txFrom = txTo = s_center;   // in line with the tower's ramp (the middle of every side)
+                }
+                for ( int tx = txFrom; tx <= txTo; tx += 4 )
                 {
                     std::vector< Rect > route;
                     if ( tx >= a.x0 && tx <= a.x1 )
@@ -805,7 +865,7 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
         {
             if ( relaxed )
             {
-                w = std::min( w, 16 );
+                freeWidth = std::min( freeWidth, 16 );
             }
             int minLeg = relaxed ? s_walkLegShort : s_walkLeg;
             for ( auto const & t: targets )
@@ -833,6 +893,38 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
             {
                 reached.push_back( r );
             }
+        }
+    }
+
+    // the tower: where a walkway (or a copy of it) arrives, the ramp from the ground in
+    // that lane goes away; the walkway continues straight onto the ramp up to the second floor
+    if ( middle.laneWidth > 0 )
+    {
+        std::vector< Rect > all = walks, turned = turnedCopies( walks );
+        all.insert( all.end(), turned.begin(), turned.end() );
+        std::vector< int > drop;
+        for ( int side = 0; side < 4; ++side )
+        {
+            Rect const & ramp = middle.directFoot[ 2 * side ];
+            bool fed = false;
+            for ( auto const & piece: all ) fed = fed || piece.Overlaps( ramp, 0 );
+            if ( fed )
+            {
+                drop.push_back( middle.directSurface[ side ] );
+                Rect const foot[2] = { middle.directFoot[ 2 * side ], middle.directFoot[ 2 * side + 1 ] };
+                for ( auto const & f: foot )
+                {
+                    for ( size_t k = 0; k < middle.footprint.size(); ++k )
+                    {
+                        if ( same( middle.footprint[k], f ) ) { middle.footprint.erase( middle.footprint.begin() + k ); break; }
+                    }
+                }
+            }
+        }
+        std::sort( drop.rbegin(), drop.rend() );
+        for ( int k: drop )
+        {
+            middle.surfaces.erase( middle.surfaces.begin() + k );
         }
     }
 
