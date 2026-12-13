@@ -223,6 +223,7 @@ public:
     REAL		wallsLength;		// the maximum total length of the walls
     REAL		explosionRadius;	// the radius of the holes blewn in by an explosion
     int			arena3D;			// 3D fork: arena preset (0: as configured)
+    bool		drift;				// 3D fork: drifting allowed
 
     gGameSettings(int a_scoreWin,
                   int a_limitTime, int a_limitRounds, int a_limitScore,

@@ -130,6 +130,13 @@ cycle_nitro_3d_help		3D: size of the jump nitro bar; every jump spends nitro (0:
 cycle_nitro_refill_3d_help	3D: jump nitro refilled per second
 cycle_nitro_cost_3d_help	3D: jump nitro spent per second in the air
 cycle_jump_preview_3d_help	3D: hold the jump key to see where you would land and jump when you release it (1), or jump as soon as you press it (0)
+cycle_drift_help		3D: allow drifting (1): hold the drift key while turning to cut the corner diagonally
+cycle_drift_length_help		3D: length of the diagonal of a drift, in arena units
+cycle_drift_cost_help		3D: part of the brake reservoir (0 to 1) a drift spends; with less left, turns are normal
+cycle_drift_boost_help		3D: speed factor applied when a drift ends
+cycle_drift_bots_help		3D: percent of their turns bots drift (0: never)
+drift_help			3D: drifting allowed in network games (game menu)
+sp_drift_help			3D: drifting allowed in local games (game menu)
 camera_jump_rise_3d_help	3D: how far chase cameras rise while you aim or fly a jump
 hud_3d_help			3D: cabina HUD (speed dial with rubber, nitro and brake arcs, score at the top, radar); 0 brings back the cockpit file
 hud_3d_info_help		3D: with the cabina HUD, also show a line with the clock, framerate, ping and fastest player
@@ -1268,6 +1275,9 @@ input_cycle_brake_toggle_text		Toggle Brake
 input_cycle_brake_toggle_help		turns your brake on and off permanently without you needing to hold down a key
 input_cycle_jump_text		Jump
 input_cycle_jump_help		hold to see where you would land, release to jump (3D arenas)
+input_cycle_drift_text		Drift
+input_cycle_drift_help		hold while turning to cut the corner diagonally and leave it faster; uses brake energy
+input_cycle_drift_tooltip	Hold \1 while turning to drift.
 
 input_cycle_turn_right_tooltip	Press \1 to turn right.
 input_cycle_turn_right_text	Turn right
@@ -1646,6 +1656,12 @@ game_menu_arena3d_bridges_text		Gap bridges
 game_menu_arena3d_bridges_help		Two bridges made of ramps cross the arena from west to east. Each one has a gap in the middle that you can only cross by jumping.
 game_menu_arena3d_islands_text		Spiral islands
 game_menu_arena3d_islands_help		Eight islands around the middle, each one a step higher than the last. A ramp leads onto the first one; jump to climb the rest.
+game_menu_drift_text		Drift:
+game_menu_drift_help		Test version: holding the Drift key while turning cuts the corner diagonally and gives a small boost, spending brake energy.
+game_menu_drift_off_text	No
+game_menu_drift_off_help	Turns are always right angles, as in the original game.
+game_menu_drift_on_text	Yes
+game_menu_drift_on_help	Hold Drift while turning to cut the corner. Assign the key in the player's key setup.
 
 game_menu_wallstayup_text		Wall Delay:
 game_menu_wallstayup_help		Time the walls stay up after a player got killed

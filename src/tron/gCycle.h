@@ -352,6 +352,8 @@ public:
     bool Airborne3D() const { return vertical_.airborne; } //!< true while flying
     bool Jump3D();                                         //!< start a jump if allowed; returns true on success
     static uActionPlayer s_jump;                           //!< jump action
+    static uActionPlayer s_drift;                          //!< drift action (3D fork)
+    bool Drifting3D() const { return drifting3d_; }        //!< true while cutting a corner diagonally
     REAL Nitro3D( REAL time ) const;                       //!< jump nitro available at the given time
     REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
     REAL CamLift3D() const override;                       //!< how far the chase camera should rise (0..1)
@@ -401,6 +403,10 @@ private:
     REAL nitroTime3d_ = 0;          //!< time nitro3d_ was valid
     bool jumpHeld3d_ = false;       //!< the jump key is held down (aiming)
     bool jumpFlight3d_ = false;     //!< flying because of a jump (not a fall)
+    bool driftHeld3d_ = false;      //!< the drift key is held down
+    bool drifting3d_ = false;       //!< cutting a corner diagonally after a drift turn
+    eCoord driftStart3d_;           //!< where the diagonal started
+    void FinishDrift3D();           //!< ends the diagonal: turns the rest of the way and boosts
     mutable REAL edgeTestZ3d_ = -1E+20; //!< height used for wall tests while predicting a jump (-1E+20: current height)
     friend class gJumpSensor3D;
     void RenderJumpPreview3D( const eCamera * cam );     //!< draws the predicted jump while aiming
@@ -413,6 +419,11 @@ public:
 
 //! true if jumping is enabled (3D fork)
 bool sg_CycleJumpEnabled();
+
+//! true if drifting is enabled (3D fork)
+bool sg_CycleDriftEnabled();
+//! switches drifting on or off for the coming rounds (3D fork, game menu)
+void sg_ApplyCycleDrift( bool drift );
 
 #endif
 

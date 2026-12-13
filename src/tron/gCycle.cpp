@@ -272,6 +272,39 @@ bool sg_CycleJumpEnabled()
 {
     return sg_cycleJump;
 }
+
+// 3D fork: drifting. Holding the drift key while turning cuts the corner: the
+// cycle first drives diagonally (half the turn), then finishes the turn with a
+// small speed boost. The trail stays made of straight segments. Each drift
+// spends part of the brake reservoir, so it competes with braking.
+uActionPlayer gCycle::s_drift("CYCLE_DRIFT", -9);
+static uActionTooltip sg_driftTooltip( uActionTooltip::Level_Advanced, gCycle::s_drift, 2, &ePlayer::VetoActiveTooltip );
+
+static bool sg_cycleDrift = false;
+static nSettingItem<bool> sg_cycleDriftConf( "CYCLE_DRIFT", sg_cycleDrift );
+static REAL sg_cycleDriftLength = 6;
+static nSettingItem<REAL> sg_cycleDriftLengthConf( "CYCLE_DRIFT_LENGTH", sg_cycleDriftLength );
+static REAL sg_cycleDriftCost = .3;
+static nSettingItem<REAL> sg_cycleDriftCostConf( "CYCLE_DRIFT_COST", sg_cycleDriftCost );
+static REAL sg_cycleDriftBoost = 1.12;
+static nSettingItem<REAL> sg_cycleDriftBoostConf( "CYCLE_DRIFT_BOOST", sg_cycleDriftBoost );
+static int sg_cycleDriftBots = 0;
+static nSettingItem<int> sg_cycleDriftBotsConf( "CYCLE_DRIFT_BOTS", sg_cycleDriftBots );
+
+bool sg_CycleDriftEnabled()
+{
+    return sg_cycleDrift;
+}
+
+void sg_ApplyCycleDrift( bool drift )
+{
+    if ( sg_cycleDrift != drift )
+    {
+        tCurrentAccessLevel level( tAccessLevel_Owner, true );
+        std::istringstream s( drift ? "CYCLE_DRIFT 1" : "CYCLE_DRIFT 0" );
+        tConfItemBase::LoadLine( s );
+    }
+}
 static uActionPlayer s_brakeToggle("CYCLE_BRAKE_TOGGLE", -9);
 uActionTooltip sg_brakeTooltip( uActionTooltip::Level_Advanced, gCycle::s_brake, 2, &ePlayer::VetoActiveTooltip );
 
@@ -2984,6 +3017,16 @@ REAL sg_GetSparksDistance();
 
 
 bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
+    // 3D fork: the diagonal of a drift ends after CYCLE_DRIFT_LENGTH
+    if ( drifting3d_ )
+    {
+        eCoord driven = pos - driftStart3d_;
+        if ( driven.x * driven.x + driven.y * driven.y >= sg_cycleDriftLength * sg_cycleDriftLength )
+        {
+            FinishDrift3D();
+        }
+    }
+
     if (!std::isfinite(skew))
         skew=0;
     if (!std::isfinite(skewDot))
@@ -3831,6 +3874,10 @@ bool gCycle::Act(uActionPlayer *Act, REAL x){
         }
         return true;
     }
+    else if(s_drift==*Act){
+        driftHeld3d_ = ( x > .5 );
+        return true;
+    }
     else if(s_jump==*Act){
         // jumps are decided by the server (or a local game); network clients can't send them yet
         if ( sn_GetNetState() != nCLIENT )
@@ -4206,6 +4253,40 @@ namespace
     auto const cycleTurnSoundVolume = 4.0f;
 }
 
+void gCycle::FinishDrift3D()
+{
+    drifting3d_ = false;
+    if ( !Alive() )
+    {
+        return;
+    }
+
+    // turn the rest of the way into the direction the turn chose
+    AccelerationDiscontinuity();
+    lastDirDrive = dirDrive;
+    dirDrive = Grid()->GetDirection( windingNumberWrapped_ );
+    verletSpeed_ *= sg_cycleDriftBoost;
+    refreshSpaceAhead_ = true;
+    lastTurnPos_ = pos;
+
+    if ( sn_GetNetState() != nCLIENT )
+    {
+        RequestSync();
+    }
+
+    // drop the diagonal wall piece like a turn does
+    FindCurrentFace();
+    REAL factor = -16;
+    eCoord dirDriveFake = dirDrive * factor;
+    eCoord lastDirDriveBack = lastDirDrive;
+    lastDirDrive = lastDirDrive * factor;
+    {
+        gFakeDirDriveSetter fakeSetter( dirDriveFake );
+        DropWall();
+    }
+    lastDirDrive = lastDirDriveBack;
+}
+
 bool gCycle::DoTurn(int d)
 {
 #ifdef DELAYEDTURN_DEBUG
@@ -4230,10 +4311,58 @@ bool gCycle::DoTurn(int d)
     if (Alive()){
         clientside_action();
 
+        // 3D fork: a turn that happens now ends a running drift first
+        if ( drifting3d_ && GetNextTurn( d ) <= lastTime )
+        {
+            FinishDrift3D();
+        }
+
+        // 3D fork: does this turn drift? Bots only drift when CYCLE_DRIFT_BOTS asks them to.
+        bool drift = false;
+        if ( sg_cycleDrift && sn_GetNetState() != nCLIENT && brakingReservoir >= sg_cycleDriftCost )
+        {
+            ePlayerNetID * player = Player();
+            if ( player && !player->IsHuman() )
+            {
+                unsigned int roll = ( static_cast< unsigned int >( turns ) * 2654435761u ) >> 16;
+                drift = static_cast< int >( roll % 100 ) < sg_cycleDriftBots;
+            }
+            else
+            {
+                drift = driftHeld3d_;
+            }
+        }
+
         if ( gCycleMovement::DoTurn( d ) )
         {
             eSoundMixer& mixer = eSoundMixer::GetMixer();
             mixer.PushButton(CYCLE_TURN, *this, cycleTurnSoundVolume);
+
+            if ( drift )
+            {
+                // drive diagonally, halfway between the old and the new direction
+                eCoord diagonal = lastDirDrive + dirDrive;
+                REAL len = sqrt( diagonal.x * diagonal.x + diagonal.y * diagonal.y );
+                if ( len > .1 )
+                {
+                    dirDrive = diagonal * ( 1 / len );
+                    drifting3d_ = true;
+                    driftStart3d_ = pos;
+                    brakingReservoir -= sg_cycleDriftCost;
+                    if ( brakingReservoir < 0 )
+                    {
+                        brakingReservoir = 0;
+                    }
+                    skewDot += 4 * d;
+#ifndef DEDICATED
+                    // a few sparks from the rear wheel
+                    for ( int i = 0; i < 3; ++i )
+                    {
+                        new gSpark( grid, pos - lastDirDrive * ( .4 + .2 * i ), -lastDirDrive * 3 - dirDrive * ( d * i ), lastTime, color_.r_, color_.g_, color_.b_, 1, .8, .3 );
+                    }
+#endif
+                }
+            }
 
             sg_ArchiveCoord( pos, 1 );
 

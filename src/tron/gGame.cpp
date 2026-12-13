@@ -378,6 +378,7 @@ gGameSettings::gGameSettings(int a_scoreWin,
     wallsLength      = -1.0f;
     explosionRadius  = 4.0f;
     arena3D          = 0;
+    drift            = false;
 }
 
 void gGameSettings::AutoAI(bool success){
@@ -547,6 +548,14 @@ void gGameSettings::Menu()
     {
         arena3Dconf.NewChoice( gArena::Preset3DText( i ), gArena::Preset3DHelp( i ), i );
     }
+
+    uMenuItemSelection<bool> driftconf
+    (&GameSettings,
+     "$game_menu_drift_text",
+     "$game_menu_drift_help",
+     drift);
+    driftconf.NewChoice( "$game_menu_drift_off_text", "$game_menu_drift_off_help", false );
+    driftconf.NewChoice( "$game_menu_drift_on_text", "$game_menu_drift_on_help", true );
 
     uMenuItemSelection<REAL> wsuconf
     (&GameSettings,
@@ -742,6 +751,7 @@ static tConfItem<REAL>   mp_wsu		("WALLS_STAY_UP_DELAY"	,		multiPlayer.wallsStay
 static tConfItem<REAL>   mp_wl		("WALLS_LENGTH"		    ,		multiPlayer.wallsLength     );
 static tConfItem<REAL>   mp_er		("EXPLOSION_RADIUS"		,		multiPlayer.explosionRadius );
 static tConfItem<int>    mp_a3d		("ARENA_3D"		,		multiPlayer.arena3D );
+static tConfItem<bool>   mp_drift	("DRIFT"		,		multiPlayer.drift );
 
 static tSettingItem<int> sp_sw("SP_SCORE_WIN"   ,singlePlayer.scoreWin);
 static tSettingItem<int> sp_lt("SP_LIMIT_TIME"  ,singlePlayer.limitTime);
@@ -778,6 +788,7 @@ static tConfItem<REAL>   sp_wsu		("SP_WALLS_STAY_UP_DELAY"	,		singlePlayer.walls
 static tConfItem<REAL>   sp_wl		("SP_WALLS_LENGTH"		    ,		singlePlayer.wallsLength     );
 static tConfItem<REAL>   sp_er		("SP_EXPLOSION_RADIUS"		,		singlePlayer.explosionRadius );
 static tConfItem<int>    sp_a3d		("SP_ARENA_3D"		,		singlePlayer.arena3D );
+static tConfItem<bool>   sp_drift	("SP_DRIFT"		,		singlePlayer.drift );
 
 #ifndef DEDICATED
 static void GameSettingsMP(){
@@ -1015,6 +1026,7 @@ void sg_copySettings()
     gCycle::SetSpeedMultiplier	( exponent( sg_currentSettings->speedFactor ) );
     gArena::SetSizeMultiplier 	( exponent( sg_currentSettings->sizeFactor ) );
     gArena::Apply3DPreset       ( sg_currentSettings->arena3D );
+    sg_ApplyCycleDrift          ( sg_currentSettings->drift );
 }
 
 void update_settings( bool const * goon )

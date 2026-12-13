@@ -775,10 +775,20 @@ input_cycle_brake_text        Freno
 input_cycle_brake_help        Decrementa tu velocidad en situaciones criticas
 input_cycle_jump_text         Saltar
 input_cycle_jump_help         Mantén presionado para ver dónde caerías y suelta para saltar (arenas 3D)
+input_cycle_drift_text        Derrapar
+input_cycle_drift_help        Mantén presionado al girar para cortar la esquina en diagonal y salir más rápido; gasta energía del freno
+input_cycle_drift_tooltip     Mantén \1 al girar para derrapar.
 cycle_nitro_3d_help           3D: tamaño de la barra de nitro del salto; cada salto gasta nitro (0: saltos ilimitados)
 cycle_nitro_refill_3d_help    3D: nitro del salto que se recarga por segundo
 cycle_nitro_cost_3d_help      3D: nitro del salto que se gasta por segundo en el aire
 cycle_jump_preview_3d_help    3D: mantén la tecla de salto para ver dónde caerías y salta al soltarla (1), o salta en cuanto la presionas (0)
+cycle_drift_help              3D: permite derrapar (1): mantén la tecla de derrape al girar para cortar la esquina en diagonal
+cycle_drift_length_help       3D: largo de la diagonal del derrape, en unidades de la arena
+cycle_drift_cost_help         3D: parte de la energía del freno (0 a 1) que gasta un derrape; con menos, el giro es normal
+cycle_drift_boost_help        3D: factor de velocidad al terminar el derrape
+cycle_drift_bots_help         3D: porcentaje de sus giros en que derrapan los bots (0: nunca)
+drift_help                    3D: derrape permitido en partidas en red (menú del juego)
+sp_drift_help                 3D: derrape permitido en partidas locales (menú del juego)
 camera_jump_rise_3d_help      3D: cuánto sube la cámara de persecución mientras apuntas o vuelas un salto
 hud_3d_help                   3D: pantalla tipo cabina (tablero de velocidad con arcos de goma, nitro y freno, marcador arriba, radar); 0 regresa la pantalla clásica
 hud_3d_info_help              3D: con la cabina, mostrar también una línea con la hora, los cuadros por segundo, el ping y el más rápido
@@ -1042,6 +1052,12 @@ game_menu_arena3d_bridges_text Puentes con hueco
 game_menu_arena3d_bridges_help Dos puentes de rampas cruzan la arena de oeste a este. Cada uno tiene un hueco en el centro que solo se cruza saltando.
 game_menu_arena3d_islands_text Islas en espiral
 game_menu_arena3d_islands_help Ocho islas alrededor del centro, cada una un escalón más alta que la anterior. Una rampa lleva a la primera; para subir a las demás hay que saltar.
+game_menu_drift_text          Derrape:
+game_menu_drift_help          Versión de prueba: si mantienes la tecla Derrapar al girar, cortas la esquina en diagonal y sales con un pequeño empuje; gasta energía del freno.
+game_menu_drift_off_text      No
+game_menu_drift_off_help      Los giros son siempre en ángulo recto, como en el juego original.
+game_menu_drift_on_text       Sí
+game_menu_drift_on_help       Mantén Derrapar al girar para cortar la esquina. Asigna la tecla en la configuración de teclas del jugador.
 
 game_menu_wallstayup_text     Duración de los muros:
 game_menu_wallstayup_help     Tiempo que los muros permanecen levantados después de morir un jugador
