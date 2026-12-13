@@ -190,11 +190,12 @@ static void sg_GenerateProcedural3D()
         seed = 1 + static_cast< unsigned int >( tRandomizer::GetInstance().Get( 1000000000 ) );
     }
     sg_arenaSeedUsed = seed;
-    sg_proceduralSurfaces = gArenaGen::Generate( seed );
+    std::string summary;
+    sg_proceduralSurfaces = gArenaGen::Generate( seed, &summary );
 
     tCurrentAccessLevel level( tAccessLevel_Owner, true );
     sg_LoadSettingLine( std::string( "ARENA_SURFACES " ) + sg_proceduralSurfaces );
-    con << "3D arena: procedural, seed " << static_cast< int >( seed ) << " (ARENA_SEED " << static_cast< int >( seed ) << " repeats it).\n";
+    con << "3D arena: procedural, seed " << static_cast< int >( seed ) << " (ARENA_SEED " << static_cast< int >( seed ) << " repeats it): " << summary.c_str() << ".\n";
 }
 
 static bool sg_IsProcedural3D( int preset )

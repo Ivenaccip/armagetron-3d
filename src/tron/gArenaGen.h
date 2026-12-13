@@ -30,13 +30,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 // 3D fork: procedural arenas.
 //
-// The middle of the arena is a grid of cells. Every corner of the grid gets a
-// level (-2 .. +2); neighbouring corners (diagonals included) differ by at most
-// one level, so the terrain is continuous: hills and valleys are made of ramps
-// and terraces, never of cliffs. Each cell becomes one flat or sloped quad, or
-// two triangles; neighbouring cells on the same plane are merged. Hills are
-// raised surfaces, valleys sunken ones. The border where the cycles spawn stays
-// flat.
+// Built from a few kinds of structures: plateaus on the first floor (some with a
+// second floor on top), bridges over the ground (some with a gap to jump), two
+// floor buildings and valleys. Rules: the map is symmetric (four quarter turns or
+// a half turn), it has two or three floors (ground, 3 and 6 high), every deck can
+// be reached by a ramp, structures keep apart, and ramps keep off the lanes where
+// cycles spawn.
 //
 // The same seed always gives the same arena, on every computer.
 
@@ -46,7 +45,8 @@ namespace gArenaGen
 {
     //! describes the generated arena in ARENA_SURFACES format (map coordinates
     //! of the default square map, 0 to 500)
-    std::string Generate( unsigned int seed );
+    //! if summary is given, it gets a short description of the arena
+    std::string Generate( unsigned int seed, std::string * summary = nullptr );
 }
 
 #endif
