@@ -113,7 +113,7 @@ libengine_a_SOURCES=engine/eAdvWall.cpp engine/eAdvWall.h engine/eAuthentication
 	engine/eGrid.cpp engine/eGrid.h \
 	engine/eKrawall.cpp engine/eKrawall.h engine/eNetGameObject.cpp engine/eNetGameObject.h\
 	engine/ePath.cpp engine/ePath.h engine/ePlayer.cpp engine/ePlayer.h engine/eSensor.cpp\
-	engine/eSensor.h engine/eSpawn.cpp engine/eSpawn.h engine/eTeam.cpp engine/eTeam.h engine/eTess2.h\
+	engine/eSensor.h engine/eSpawn.cpp engine/eSpawn.h engine/eTeam.cpp engine/eTeam.h engine/eTerrain.cpp engine/eTerrain.h engine/eTess2.h\
 	engine/eTimer.cpp engine/eTimer.h engine/eVoter.cpp engine/eVoter.h engine/eWall.cpp engine/eWall.h\
 	engine/eRectangle.h \
 	engine/sound/sdl_mixer/eChannelSDLMixer.cpp \
@@ -303,7 +303,7 @@ if BUILDTESTS
 unit_tests_SOURCES = thirdparty/doctest/doctest.h \
 	test/MockConsole.h test/Statics.h \
 	test/ConfItemTempValue.h test/ConfItemTempValue.cpp \
-	test/eCoord_test.cpp test/eGameObject_test.cpp test/tArray_test.cpp \
+	test/eCoord_test.cpp test/eTerrain_test.cpp test/eGameObject_test.cpp test/tArray_test.cpp \
 	test/tList_test.cpp test/tString_test.cpp test/tLinkedList_test.cpp \
 	test/tRing_test.cpp test/tHeap_test.cpp test/tMemStack_test.cpp \
 	test/tColor_test.cpp test/tException_test.cpp test/tCallback_test.cpp \

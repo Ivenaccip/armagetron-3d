@@ -1,0 +1,170 @@
+/*
+
+*************************************************************************
+
+ArmageTron -- Just another Tron Lightcycle Game in 3D.
+Copyright (C) 2000  Manuel Moos (manuel@moosnet.de)
+
+**************************************************************************
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+***************************************************************************
+
+*/
+
+#ifndef ArmageTron_TERRAIN_H
+#define ArmageTron_TERRAIN_H
+
+// Height model for the "2.5D" extension of the game (3D fork).
+//
+// The grid (eGrid) stays a planar 2D structure. Heights are evaluated on the
+// side: every point of the arena has a base ground plane at z = 0, plus an
+// optional list of raised planar surfaces (platforms, ramps, bridges). Walls
+// and cycles occupy vertical intervals [base, base + height]; two objects can
+// only collide when their projections cross AND their vertical intervals overlap.
+//
+// Surfaces are thin decks: something below a surface can drive underneath it.
+// On a flat arena (no surfaces) gameplay is identical to the original game.
+
+#include "defs.h"
+#include "eCoord.h"
+
+#include <vector>
+#include <string>
+
+//! a raised planar surface: z = a * x + b * y + c inside a polygon
+class eTerrainSurface
+{
+public:
+    eTerrainSurface(): a_( 0 ), b_( 0 ), c_( 0 ) {}
+    eTerrainSurface( std::vector< eCoord > const & polygon, REAL a, REAL b, REAL c );
+
+    //! true if the projection of p lies inside the polygon (even-odd rule)
+    bool Contains( eCoord const & p ) const;
+
+    //! height of the surface plane at p (valid even outside the polygon)
+    REAL PlaneHeight( eCoord const & p ) const { return a_ * p.x + b_ * p.y + c_; }
+
+    //! rate of height change when moving along direction dir (per unit of dir)
+    REAL Slope( eCoord const & dir ) const { return a_ * dir.x + b_ * dir.y; }
+
+    //! parameters t in (0, 1] where the segment from p0 to p1 crosses the polygon boundary
+    void Crossings( eCoord const & p0, eCoord const & p1, std::vector< REAL > & out ) const;
+
+    std::vector< eCoord > const & Polygon() const { return polygon_; }
+
+    REAL A() const { return a_; }
+    REAL B() const { return b_; }
+    REAL C() const { return c_; }
+
+private:
+    std::vector< eCoord > polygon_;
+    REAL a_, b_, c_;
+};
+
+//! collection of surfaces of the current arena
+class eTerrain
+{
+public:
+    //! the terrain of the current arena
+    static eTerrain & Current();
+
+    //! removes all raised surfaces; only the flat ground at z = 0 remains
+    void Clear();
+
+    //! adds a surface, returns its index
+    int AddSurface( eTerrainSurface const & surface );
+
+    //! number of raised surfaces
+    int SurfaceCount() const { return static_cast< int >( surfaces_.size() ); }
+
+    //! access a surface
+    eTerrainSurface const & Surface( int i ) const { return surfaces_[i]; }
+
+    //! true if there are no raised surfaces (pure classic gameplay)
+    bool IsFlat() const { return surfaces_.empty() && !verticalPlay_; }
+
+    //! enables vertical play (jumps) even without raised surfaces
+    void SetVerticalPlay( bool vertical ) { verticalPlay_ = vertical; }
+
+    //! builds a surface from a polygon with a height for each corner. The plane is
+    //! fitted through the first three corners that are not on a line.
+    //! returns false if all corners are on a line.
+    static bool MakeSurface( std::vector< eCoord > const & polygon, std::vector< REAL > const & heights, eTerrainSurface & out );
+
+    //! parses a text description: surfaces separated by ';', corners as "x,y,z" separated by spaces or '/'.
+    //! x and y are multiplied by scale. Returns the number of surfaces added; errors are appended to errors.
+    int AddSurfaces( std::string const & description, REAL scale, std::string & errors );
+
+    //! height of the highest surface (or ground) whose projection contains p
+    REAL HeightAt( eCoord const & p ) const;
+
+    //! height of the highest surface (or ground) containing p that lies at or below z;
+    //! this is where something falling down at p from height z lands
+    REAL HeightBelow( eCoord const & p, REAL z ) const;
+
+    //! like HeightBelow, but also returns the index of the supporting surface (-1: ground)
+    REAL Support( eCoord const & p, REAL z, int & surface ) const;
+
+    //! lowest surface height at p that lies strictly between zLow and zHigh,
+    //! or a value >= zHigh if there is none (used to detect crashes into ledges)
+    REAL LowestBetween( eCoord const & p, REAL zLow, REAL zHigh ) const;
+
+    //! slope of the given support (-1: ground) along dir
+    REAL SupportSlope( int surface, eCoord const & dir ) const;
+
+    //! smallest parameter t in (0, 1] where the segment p0 -> p1 crosses any surface boundary;
+    //! returns 2 if there is no crossing
+    REAL FirstCrossing( eCoord const & p0, eCoord const & p1 ) const;
+
+    //! true if the vertical intervals [aLow, aHigh] and [bLow, bHigh] overlap.
+    //! Touching intervals do not count as overlapping, so something exactly on
+    //! top of a wall passes it.
+    static bool VerticalOverlap( REAL aLow, REAL aHigh, REAL bLow, REAL bHigh );
+
+    //! linear interpolation of a height between two wall coordinates
+    static REAL Lerp( REAL pos0, REAL z0, REAL pos1, REAL z1, REAL pos );
+
+private:
+    std::vector< eTerrainSurface > surfaces_;
+    bool verticalPlay_ = false;
+};
+
+//! vertical state of a moving object: either on a support, or flying on a parabola.
+//! The height is a closed form function of time, so it is exact and deterministic
+//! however the simulation time steps are chosen.
+struct eVerticalState
+{
+    bool  airborne = false; //!< true while flying
+    REAL  t0 = 0;           //!< time of take off
+    REAL  z0 = 0;           //!< height at take off
+    REAL  vz0 = 0;          //!< vertical speed at take off
+
+    //! height while flying, at the given time
+    REAL FlightZ( REAL time, REAL gravity ) const
+    {
+        REAL dt = time - t0;
+        return z0 + vz0 * dt - REAL(.5) * gravity * dt * dt;
+    }
+
+    //! vertical speed while flying, at the given time
+    REAL FlightVZ( REAL time, REAL gravity ) const
+    {
+        return vz0 - gravity * ( time - t0 );
+    }
+};
+
+#endif
