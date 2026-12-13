@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "rSDL.h"
 
 #include "gWall.h"
+#include "eTerrain.h"
 #include "gStuff.h"
 #include "eGrid.h"
 #include "eWall.h"
@@ -49,6 +50,49 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "nProtoBuf.h"
 
 #include <fstream>
+
+
+// 3D fork: vertical extent of cycles and player walls (world units).
+// A wall only blocks a cycle if their vertical intervals overlap.
+static REAL sg_cycleHeight3D = 1.0f;
+static nSettingItem< REAL > sg_cycleHeight3DConf( "CYCLE_HEIGHT_3D", sg_cycleHeight3D );
+static REAL sg_wallHeight3D = 1.0f;
+static nSettingItem< REAL > sg_wallHeight3DConf( "WALL_HEIGHT_3D", sg_wallHeight3D );
+
+// minimal vertical extent, so a misconfiguration can never make things pass through each other on flat ground
+static const REAL sg_minHeight3D = 0.01f;
+
+REAL sg_CycleHeight3D()
+{
+    return sg_cycleHeight3D > sg_minHeight3D ? sg_cycleHeight3D : sg_minHeight3D;
+}
+
+REAL sg_WallHeight3D()
+{
+    return sg_wallHeight3D > sg_minHeight3D ? sg_wallHeight3D : sg_minHeight3D;
+}
+
+// interpolated wall base height at driving distance pos, from a coordinate list
+static REAL sg_InterpolateZ( tArray< gPlayerWallCoord > const & coords, REAL pos )
+{
+    int len = coords.Len();
+    if ( len <= 0 )
+    {
+        return 0;
+    }
+    if ( pos <= coords( 0 ).Pos )
+    {
+        return coords( 0 ).Z;
+    }
+    for ( int i = 1; i < len; ++i )
+    {
+        if ( pos <= coords( i ).Pos )
+        {
+            return eTerrain::Lerp( coords( i-1 ).Pos, coords( i-1 ).Z, coords( i ).Pos, coords( i ).Z, pos );
+        }
+    }
+    return coords( len-1 ).Z;
+}
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
@@ -1127,7 +1171,9 @@ void gNetPlayerWall::RenderNormal(const eCoord &p1,const eCoord &p2,REAL ta,REAL
             a*=alpha;
         }
     }
-    REAL h=1;
+    REAL h=sg_WallHeight3D();
+    REAL z1 = BaseZAtPoint( p1 );
+    REAL z2 = BaseZAtPoint( p2 );
 
 
     if (hfrac>0){
@@ -1136,9 +1182,9 @@ void gNetPlayerWall::RenderNormal(const eCoord &p1,const eCoord &p2,REAL ta,REAL
             BeginLines();
 
             upperlinecolor(r,g,b,a);
-            glVertex3f(p1.x,p1.y,h*hfrac);
+            glVertex3f(p1.x,p1.y,z1+h*hfrac);
             upperlinecolor(r,g,b,a);
-            glVertex3f(p2.x,p2.y,h*hfrac);
+            glVertex3f(p2.x,p2.y,z2+h*hfrac);
         }
 
         //glColor4f(r,g,b,a);
@@ -1158,19 +1204,19 @@ void gNetPlayerWall::RenderNormal(const eCoord &p1,const eCoord &p2,REAL ta,REAL
 
             glColor4f(r,g,b,1);
             glTexCoord2f(ta,hfrac);
-            glVertex3f(p1.x,p1.y,extrarise);
+            glVertex3f(p1.x,p1.y,z1+extrarise);
             
             glColor4f(r,g,b,1);
             glTexCoord2f(ta,0);
-            glVertex3f(p1.x,p1.y,extrarise + h*hfrac);
+            glVertex3f(p1.x,p1.y,z1+extrarise + h*hfrac);
             
             glColor4f(r,g,b,1);
             glTexCoord2f(te,0);
-            glVertex3f(p2.x,p2.y,extrarise + h*hfrac);
+            glVertex3f(p2.x,p2.y,z2+extrarise + h*hfrac);
             
             glColor4f(r,g,b,1);
             glTexCoord2f(te,hfrac);
-            glVertex3f(p2.x,p2.y,extrarise);
+            glVertex3f(p2.x,p2.y,z2+extrarise);
         }
     }
 }
@@ -1221,7 +1267,7 @@ void gNetPlayerWall::RenderBegin(const eCoord &p1,const eCoord &pp2,REAL ta,REAL
         //a*=alpha;
     }
 
-    REAL h=1;
+    REAL h=sg_WallHeight3D();
 
     eCoord ppos=cycle_->PredictPosition() - cycle_->dir*REAL(gCYCLE_LEN);
 
@@ -1261,10 +1307,11 @@ void gNetPlayerWall::RenderBegin(const eCoord &p1,const eCoord &pp2,REAL ta,REAL
                 REAL y=(p1.y+frag*(p2.y-p1.y))*(1-xfunc(rat))+ppos.y*xfunc(rat);
 
                 REAL H=h*hfrac*hfunc(rat);
+                REAL Z=BaseZAtPoint(eCoord(x,y));
                 upperlinecolor(r,g,b,a*afunc(rat));
                 glVertex3f(x+H*cycle_->skew*sfunc(rat)*cycle_->dir.y,
                            y-H*cycle_->skew*sfunc(rat)*cycle_->dir.x,
-                           H);//+se_cameraZ*.005);
+                           Z+H);//+se_cameraZ*.005);
             }
         }
     }
@@ -1279,10 +1326,11 @@ void gNetPlayerWall::RenderBegin(const eCoord &p1,const eCoord &pp2,REAL ta,REAL
             REAL x=(p1.x+frag*(p2.x-p1.x))*(1-xfunc(rat))+ppos.x*xfunc(rat);
             REAL y=(p1.y+frag*(p2.y-p1.y))*(1-xfunc(rat))+ppos.y*xfunc(rat);
 
+            REAL Z=BaseZAtPoint(eCoord(x,y));
             // bottom
             glColor4f(r+cfunc(rat),g+cfunc(rat),b+cfunc(rat),a*afunc(rat));
             glTexCoord2f(ta+(te-ta)*frag,hfrac);
-            glVertex3f(x,y,0);
+            glVertex3f(x,y,Z);
 
             // top
             //glTexCoord2f(ta+(te-ta)*frag,hfrac*(1-hfunc(rat)));
@@ -1291,7 +1339,7 @@ void gNetPlayerWall::RenderBegin(const eCoord &p1,const eCoord &pp2,REAL ta,REAL
             REAL H=h*hfrac*hfunc(rat);
             glVertex3f(x+H*cycle_->skew*sfunc(rat)*cycle_->dir.y,
                        y-H*cycle_->skew*sfunc(rat)*cycle_->dir.x,
-                       H);
+                       Z+H);
         }
     }
 
@@ -1328,8 +1376,52 @@ void gNetPlayerWall::SetEndPos(REAL ep){
     }
 
     coords_(coords_.Len()-1).Pos = ep;
+    coords_(coords_.Len()-1).Z   = EndZ( ep );
 
     CHECKWALL;
+}
+
+REAL gNetPlayerWall::TerrainZAtPos(REAL pos) const
+{
+    eTerrain const & terrain = eTerrain::Current();
+    if ( terrain.IsFlat() )
+    {
+        return 0;
+    }
+
+    return terrain.HeightAt( beg + dir * ( pos - dbegin ) );
+}
+
+REAL gNetPlayerWall::EndZ(REAL pos) const
+{
+    if ( eTerrain::Current().IsFlat() )
+    {
+        return 0;
+    }
+
+    // the wall the cycle is building right now follows the cycle's height
+    if ( cycle_ && cycle_->Alive() && ( cycle_->currentWall == this || !cycle_->currentWall ) )
+    {
+        return cycle_->Z3D();
+    }
+
+    // finished walls keep their height
+    if ( coords_.Len() > 0 )
+    {
+        return coords_[ coords_.Len() - 1 ].Z;
+    }
+
+    return TerrainZAtPos( pos );
+}
+
+REAL gNetPlayerWall::BaseZAtPoint(eCoord const & p) const
+{
+    if ( eTerrain::Current().IsFlat() )
+    {
+        return 0;
+    }
+    REAL pos = dbegin + eCoord::F( dir, p - beg ) / dir.NormSquared();
+    return sg_InterpolateZ( coords_, pos );
 }
 
 REAL gPlayerWall::BlockHeight() const{
@@ -1419,6 +1511,13 @@ REAL gPlayerWall::Time(REAL a) const
     tASSERT( good( a ) );
 
     return netWall_->Time( LocalToGlobal( a ) );
+}
+
+REAL gPlayerWall::BaseZ(REAL a) const
+{
+    tASSERT( good( a ) );
+
+    return netWall_->BaseZ( LocalToGlobal( a ) );
 }
 
 REAL gPlayerWall::Pos(REAL a) const
@@ -1601,6 +1700,7 @@ void gNetPlayerWall::InitArray()
         tEnd = tBeg;
     }
 
+    REAL z = EndZ( sp );
     coords_.SetLen(2);
     coords_[0].Pos   		= sp;
     coords_[0].Time  		= tBeg;
@@ -1608,6 +1708,8 @@ void gNetPlayerWall::InitArray()
     coords_[1].Pos   		= ep;
     coords_[1].Time  		= tEnd;
     coords_[1].IsDangerous   = true;
+    coords_[0].Z             = z;
+    coords_[1].Z             = z;
 }
 
 void gNetPlayerWall::MyInitAfterCreation()
@@ -2178,6 +2280,10 @@ void gNetPlayerWall::WriteSync( Game::PlayerWallSync & sync, bool init ) const
             s->set_dangerous( coord.IsDangerous );
             s->set_distance( coord.Pos );
             s->set_time( coord.Time );
+            if ( coord.Z != 0 )
+            {
+                s->set_base_z( coord.Z );
+            }
         }
     }
 }
@@ -2217,6 +2323,7 @@ void gNetPlayerWall::ReadSync( Game::PlayerWallSync const & sync, nSenderInfo co
             coord.IsDangerous = s.dangerous();
             coord.Pos         = s.distance();
             coord.Time        = s.time();
+            coord.Z           = s.has_base_z() ? s.base_z() : 0;
         }
 
         sg_ServerSentHoles = true;
@@ -2384,6 +2491,21 @@ REAL gNetPlayerWall::Time(REAL a) const
     tASSERT( good( ret ) );
 
     return ret;
+}
+
+REAL gNetPlayerWall::BaseZ(REAL a) const
+{
+    tASSERT( good( a ) );
+
+    CHECKWALL;
+
+    if ( eTerrain::Current().IsFlat() )
+    {
+        return 0;
+    }
+
+    const gPlayerWallCoord* coord = &coords_(IndexAlpha(a));
+    return eTerrain::Lerp( coord[0].Pos, coord[0].Z, coord[1].Pos, coord[1].Z, Pos(a) );
 }
 
 REAL gNetPlayerWall::Pos(REAL a) const
@@ -2579,6 +2701,9 @@ void gNetPlayerWall::BlowHole	( REAL beg, REAL end, gExplosion * holer )
     tASSERT (coords_.Len() < 1000 );
 #endif
 
+    // remember the wall base heights before the coordinates get shuffled around
+    tArray< gPlayerWallCoord > const heightsBefore( coords_ );
+
     // find the last index that will stay before the hole:
     int begind = IndexPos( beg );
 
@@ -2682,8 +2807,10 @@ void gNetPlayerWall::BlowHole	( REAL beg, REAL end, gExplosion * holer )
     coords_(begind+1).Time        = begtime;
     coords_(begind+1).holer       = holer;
     coords_(begind+1).Pos         = beg;
+    coords_(begind+1).Z           = sg_InterpolateZ( heightsBefore, beg );
     coords_(begind+2).Time        = endtime;
     coords_(begind+2).Pos         = end;
+    coords_(begind+2).Z           = sg_InterpolateZ( heightsBefore, end );
 
 #ifdef DEBUG
     /*

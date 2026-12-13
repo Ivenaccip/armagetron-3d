@@ -55,6 +55,7 @@ static tSettingItem<REAL> f_m("FLOOR_MIRROR_INT",sr_floorMirror_strength);
 #include "eDebugLine.h"
 #include "tDirectories.h"
 #include "eRectangle.h"
+#include "eTerrain.h"
 
 #define eWall_h 4
 #define view_h 2.7
@@ -70,6 +71,60 @@ static tSettingItem<REAL> sec_upperSkyHeight("UPPER_SKY_HEIGHT",se_upperSkyHeigh
 static tSettingItem<REAL> sec_lowerSkyHeight("LOWER_SKY_HEIGHT",se_lowerSkyHeight);
 
 #ifndef DEDICATED
+
+// 3D fork: draws the raised surfaces of the arena as translucent decks
+static void se_RenderTerrain()
+{
+    eTerrain const & terrain = eTerrain::Current();
+    if ( terrain.SurfaceCount() == 0 )
+    {
+        return;
+    }
+
+    glDisable( GL_TEXTURE_2D );
+    glDisable( GL_LIGHTING );
+    glDisable( GL_CULL_FACE );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+
+    for ( int i = 0; i < terrain.SurfaceCount(); ++i )
+    {
+        eTerrainSurface const & surface = terrain.Surface( i );
+        std::vector< eCoord > const & polygon = surface.Polygon();
+        if ( polygon.size() < 3 )
+        {
+            continue;
+        }
+
+        // the deck itself (convex polygons are drawn correctly)
+        glColor4f( .2f, .45f, .9f, .35f );
+        glBegin( GL_TRIANGLE_FAN );
+        for ( auto const & p: polygon )
+        {
+            glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
+        }
+        glEnd();
+
+        // its border, and posts down to the ground for depth perception
+        glColor4f( .5f, .8f, 1.f, .9f );
+        glBegin( GL_LINE_LOOP );
+        for ( auto const & p: polygon )
+        {
+            glVertex3f( p.x, p.y, surface.PlaneHeight( p ) + .02f );
+        }
+        glEnd();
+        glColor4f( .5f, .8f, 1.f, .4f );
+        glBegin( GL_LINES );
+        for ( auto const & p: polygon )
+        {
+            glVertex3f( p.x, p.y, 0 );
+            glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
+        }
+        glEnd();
+    }
+
+    glEnable( GL_CULL_FACE );
+}
 
 // select the lower sky
 static rFileTexture & se_Sky()
@@ -547,6 +602,10 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
     
             eWallRim::RenderAll( cam );
         }
+
+        // 3D fork: raised surfaces
+        RenderEnd();
+        se_RenderTerrain();
 
         if (sr_lowerSky && sr_highRim){
             //      glEnable(GL_TEXTURE_GEN_S);

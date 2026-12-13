@@ -38,9 +38,33 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "tRandom.h"
 #include "eRectangle.h"
 #include "gCycle.h"
+#include "eTerrain.h"
+#include "tConsole.h"
 
 static float sizeMultiplier = .5f;
 static nSettingItem<float> conf_mult ("REAL_ARENA_SIZE_FACTOR", sizeMultiplier);
+
+// 3D fork: raised surfaces of the arena. Surfaces are separated by ';', each one is
+// a list of corners "x,y,z" separated by spaces, in map coordinates (like the map file).
+static tString sg_arenaSurfaces;
+static nSettingItem<tString> sg_arenaSurfacesConf( "ARENA_SURFACES", sg_arenaSurfaces );
+
+static void sg_BuildTerrain()
+{
+    eTerrain & terrain = eTerrain::Current();
+    terrain.Clear();
+    std::string errors;
+    terrain.AddSurfaces( std::string( sg_arenaSurfaces.c_str() ), sizeMultiplier, errors );
+    if ( errors.size() > 0 )
+    {
+        con << "ARENA_SURFACES: " << errors.c_str() << "\n";
+    }
+    terrain.SetVerticalPlay( sg_CycleJumpEnabled() );
+    if ( !terrain.IsFlat() )
+    {
+        con << "3D arena: " << terrain.SurfaceCount() << " raised surfaces, jumping " << ( sg_CycleJumpEnabled() ? "on" : "off" ) << ".\n";
+    }
+}
 
 static int axes = 4;
 static nSettingItemWatched<int> conf_axes ("ARENA_AXES", axes,  nConfItemVersionWatcher::Group_Breaking, 6 );
@@ -132,6 +156,9 @@ void gArena::PrepareGrid(eGrid *grid, gParser *aParser)
 
     aParser->setSizeMultiplier(sizeMultiplier);
     aParser->Parse();
+
+    // 3D fork: the map may have changed the surface settings
+    sg_BuildTerrain();
 
     init_grid_in_process=false;
 

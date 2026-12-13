@@ -71,6 +71,11 @@ private:
     REAL tBeg_, tEnd_;          //!< begin and end texture coordinates
 };
 
+//! vertical extent of cycles (3D fork, setting CYCLE_HEIGHT_3D)
+REAL sg_CycleHeight3D();
+//! vertical extent of player walls (3D fork, setting WALL_HEIGHT_3D)
+REAL sg_WallHeight3D();
+
 //! a coordinate entry for wall points, where walls turn into holes
 //! or vice versa
 class gPlayerWallCoord{
@@ -78,6 +83,7 @@ public:
     REAL Pos;             //!< the start position, measured relative to the point where the cycle started driving
     REAL Time;            //!< the time this point was created
     bool IsDangerous;     //!< true iff the segment AFTER this point is a true wall (and not a hole)
+    REAL Z = 0;           //!< height of the wall base at this point (3D fork; 0 on flat arenas)
     tJUST_CONTROLLED_PTR< gExplosion > holer; //< if it is a hole, store who made it here.
 };
 
@@ -114,6 +120,7 @@ public:
 
     REAL Time(REAL a) const;
     REAL Pos(REAL a) const;
+    REAL BaseZ(REAL a) const; //!< height of the wall base at alpha a (3D fork)
     REAL Alpha(REAL pos) const;
     bool IsDangerousAnywhere( REAL time ) const;
     bool IsDangerous( REAL a, REAL time ) const;
@@ -200,11 +207,15 @@ protected:
 public:
     void SetEndTime(REAL et);
     void SetEndPos(REAL ep);
+    REAL TerrainZAtPos(REAL pos) const; //!< terrain height below the point at driving distance pos
+    REAL EndZ(REAL pos) const; //!< base height for the end of the wall at driving distance pos (follows the cycle)
+    REAL BaseZAtPoint(eCoord const & p) const; //!< wall base height at the projection of p onto the wall
 
     int  IndexAlpha(REAL a) const;
     int  IndexPos(REAL d) const;
     REAL Time(REAL a) const;
     REAL Pos(REAL a) const;
+    REAL BaseZ(REAL a) const; //!< height of the wall base at alpha a (3D fork)
     REAL Alpha(REAL pos) const;
     bool IsDangerousAnywhere( REAL time ) const;
     bool IsDangerousApartFromHoles( REAL a, REAL time ) const; // checks all danger signs, except hooles

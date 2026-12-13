@@ -81,4 +81,12 @@ message CycleSync
     optional bool legacy_sync_end = 20001;
 
     // extensions go here
+
+    // 3D fork: vertical state, only sent on arenas with heights or jumps
+    optional float z3d        = 30; // current height of the cycle base
+    optional bool  airborne   = 31; // flying?
+    optional float flight_t0  = 32; // take off time
+    optional float flight_z0  = 33; // take off height
+    optional float flight_vz0 = 34; // vertical take off speed
+    optional int32 support3d  = 35; // supporting surface while on the ground (-1: ground)
 }

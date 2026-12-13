@@ -21,6 +21,7 @@ message WallCoordSync
     optional bool  dangerous = 1; // whether the secion following this is dangerous
     optional float distance  = 2; // driving distance of the section, measured from wall start
     optional float time      = 3; // time at start of this section
+    optional float base_z    = 4; // height of the wall base at this point (3D fork); omitted when 0
 
     // legacy end marker
     optional bool legacy_create_end = 20000;

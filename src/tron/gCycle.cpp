@@ -50,6 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gSparks.h"
 #include "gExplosion.h"
 #include "gWall.h"
+#include "eTerrain.h"
 #include "nKrawall.h"
 #include "gAIBase.h"
 #include "eDebugLine.h"
@@ -236,6 +237,29 @@ static tSettingItem<int> s_s("SCORE_SUICIDE",score_suicide);
 // input control
 
 uActionPlayer gCycle::s_brake("CYCLE_BRAKE", -9);
+
+// 3D fork: jumping and vertical movement
+uActionPlayer gCycle::s_jump("CYCLE_JUMP", -9);
+
+static bool sg_cycleJump = false;
+static nSettingItem<bool> sg_cycleJumpConf( "CYCLE_JUMP", sg_cycleJump );
+static REAL sg_cycleJumpSpeed = 8;
+static nSettingItem<REAL> sg_cycleJumpSpeedConf( "CYCLE_JUMP_SPEED", sg_cycleJumpSpeed );
+static REAL sg_cycleJumpCooldown = 1;
+static nSettingItem<REAL> sg_cycleJumpCooldownConf( "CYCLE_JUMP_COOLDOWN", sg_cycleJumpCooldown );
+static REAL sg_cycleGravity3D = 20;
+static nSettingItem<REAL> sg_cycleGravity3DConf( "CYCLE_GRAVITY_3D", sg_cycleGravity3D );
+static REAL sg_cycleStep3D = .3;
+static nSettingItem<REAL> sg_cycleStep3DConf( "CYCLE_STEP_3D", sg_cycleStep3D );
+static REAL sg_cycleFlightCheckpoint3D = .05;
+static tSettingItem<REAL> sg_cycleFlightCheckpoint3DConf( "CYCLE_FLIGHT_CHECKPOINT_3D", sg_cycleFlightCheckpoint3D );
+static bool sg_aiJump3D = true;
+static tSettingItem<bool> sg_aiJump3DConf( "AI_JUMP_3D", sg_aiJump3D );
+
+bool sg_CycleJumpEnabled()
+{
+    return sg_cycleJump;
+}
 static uActionPlayer s_brakeToggle("CYCLE_BRAKE_TOGGLE", -9);
 uActionTooltip sg_brakeTooltip( uActionTooltip::Level_Advanced, gCycle::s_brake, 2, &ePlayer::VetoActiveTooltip );
 
@@ -3084,6 +3108,10 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
                 // simulate rest of frame
                 if ( gCycleMovement::TimestepCore( currentTime, calculateAcceleration ) )
                     return true;
+
+                // 3D fork: move up and down
+                if ( Alive() && !DiedWhileMoving() )
+                    UpdateVertical3D( lastTime );
             }
             if(DiedWhileMoving())
             {
@@ -3453,6 +3481,16 @@ bool gCycle::EdgeIsDangerous(const eWall* ww, REAL time, REAL a) const{
         if ( !Vulnerable() )
             return false;
 
+        // 3D fork: walls only block cycles they overlap with vertically.
+        // On a flat arena everything sits at height 0 and this never filters.
+        if ( !eTerrain::Current().IsFlat() )
+        {
+            REAL cycleZ = Z3D();
+            REAL wallZ  = w->BaseZ( a );
+            if ( !eTerrain::VerticalOverlap( cycleZ, cycleZ + sg_CycleHeight3D(), wallZ, wallZ + sg_WallHeight3D() ) )
+                return false;
+        }
+
         gNetPlayerWall *nw = w->NetWall();
 
         // check whether the wall is one of the walls no real collision is
@@ -3781,7 +3819,189 @@ bool gCycle::Act(uActionPlayer *Act, REAL x){
         }
         return true;
     }
+    else if(s_jump==*Act){
+        // jumps are decided by the server (or a local game); network clients can't send them yet
+        if ( x > .5 && sn_GetNetState() != nCLIENT )
+        {
+            Jump3D();
+        }
+        return true;
+    }
     return false;
+}
+
+// *******************************************************************************************
+// *
+// *	3D fork: vertical movement
+// *
+// *******************************************************************************************
+
+static REAL sg_SupportVerticalSpeed( eTerrain const & terrain, int support, eCoord const & dirDrive, REAL speed )
+{
+    REAL norm = dirDrive.Norm();
+    if ( support < 0 || norm <= 0 )
+    {
+        return 0;
+    }
+    return terrain.SupportSlope( support, dirDrive * ( 1 / norm ) ) * speed;
+}
+
+static void sg_Trace3D( char const * what, REAL time, eCoord const & pos, REAL z, REAL vz )
+{
+    if ( sg_headlessTrace )
+    {
+        std::printf( "TRACE3D %s t=%.6f x=%.6f y=%.6f z=%.6f vz=%.6f\n",
+                     what, double(time), double(pos.x), double(pos.y), double(z), double(vz) );
+        std::fflush( stdout );
+    }
+}
+
+bool gCycle::Jump3D()
+{
+    eTerrain const & terrain = eTerrain::Current();
+    if ( !sg_cycleJump || terrain.IsFlat() || !Alive() || vertical_.airborne || lastTime < nextJump3d_ )
+    {
+        return false;
+    }
+
+    vertical_.airborne = true;
+    vertical_.t0  = lastTime;
+    vertical_.z0  = z3d_;
+    vertical_.vz0 = sg_SupportVerticalSpeed( terrain, support3d_, dirDrive, Speed() ) + sg_cycleJumpSpeed;
+    support3d_ = -1;
+    nextJump3d_ = lastTime + sg_cycleJumpCooldown;
+    nextFlightCheckpoint3d_ = lastTime + sg_cycleFlightCheckpoint3D;
+    Bend3D();
+    sg_Trace3D( "jump", lastTime, pos, z3d_, vertical_.vz0 );
+
+    if ( sn_GetNetState() == nSERVER )
+    {
+        RequestSync( false );
+    }
+
+    return true;
+}
+
+void gCycle::Bend3D()
+{
+    if ( currentWall )
+    {
+        currentWall->Update( lastTime, pos );
+        currentWall->Checkpoint();
+    }
+}
+
+void gCycle::UpdateVertical3D( REAL time )
+{
+    eTerrain const & terrain = eTerrain::Current();
+    if ( terrain.IsFlat() )
+    {
+        z3d_ = 0;
+        support3d_ = -1;
+        vertical_.airborne = false;
+        return;
+    }
+
+    REAL oldZ = z3d_;
+    bool bend = false;
+
+    if ( vertical_.airborne )
+    {
+        REAL z = vertical_.FlightZ( time, sg_cycleGravity3D );
+        int index;
+        REAL support = terrain.Support( pos, oldZ > z ? oldZ : z, index );
+        if ( z <= support && vertical_.FlightVZ( time, sg_cycleGravity3D ) <= 0 )
+        {
+            // landed
+            z3d_ = support;
+            support3d_ = index;
+            vertical_.airborne = false;
+            bend = true;
+            sg_Trace3D( "land", time, pos, z3d_, vertical_.FlightVZ( time, sg_cycleGravity3D ) );
+        }
+        else
+        {
+            z3d_ = z;
+            if ( time >= nextFlightCheckpoint3d_ )
+            {
+                // approximate the curved flight path in the wall
+                nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
+                bend = true;
+            }
+        }
+    }
+    else
+    {
+        int index;
+        REAL support = terrain.Support( pos, oldZ + sg_cycleStep3D, index );
+        if ( support >= oldZ - sg_cycleStep3D )
+        {
+            // still on the ground or on a surface, possibly a different one
+            z3d_ = support;
+            if ( index != support3d_ )
+            {
+                bend = true;
+                sg_Trace3D( "surface", time, pos, z3d_, 0 );
+            }
+            support3d_ = index;
+        }
+        else
+        {
+            // drove over an edge: fly on with the vertical speed the old surface gave
+            vertical_.airborne = true;
+            vertical_.t0  = time;
+            vertical_.z0  = support3d_ >= 0 ? terrain.Surface( support3d_ ).PlaneHeight( pos ) : 0;
+            vertical_.vz0 = sg_SupportVerticalSpeed( terrain, support3d_, dirDrive, Speed() );
+            z3d_ = vertical_.z0;
+            support3d_ = -1;
+            nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
+            bend = true;
+            sg_Trace3D( "takeoff", time, pos, z3d_, vertical_.vz0 );
+        }
+    }
+
+    if ( bend )
+    {
+        Bend3D();
+    }
+
+    // let the camera follow
+    z = z3d_;
+}
+
+void gCycle::WriteVertical3D( Game::CycleSync & sync ) const
+{
+    if ( eTerrain::Current().IsFlat() )
+    {
+        return;
+    }
+    sync.set_z3d( z3d_ );
+    sync.set_support3d( support3d_ );
+    if ( vertical_.airborne )
+    {
+        sync.set_airborne( true );
+        sync.set_flight_t0( vertical_.t0 );
+        sync.set_flight_z0( vertical_.z0 );
+        sync.set_flight_vz0( vertical_.vz0 );
+    }
+}
+
+void gCycle::ReadVertical3D( Game::CycleSync const & sync )
+{
+    if ( !sync.has_z3d() )
+    {
+        return;
+    }
+    z3d_ = sync.z3d();
+    support3d_ = sync.has_support3d() ? sync.support3d() : -1;
+    vertical_.airborne = sync.airborne();
+    if ( vertical_.airborne )
+    {
+        vertical_.t0  = sync.flight_t0();
+        vertical_.z0  = sync.flight_z0();
+        vertical_.vz0 = sync.flight_vz0();
+    }
+    z = z3d_;
 }
 
 // client side bugfix: network sync messages get actually used
@@ -4415,7 +4635,7 @@ void gCycle::Render(const eCamera *cam){
         ModelMatrix();
         glPushMatrix();
         eCoord p = PredictPosition();
-        glTranslatef(p.x,p.y,0);
+        glTranslatef(p.x,p.y,z3d_); // 3D fork: cycle height
         glScalef(.5f,.5f,.5f);
 
 
@@ -5189,6 +5409,9 @@ void gCycle::WriteSync(  Game::CycleSync & sync, bool init ) const
     // write brake
     sync.set_brake_compressed( compressZeroOne.Write( brakingReservoir ) );
 
+    // 3D fork
+    WriteVertical3D( sync );
+
     // set new sync times
     // nextSync=tSysTimeFloat()+sg_syncIntervalEnemy;
     // nextSyncOwner=tSysTimeFloat()+sg_GetSyncIntervalSelf( this );
@@ -5493,6 +5716,9 @@ void gCycle::ReadSync( Game::CycleSync const & syncX, nSenderInfo const & sender
 
     sync.dir.ReadSync( baseSync.direction() );
     sync.pos.ReadSync( baseSync.position() );
+
+    // 3D fork
+    ReadVertical3D( syncX );
 
     //eDebugLine::SetTimeout( 1.0 );
     //eDebugLine::SetColor( 1,1,1 );
@@ -6226,6 +6452,12 @@ void gCycle::RightBeforeDeath( int numTries )
     if ( player )
     {
         player->RightBeforeDeath( numTries );
+    }
+
+    // 3D fork: bots try to jump over what is in their way
+    if ( sg_aiJump3D && sn_GetNetState() != nCLIENT && player && !player->IsHuman() )
+    {
+        Jump3D();
     }
 
     // delay syncs for old clients; they would tunnel locally

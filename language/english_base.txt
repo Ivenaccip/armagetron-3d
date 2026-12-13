@@ -117,6 +117,18 @@ cycle_rubber_wall_shrink_help       With finite length trails, the used rubber i
 cycle_rubber_sync_help              Determines whether rubber is synced to clients. The default 1 makes it sync only to the owner of each cycle, a value of 0 does not sync it at all and renders rubber meters useless, a value of 2 syncs rubber of all cycles to all clients, which was the old behavior before this setting was introduced.
 cycle_brake_refill_help				Rate at which the brake reservoir refills when you are not braking
 cycle_brake_deplete_help			Rate at which the brake reservoir depletes when you are braking
+cycle_jump_help			3D: allow cycles to jump (1) or not (0)
+cycle_jump_speed_help		3D: vertical speed at the start of a jump
+cycle_jump_cooldown_help	3D: seconds between two jumps of the same cycle
+cycle_gravity_3d_help		3D: gravity pulling flying cycles down
+cycle_step_3d_help		3D: highest step a cycle drives up without flying or going under it
+cycle_flight_checkpoint_3d_help	3D: seconds between the points that shape a flying cycle's wall
+cycle_height_3d_help		3D: height of a cycle for collisions with walls
+wall_height_3d_help		3D: height of the cycle walls
+ai_jump_3d_help			3D: let bots jump when they are about to crash
+arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
+headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)
+headless_trace_help		Print a line with exact data for every death (for regression tests)
 cycle_sync_interval_enemy_help		Time in seconds between server-client updates of enemy cycles
 cycle_sync_interval_self_help		Time in seconds between server-client updates of enemy cycles owned by the client itself
 cycle_avoid_oldclient_bad_sync_help	If set to 1, old clients will not get sync messages in situations that are known to confuse them
@@ -1231,6 +1243,8 @@ input_cycle_brake_help		decreases your speed in critical situations
 
 input_cycle_brake_toggle_text		Toggle Brake
 input_cycle_brake_toggle_help		turns your brake on and off permanently without you needing to hold down a key
+input_cycle_jump_text		Jump
+input_cycle_jump_help		jumps over walls when jumping is enabled (3D arenas)
 
 input_cycle_turn_right_tooltip	Press \1 to turn right.
 input_cycle_turn_right_text	Turn right

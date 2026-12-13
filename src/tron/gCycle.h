@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "rDisplayList.h"
 
 #include "gCycleMovement.h"
+#include "eTerrain.h"
 
 class rModel;
 class gTextureCycle;
@@ -346,6 +347,12 @@ public:
 
     void RightBeforeDeath( int numTries ) override;
 
+    // 3D fork: vertical movement
+    REAL Z3D() const { return z3d_; }                     //!< current height of the cycle base
+    bool Airborne3D() const { return vertical_.airborne; } //!< true while flying
+    bool Jump3D();                                         //!< start a jump if allowed; returns true on success
+    static uActionPlayer s_jump;                           //!< jump action
+
 #ifdef POWERPAK_DEB
     virtual void PPDisplay();
 #endif
@@ -362,7 +369,22 @@ private:
     gJoystick *     joystick_;                  //!< joystick control
 protected:
     bool DoIsDestinationUsed(const gDestination *dest) const override; //!< returns whether the given destination is in active use
+private:
+    // 3D fork: vertical state
+    eVerticalState vertical_;       //!< flight parabola, valid while airborne
+    REAL z3d_ = 0;                  //!< current height of the cycle base
+    int  support3d_ = -1;           //!< index of the supporting surface (-1: ground)
+    REAL nextJump3d_ = -1E+20;      //!< earliest time of the next jump
+    REAL nextFlightCheckpoint3d_ = 0; //!< next time a wall checkpoint is set while flying
+    void UpdateVertical3D( REAL time ); //!< moves the cycle vertically after it moved on the plane
+    void Bend3D();                  //!< puts a kink into the current wall at the current position
+public:
+    void WriteVertical3D( Game::CycleSync & sync ) const; //!< writes the vertical state to a sync message
+    void ReadVertical3D( Game::CycleSync const & sync );  //!< reads the vertical state from a sync message
 };
+
+//! true if jumping is enabled (3D fork)
+bool sg_CycleJumpEnabled();
 
 #endif
 
