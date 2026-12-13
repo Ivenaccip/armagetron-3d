@@ -4008,6 +4008,11 @@ void gCycle::CalculateAcceleration()
     }
 }
 
+// height of the point cameras look at above the cycle base. The classic game
+// keeps it at .75 (gCycleMovement); the 3D fork had dropped it to the base,
+// which put every camera .75 units too low on 3D arenas.
+static const REAL sg_cycleCameraHeight3D = .75;
+
 static void sg_Trace3D( char const * what, REAL time, eCoord const & pos, REAL z, REAL vz )
 {
     if ( sg_headlessTrace )
@@ -4273,8 +4278,8 @@ void gCycle::UpdateVertical3D( REAL time )
         Bend3D();
     }
 
-    // let the camera follow
-    z = z3d_;
+    // let the camera follow, at the same height above the cycle as in the classic game
+    z = z3d_ + sg_cycleCameraHeight3D;
 }
 
 void gCycle::WriteVertical3D( Game::CycleSync & sync ) const
@@ -4318,7 +4323,7 @@ void gCycle::ReadVertical3D( Game::CycleSync const & sync )
         vertical_.z0  = sync.flight_z0();
         vertical_.vz0 = sync.flight_vz0();
     }
-    z = z3d_;
+    z = z3d_ + sg_cycleCameraHeight3D;
 }
 
 // client side bugfix: network sync messages get actually used
