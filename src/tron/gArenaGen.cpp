@@ -29,6 +29,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
 #include <vector>
 
 namespace
@@ -80,7 +82,14 @@ namespace
     };
 
     struct Corner { int x, y; double z; };
-    typedef std::vector< Corner > Surface;
+
+    //! corners of a surface; trap surfaces also have a timing (period, open, phase in seconds)
+    struct Surface: public std::vector< Corner >
+    {
+        Surface() {}
+        Surface( std::initializer_list< Corner > corners ): std::vector< Corner >( corners ) {}
+        int period = 0, open = 0, phase = 0;
+    };
 
     struct Rect
     {
@@ -99,6 +108,8 @@ namespace
         std::vector< Surface > surfaces;
         std::vector< Rect > footprint;  //!< ground it covers
         std::vector< Rect > overhead;   //!< decks above the ground
+        std::vector< Rect > low;        //!< ground it covers that bridges may pass over (valleys)
+        std::vector< Rect > floor1;     //!< decks on the first floor, where walkways can connect
         bool secondFloor = false;
 
         void Add( Module const & o )
@@ -106,6 +117,8 @@ namespace
             surfaces.insert( surfaces.end(), o.surfaces.begin(), o.surfaces.end() );
             footprint.insert( footprint.end(), o.footprint.begin(), o.footprint.end() );
             overhead.insert( overhead.end(), o.overhead.begin(), o.overhead.end() );
+            low.insert( low.end(), o.low.begin(), o.low.end() );
+            floor1.insert( floor1.end(), o.floor1.begin(), o.floor1.end() );
             secondFloor = secondFloor || o.secondFloor;
         }
 
@@ -182,6 +195,12 @@ namespace
         return c;
     }
 
+    Rect RotateRect( Rect const & r, int quarter )
+    {
+        Corner a = Rotate( { r.x0, r.y0, 0 }, quarter ), b = Rotate( { r.x1, r.y1, 0 }, quarter );
+        return { std::min( a.x, b.x ), std::min( a.y, b.y ), std::max( a.x, b.x ), std::max( a.y, b.y ) };
+    }
+
     // ---- structures ----
 
     // a deck on the first floor with one or two ramps from the ground; sometimes with a
@@ -191,6 +210,7 @@ namespace
         Module m;
         m.Deck( d, s_floor1 );
         m.overhead.push_back( d );
+        m.floor1.push_back( d );
 
         int w = d.x1 - d.x0, h = d.y1 - d.y0;
         bool alongX = w >= h;
@@ -270,12 +290,16 @@ namespace
                 int mid = ( deck.x0 + deck.x1 ) / 2;
                 m.Deck( { deck.x0, deck.y0, mid - s_jumpGap / 2, deck.y1 }, z );
                 m.Deck( { mid + s_jumpGap / 2, deck.y0, deck.x1, deck.y1 }, z );
+                m.floor1.push_back( { deck.x0, deck.y0, mid - s_jumpGap / 2, deck.y1 } );
+                m.floor1.push_back( { mid + s_jumpGap / 2, deck.y0, deck.x1, deck.y1 } );
             }
             else
             {
                 int mid = ( deck.y0 + deck.y1 ) / 2;
                 m.Deck( { deck.x0, deck.y0, deck.x1, mid - s_jumpGap / 2 }, z );
                 m.Deck( { deck.x0, mid + s_jumpGap / 2, deck.x1, deck.y1 }, z );
+                m.floor1.push_back( { deck.x0, deck.y0, deck.x1, mid - s_jumpGap / 2 } );
+                m.floor1.push_back( { deck.x0, mid + s_jumpGap / 2, deck.x1, deck.y1 } );
             }
         }
         else
@@ -283,6 +307,10 @@ namespace
             m.Deck( deck, z );
         }
         m.overhead.push_back( deck );
+        if ( floorLevel == 1 && !gap )
+        {
+            m.floor1.push_back( deck );
+        }
 
         Rect up, down;
         if ( alongX )
@@ -310,6 +338,8 @@ namespace
     // an overpass centered on (cx, cy)
     Module CenteredOverpass( Random & random, int cx, int cy, bool alongX, int span, int width, int floorLevel )
     {
+        span -= span % 2;     // even sizes, so it is exactly centered and turns onto itself
+        width -= width % 2;
         int half = s_run * floorLevel + span / 2;
         return alongX ? Overpass( random, cx - half, cy - width / 2, true, span, width, floorLevel )
                       : Overpass( random, cx - width / 2, cy - half, false, span, width, floorLevel );
@@ -327,7 +357,7 @@ namespace
         m.surfaces.push_back( { { x1, y0, 0 }, { x1, y1, 0 }, { ix1, iy1, d }, { ix1, iy0, d } } );
         m.surfaces.push_back( { { x1, y1, 0 }, { x0, y1, 0 }, { ix0, iy1, d }, { ix1, iy1, d } } );
         m.surfaces.push_back( { { x0, y1, 0 }, { x0, y0, 0 }, { ix0, iy0, d }, { ix0, iy1, d } } );
-        m.footprint.push_back( { x0, y0, x1, y1 } );
+        m.low.push_back( { x0, y0, x1, y1 } );
         return m;
     }
 
@@ -343,6 +373,27 @@ namespace
         return m;
     }
 
+    // a crossroads on the first floor: a square with four arms, each with a ramp from the ground
+    Module Crossroads( Random & random )
+    {
+        Module m;
+        int h = random.Range( 9, 12 ), arm = random.Range( 26, 44 );
+        Rect c = { s_center - h, s_center - h, s_center + h, s_center + h };
+        Rect arms[4] = { { c.x0, c.y0 - arm, c.x1, c.y0 }, { c.x1, c.y0, c.x1 + arm, c.y1 },
+                         { c.x0, c.y1, c.x1, c.y1 + arm }, { c.x0 - arm, c.y0, c.x0, c.y1 } };
+        m.Deck( c, s_floor1 );
+        m.overhead.push_back( c );
+        m.floor1.push_back( c );
+        for ( int side = 0; side < 4; ++side )
+        {
+            m.Deck( arms[side], s_floor1 );
+            m.overhead.push_back( arms[side] );
+            m.floor1.push_back( arms[side] );
+            m.GroundRamp( arms[side], side, s_center, 2 * h, s_floor1 );
+        }
+        return m;
+    }
+
     // a two floor tower: four ramps from the ground, four more on the first floor up to the second
     Module Tower( Random & random )
     {
@@ -353,6 +404,7 @@ namespace
         m.Deck( d1, s_floor1 );
         m.Deck( d2, s_floor2 );
         m.overhead.push_back( d1 );
+        m.floor1.push_back( d1 );
         for ( int side = 0; side < 4; ++side )
         {
             m.GroundRamp( d1, side, s_center, rw, s_floor1 );
@@ -374,6 +426,11 @@ namespace
             if ( !out.empty() )
             {
                 out += ";";
+            }
+            if ( s.period > 0 )
+            {
+                std::snprintf( buf, sizeof( buf ), "!%d,%d,%d/", s.period, s.open, s.phase );
+                out += buf;
             }
             for ( size_t i = 0; i < s.size(); ++i )
             {
@@ -407,9 +464,15 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
     Module middle;
     if ( middleKind == 0 )
     {
+        // with four-fold symmetry the middle must look the same from every side, so the
+        // walkways of all four parts meet it the same way
         if ( threeFloors )
         {
-            middle = random.Chance( 50 ) ? Interchange( random ) : Tower( random );
+            middle = turns == 2 && random.Chance( 50 ) ? Interchange( random ) : Tower( random );
+        }
+        else if ( turns == 4 )
+        {
+            middle = Crossroads( random );
         }
         else
         {
@@ -484,11 +547,13 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
                 {
                     for ( auto const & o: other->footprint ) if ( r.Overlaps( o, s_gap ) ) return false;
                     for ( auto const & o: other->overhead )  if ( r.Overlaps( o, s_gap ) ) return false;
+                    for ( auto const & o: other->low )       if ( r.Overlaps( o, s_gap ) ) return false;
                 }
                 for ( auto const & other: placed )
                 {
                     for ( auto const & o: other.footprint ) if ( r.Overlaps( o, s_gap ) ) return false;
                     for ( auto const & o: other.overhead )  if ( r.Overlaps( o, s_gap ) ) return false;
+                    for ( auto const & o: other.low )       if ( r.Overlaps( o, s_gap ) ) return false;
                 }
                 return true;
             };
@@ -504,6 +569,14 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
             {
                 fits = fits && inside( r ) && clear( r );
             }
+            for ( auto const & r: m.low )
+            {
+                fits = fits && inside( r ) && clear( r );
+                for ( auto const & lane: lanes )
+                {
+                    fits = fits && !r.Overlaps( lane, 0 );
+                }
+            }
             if ( fits )
             {
                 haveSecond = haveSecond || m.secondFloor;
@@ -513,9 +586,335 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
         }
     }
 
-    // 3. all surfaces: the middle once, the rest turned into every part of the map
-    std::vector< Surface > all = middle.surfaces;
+    // 3. walkways on the first floor, so the floors form one network: every structure
+    // with a first floor deck gets a bridge to the first floor in the middle (a small
+    // hub deck is added there if the middle has none)
+    bool anyFloor1 = false;
+    for ( auto const & m: placed )
+    {
+        anyFloor1 = anyFloor1 || !m.floor1.empty();
+    }
+    size_t withoutHub = middle.surfaces.size();
+    bool hub = anyFloor1 && middle.floor1.empty();
+    if ( hub )
+    {
+        int half = random.Range( 18, 24 );
+        Rect hub = { s_center - half, s_center - half, s_center + half, s_center + half };
+        middle.Deck( hub, s_floor1 );
+        middle.overhead.push_back( hub );
+        middle.floor1.push_back( hub );
+    }
+
+    // everything turned into the other parts of the map, so walkways (which may reach past
+    // our part to meet the middle) can be checked against what is there
     int step = turns == 4 ? 1 : 2;
+    auto turnedCopies = [&]( std::vector< Rect > const & list )
+    {
+        std::vector< Rect > out;
+        for ( int quarter = step; quarter < 4; quarter += step )
+        {
+            for ( auto const & r: list )
+            {
+                out.push_back( RotateRect( r, quarter ) );
+            }
+        }
+        return out;
+    };
+    // the other parts' structures: their ramps, and their decks on the first floor (a
+    // walkway can pass under a second floor deck, as cycles do on the ground under the first)
+    std::vector< Rect > otherRamps, otherDecks;
+    for ( auto const & m: placed )
+    {
+        auto ramps = turnedCopies( m.footprint ), decks = turnedCopies( m.floor1 );
+        otherRamps.insert( otherRamps.end(), ramps.begin(), ramps.end() );
+        otherDecks.insert( otherDecks.end(), decks.begin(), decks.end() );
+    }
+
+    // first try to reach the middle; a structure that can't gets a walkway to one that did
+    // (in any part of the map). Only middle decks that turn onto middle decks count, so
+    // the walkways of the other parts meet the middle too.
+    auto same = []( Rect const & a, Rect const & b )
+    {
+        return a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1;
+    };
+    std::vector< Rect > middleTargets;
+    for ( auto const & t: middle.floor1 )
+    {
+        bool turnsOntoDeck = true;
+        for ( auto const & r: turnedCopies( { t } ) )
+        {
+            bool found = false;
+            for ( auto const & o: middle.floor1 )
+            {
+                found = found || same( o, r );
+            }
+            turnsOntoDeck = turnsOntoDeck && found;
+        }
+        if ( turnsOntoDeck )
+        {
+            middleTargets.push_back( t );
+        }
+    }
+    std::vector< Rect > walks;   // walkway pieces in our part of the map
+    std::vector< Rect > reached = middleTargets;
+    std::vector< bool > linked( placed.size(), false );
+    for ( int pass = 0; pass < 2; ++pass )
+    for ( size_t i = 0; i < placed.size(); ++i )
+    {
+        Module const & m = placed[i];
+        if ( linked[i] || m.floor1.empty() || middleTargets.empty() )
+        {
+            continue;
+        }
+        Rect const d = m.floor1.front();
+        int w = random.Range( 14, 18 );
+        std::vector< Rect > const targets = pass == 0 ? middleTargets : reached;
+
+        // a route is free if its pieces are real, stay inside the rim, do not cross ramps,
+        // keep apart from other decks on the first floor (touching its own two decks is
+        // fine), and keep off their own copies in the other parts of the map
+        auto routeFree = [&]( std::vector< Rect > const & route, Rect const & target )
+        {
+            auto blocked = [&]( Rect const & r, std::vector< Rect > const & list, int gap )
+            {
+                for ( auto const & o: list )
+                {
+                    if ( !same( o, d ) && !same( o, target ) && r.Overlaps( o, gap ) )
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            auto turnedRoute = turnedCopies( route );
+            for ( auto const & r: route )
+            {
+                if ( r.x1 - r.x0 < 4 || r.y1 - r.y0 < 4 || r.x0 < s_margin || r.y0 < s_margin ||
+                     r.x1 > 2 * s_center - s_margin || r.y1 > 2 * s_center - s_margin )
+                {
+                    return false;
+                }
+                for ( auto const & other: placed )
+                {
+                    if ( blocked( r, other.footprint, 0 ) || blocked( r, other.floor1, 6 ) ) return false;
+                }
+                if ( blocked( r, middle.footprint, 0 ) || blocked( r, middle.floor1, 6 ) ||
+                     blocked( r, otherRamps, 0 ) || blocked( r, otherDecks, 6 ) || blocked( r, walks, 6 ) )
+                {
+                    return false;
+                }
+                auto turnedWalks = turnedCopies( walks );
+                for ( auto const & o: turnedWalks ) if ( r.Overlaps( o, 4 ) ) return false;
+                for ( auto const & o: turnedRoute ) if ( r.Overlaps( o, 4 ) ) return false;
+            }
+            // the copies in the other parts must not run into the middle either
+            for ( auto const & r: turnedRoute )
+            {
+                for ( auto const & o: middle.footprint ) if ( r.Overlaps( o, 0 ) ) return false;
+                for ( auto const & o: middle.floor1 )    if ( r.Overlaps( o, 0 ) ) return false;
+            }
+            return true;
+        };
+
+        // candidate routes into the target deck, through each of its sides at every point
+        // along it: straight when the decks face each other, else with one corner, leaving
+        // our deck at any point of its sides. Worked out for the bottom side; the other
+        // sides are the same after turning or mirroring the map.
+        auto candidates = [&]( Rect const & target )
+        {
+            auto mirror = []( Rect const & r ) { return Rect{ r.x0, -r.y1, r.x1, -r.y0 }; };
+            auto swap = []( Rect const & r ) { return Rect{ r.y0, r.x0, r.y1, r.x1 }; };
+            auto there = [&]( Rect const & r, int side )
+            {
+                return side == 0 ? r : side == 1 ? mirror( r ) : side == 2 ? swap( r ) : mirror( swap( r ) );
+            };
+            auto back = [&]( Rect const & r, int side )
+            {
+                return side == 0 ? r : side == 1 ? mirror( r ) : side == 2 ? swap( r ) : swap( mirror( r ) );
+            };
+
+            std::vector< std::pair< int, std::vector< Rect > > > out;   // (length, route)
+            int lo = w / 2, hi = w - w / 2;
+            for ( int side = 0; side < 4; ++side )
+            {
+                Rect a = there( d, side ), t = there( target, side );
+                if ( a.y1 > t.y0 - 4 )
+                {
+                    continue;   // our deck is not below this side
+                }
+                for ( int tx = t.x0 + lo + 1; tx + hi + 1 <= t.x1; tx += 4 )
+                {
+                    std::vector< Rect > route;
+                    if ( tx >= a.x0 && tx <= a.x1 )
+                    {
+                        route.push_back( back( Rect{ tx - lo, a.y1, tx + hi, t.y0 }, side ) );
+                        out.push_back( { t.y0 - a.y1, route } );
+                        continue;
+                    }
+                    for ( int yy = a.y0 + lo; yy + hi <= a.y1; yy += 6 )
+                    {
+                        route.clear();
+                        if ( tx - lo >= a.x1 )
+                        {
+                            route.push_back( { a.x1, yy - lo, tx - lo, yy + hi } );
+                        }
+                        else if ( tx + hi <= a.x0 )
+                        {
+                            route.push_back( { tx + hi, yy - lo, a.x0, yy + hi } );
+                        }
+                        else
+                        {
+                            break;
+                        }
+                        route.push_back( { tx - lo, yy - lo, tx + hi, t.y0 } );
+                        int length = std::abs( tx - ( a.x0 + a.x1 ) / 2 ) + t.y0 - yy;
+                        for ( auto & r: route )
+                        {
+                            r = back( r, side );
+                        }
+                        out.push_back( { length, route } );
+                    }
+                }
+            }
+            std::stable_sort( out.begin(), out.end(), []( std::pair< int, std::vector< Rect > > const & x, std::pair< int, std::vector< Rect > > const & y )
+            {
+                return x.first < y.first;
+            } );
+            return out;
+        };
+
+        bool done = false;
+        for ( auto const & t: targets )
+        {
+            for ( auto const & candidate: candidates( t ) )
+            {
+                if ( routeFree( candidate.second, t ) )
+                {
+                    walks.insert( walks.end(), candidate.second.begin(), candidate.second.end() );
+                    done = true;
+                    break;
+                }
+            }
+            if ( done )
+            {
+                break;
+            }
+        }
+        if ( done )
+        {
+            linked[i] = true;
+            reached.push_back( d );
+            for ( auto const & r: turnedCopies( { d } ) )
+            {
+                reached.push_back( r );
+            }
+        }
+    }
+
+    int unlinked = 0;
+    for ( size_t i = 0; i < placed.size(); ++i )
+    {
+        unlinked += !linked[i] && !placed[i].floor1.empty() ? 1 : 0;
+    }
+    if ( hub && walks.empty() )
+    {
+        // nothing reaches the hub: no floating island in the middle
+        middle.surfaces.resize( withoutHub );
+        middle.overhead.clear();
+        middle.floor1.clear();
+    }
+
+    // 4. traps, wherever they fit: holes in the ground that open into the void from time
+    // to time, or a piece of walkway that drops away. They blink before they open.
+    Module traps;
+    int trapWalk = -1;   // index of the walkway piece with a trap in its middle
+    // they first open 7 seconds or more into the round, then every period seconds
+    int trapPeriod = random.Range( 18, 28 );
+    int trapPhase = random.Range( 12, trapPeriod );
+    {
+        int longest = -1, longestLength = 0;
+        for ( size_t i = 0; i < walks.size(); ++i )
+        {
+            int length = std::max( walks[i].x1 - walks[i].x0, walks[i].y1 - walks[i].y0 );
+            if ( length > longestLength )
+            {
+                longest = static_cast< int >( i );
+                longestLength = length;
+            }
+        }
+        if ( longest >= 0 && longestLength >= 46 && random.Chance( 40 ) )
+        {
+            trapWalk = longest;
+        }
+        else
+        {
+            int holes = random.Range( 1, 2 );
+            for ( int n = 0; n < holes; ++n )
+            {
+                for ( int attempt = 0; attempt < 150; ++attempt )
+                {
+                    int size = random.Range( 20, 28 );
+                    int x0 = random.Range( partX0, partX1 - size );
+                    int y0 = random.Range( partY0, partY1 - size );
+                    Rect hole = { x0, y0, x0 + size, y0 + size };
+                    bool ok = true;
+                    auto avoid = [&]( std::vector< Rect > const & list, int gap )
+                    {
+                        for ( auto const & o: list ) ok = ok && !hole.Overlaps( o, gap );
+                    };
+                    for ( auto const & m: placed )
+                    {
+                        avoid( m.footprint, 10 ); avoid( m.overhead, 10 ); avoid( m.low, 10 );
+                    }
+                    avoid( middle.footprint, 10 ); avoid( middle.overhead, 10 ); avoid( middle.low, 10 );
+                    avoid( walks, 10 );
+                    avoid( turnedCopies( walks ), 10 );
+                    avoid( lanes, 6 );     // the lanes already keep 18 to each side of the spawn paths
+                    avoid( traps.footprint, 30 );
+                    if ( ok )
+                    {
+                        Surface s = { { hole.x0, hole.y0, 0 }, { hole.x1, hole.y0, 0 }, { hole.x1, hole.y1, 0 }, { hole.x0, hole.y1, 0 } };
+                        s.period = trapPeriod;
+                        s.open = 4;
+                        s.phase = trapPhase;
+                        traps.surfaces.push_back( s );
+                        traps.footprint.push_back( hole );
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // walkway surfaces; the trap piece splits its walkway in three
+    Module walkways;
+    for ( size_t i = 0; i < walks.size(); ++i )
+    {
+        Rect const & r = walks[i];
+        if ( static_cast< int >( i ) != trapWalk )
+        {
+            walkways.Deck( r, s_floor1 );
+            continue;
+        }
+        bool alongX = r.x1 - r.x0 >= r.y1 - r.y0;
+        int mid = alongX ? ( r.x0 + r.x1 ) / 2 : ( r.y0 + r.y1 ) / 2;
+        int half = 8;
+        Rect a = alongX ? Rect{ r.x0, r.y0, mid - half, r.y1 } : Rect{ r.x0, r.y0, r.x1, mid - half };
+        Rect t = alongX ? Rect{ mid - half, r.y0, mid + half, r.y1 } : Rect{ r.x0, mid - half, r.x1, mid + half };
+        Rect b = alongX ? Rect{ mid + half, r.y0, r.x1, r.y1 } : Rect{ r.x0, mid + half, r.x1, r.y1 };
+        walkways.Deck( a, s_floor1 );
+        walkways.Deck( t, s_floor1 );
+        walkways.surfaces.back().period = trapPeriod;
+        walkways.surfaces.back().open = 5;
+        walkways.surfaces.back().phase = trapPhase;
+        walkways.Deck( b, s_floor1 );
+    }
+    placed.push_back( walkways );
+    placed.push_back( traps );
+    bool haveTraps = !traps.surfaces.empty() || trapWalk >= 0;
+
+    // 5. all surfaces: the middle once, the rest turned into every part of the map
+    std::vector< Surface > all = middle.surfaces;
     for ( int quarter = 0; quarter < 4; quarter += step )
     {
         for ( auto const & m: placed )
@@ -527,6 +926,9 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
                 {
                     turned.push_back( Rotate( c, quarter ) );
                 }
+                turned.period = s.period;
+                turned.open = s.open;
+                turned.phase = s.phase;
                 all.push_back( turned );
             }
         }
@@ -535,10 +937,12 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
     if ( summary )
     {
         static char const * const middleNames[] = { "building", "valley", "plateau", "open" };
-        char buf[160];
-        std::snprintf( buf, sizeof( buf ), "%d floors, %s symmetry, middle: %s, %d structures per part, %d surfaces",
+        char buf[200];
+        std::snprintf( buf, sizeof( buf ), "%d floors, %s symmetry, middle: %s, %d structures and %d walkway pieces per part (%d not linked), %s, %d surfaces",
                        haveSecond ? 3 : 2, turns == 4 ? "4-fold" : "2-fold", middleNames[ middleKind ],
-                       static_cast< int >( placed.size() ), static_cast< int >( all.size() ) );
+                       static_cast< int >( placed.size() ) - 2, static_cast< int >( walks.size() ), unlinked,
+                       trapWalk >= 0 ? "a walkway piece drops" : ( haveTraps ? "holes open" : "no traps" ),
+                       static_cast< int >( all.size() ) );
         *summary = buf;
     }
     return Format( all );

@@ -8745,9 +8745,10 @@ nProtoBuf const * ePlayerNetID::ExtractControl( Network::NetObjectControl const 
 
 void ePlayerNetID::Color( REAL&a_r, REAL&a_g, REAL&a_b ) const
 {
-    if ( ( static_cast<bool>(currentTeam) ) && ( ( currentTeam->IsHuman() || currentTeam->TeamNamedAfterColor() ) ) )
+    if ( ( static_cast<bool>(currentTeam) ) && ( eTeam::forceTeamColors || currentTeam->IsHuman() || currentTeam->TeamNamedAfterColor() ) )
     {
-        REAL w = 5;
+        // blue against red: mostly the team's color, so friend and foe are clear at a glance
+        REAL w = eTeam::forceTeamColors ? 16 : 5;
         REAL r_w = 2;
         REAL g_w = 1;
         REAL b_w = 2;

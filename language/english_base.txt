@@ -1666,13 +1666,19 @@ game_menu_drift_on_help	Hold Drift while turning to cut the corner. Assign the k
 game_menu_arena3d_valleys_text		Valleys
 game_menu_arena3d_valleys_help		A deep bowl in the middle and four shallow dips in the corners, sunk into the ground. With slope inertia on, driving down speeds you up and climbing out slows you down.
 game_menu_arena3d_procedural_text		Procedural
-game_menu_arena3d_procedural_help		A new arena for every match: hills and valleys made of ramps and terraces, generated from a random seed. The console shows the seed; ARENA_SEED with that number repeats the arena.
+game_menu_arena3d_procedural_help		A new arena for every match: buildings with two or three floors joined by walkways, valleys, and floor that drops away from time to time (it blinks red first). Generated from a random seed; the console shows it, and ARENA_SEED with that number repeats the arena.
 game_menu_slope_text		Slope inertia:
 game_menu_slope_help		Ramps pull on the cycle: going down speeds it up, going up slows it down. No effect on flat ground.
 game_menu_slope_off_text	No
 game_menu_slope_off_help	Ramps don't change your speed.
 game_menu_slope_on_text	Yes
 game_menu_slope_on_help	Going down a ramp speeds you up, going up slows you down. The extra speed fades slowly, so a valley works like a slingshot.
+game_menu_twoteams_text	Teams:
+game_menu_twoteams_help	Free for all, or blue against red.
+game_menu_twoteams_off_text	Free
+game_menu_twoteams_off_help	The usual team settings apply.
+game_menu_twoteams_on_text	Blue vs red
+game_menu_twoteams_on_help	Two teams: you are blue, the enemy is red. Bots even out the teams and everyone wears their team's color.
 pref_playlog_text		Save my games:
 pref_playlog_help		Writes a game diary (rounds, your actions and what your cycle sees, ten times a second) to the partidas folder of your game data, one file per day. Data for training AI players later.
 

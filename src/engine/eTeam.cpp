@@ -142,6 +142,7 @@ int  eTeam::minPlayers=0;   			// minimum number of players per team
 int  eTeam::maxPlayers=3;   			// maximum number of players per team
 int  eTeam::maxImbalance=2;			// maximum difference of player numbers
 bool eTeam::balanceWithAIs=true;		// use AI players to balance the teams?
+bool eTeam::forceTeamColors=false;		// 3D fork: blue (with humans) against red
 bool eTeam::enforceRulesOnQuit=false;	// if the quitting of one player unbalances the teams, enforce the rules by redistributing
 
 tList<eTeam> eTeam::teams;		//  list of all teams
@@ -353,6 +354,27 @@ void eTeam::UpdateAppearance()
         updateName = tOutput("$team_empty");
         color.r_ = color.g_ = color.b_ = 7;
         empty = true;
+    }
+
+    // 3D fork, blue against red: the team with the humans is blue, the other one red
+    if ( forceTeamColors && !empty && oldest )
+    {
+        int forced = NumHumanPlayers() > 0 ? 0 : 2;
+        tOutput newname;
+        newname << &se_team_name[ forced ][0];
+        updateName = newname;
+        isCustomTeamName = false;
+        nameTeamColor = true;
+        color.r_ = se_team_rgb[ forced ][0];
+        color.g_ = se_team_rgb[ forced ][1];
+        color.b_ = se_team_rgb[ forced ][2];
+        if ( sn_GetNetState() != nSERVER )
+        {
+            for ( int i = players.Len()-1; i>=0; --i )
+            {
+                players(i)->UpdateName();
+            }
+        }
     }
 
     tString newNameFiltered = ePlayerNetID::FilterName( updateName );

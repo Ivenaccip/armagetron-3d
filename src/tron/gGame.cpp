@@ -381,6 +381,7 @@ gGameSettings::gGameSettings(int a_scoreWin,
     arena3D          = 0;
     drift            = false;
     slopeInertia     = true;
+    twoTeams         = false;
 }
 
 void gGameSettings::AutoAI(bool success){
@@ -567,6 +568,14 @@ void gGameSettings::Menu()
     slopeconf.NewChoice( "$game_menu_slope_off_text", "$game_menu_slope_off_help", false );
     slopeconf.NewChoice( "$game_menu_slope_on_text", "$game_menu_slope_on_help", true );
 
+    uMenuItemSelection<bool> teamsconf
+    (&GameSettings,
+     "$game_menu_twoteams_text",
+     "$game_menu_twoteams_help",
+     twoTeams);
+    teamsconf.NewChoice( "$game_menu_twoteams_off_text", "$game_menu_twoteams_off_help", false );
+    teamsconf.NewChoice( "$game_menu_twoteams_on_text", "$game_menu_twoteams_on_help", true );
+
     uMenuItemSelection<REAL> wsuconf
     (&GameSettings,
      "$game_menu_wallstayup_text",
@@ -724,6 +733,12 @@ gGameSettings multiPlayer(10,
 
 gGameSettings* sg_currentSettings = &singlePlayer;
 
+// playing alone it's blue (you and your bots) against red
+static struct sgTwoTeamsDefault
+{
+    sgTwoTeamsDefault() { singlePlayer.twoTeams = true; }
+} sg_twoTeamsDefault;
+
 
 
 static tSettingItem<int> mp_sw("SCORE_WIN"   ,multiPlayer.scoreWin);
@@ -801,6 +816,8 @@ static tConfItem<int>    sp_a3d		("SP_ARENA_3D"		,		singlePlayer.arena3D );
 static tConfItem<bool>   sp_drift	("SP_DRIFT"		,		singlePlayer.drift );
 static tConfItem<bool>   mp_slope	("SLOPE_INERTIA"	,		multiPlayer.slopeInertia );
 static tConfItem<bool>   sp_slope	("SP_SLOPE_INERTIA"	,		singlePlayer.slopeInertia );
+static tConfItem<bool>   mp_twoTeams	("TWO_TEAMS"	,		multiPlayer.twoTeams );
+static tConfItem<bool>   sp_twoTeams	("SP_TWO_TEAMS"	,		singlePlayer.twoTeams );
 
 #ifndef DEDICATED
 static void GameSettingsMP(){
@@ -1031,6 +1048,18 @@ void sg_copySettings()
     eTeam::maxImbalance			 	= sg_currentSettings->maxTeamImbalance;
     eTeam::balanceWithAIs			= sg_currentSettings->balanceTeamsWithAIs;
     eTeam::enforceRulesOnQuit		= sg_currentSettings->enforceTeamRulesOnQuit;
+
+    // blue against red: exactly two teams, evened out with bots
+    eTeam::forceTeamColors = sg_currentSettings->twoTeams;
+    if ( sg_currentSettings->twoTeams )
+    {
+        eTeam::minTeams       = 2;
+        eTeam::maxTeams       = 2;
+        eTeam::minPlayers     = 1;
+        eTeam::maxPlayers     = eTeam::maxPlayers < 8 ? 8 : eTeam::maxPlayers;
+        eTeam::maxImbalance   = 1;
+        eTeam::balanceWithAIs = true;
+    }
 
     gCycle::SetWallsStayUpDelay	( sg_currentSettings->wallsStayUpDelay 	);
     gCycle::SetWallsLength		( sg_currentSettings->wallsLength	  	);

@@ -2984,6 +2984,16 @@ bool gCycle::Timestep(REAL currentTime){
         rubber = 0;
     }
 
+    // 3D fork: fell through a hole in the ground
+    if ( fellIntoVoid3d_ )
+    {
+        fellIntoVoid3d_ = false;
+        if ( Alive() && sn_GetNetState() != nCLIENT )
+        {
+            KillAt( pos );
+        }
+    }
+
     // 3D fork: game diary (only reads the state)
     gPlayLog::Step( this );
 
@@ -4008,6 +4018,9 @@ void gCycle::CalculateAcceleration()
     }
 }
 
+// how far below the ground a cycle that fell through a hole dies
+static const REAL sg_voidDepth3D = 12;
+
 // height of the point cameras look at above the cycle base. The classic game
 // keeps it at .75 (gCycleMovement); the 3D fork had dropped it to the base,
 // which put every camera .75 units too low on 3D arenas.
@@ -4122,6 +4135,7 @@ private:
 void gCycle::PredictJump3D( JumpPrediction3D & p, eCoord const & start, bool checkWalls ) const
 {
     eTerrain const & terrain = eTerrain::Current();
+    terrain.SetTime( lastTime );
     p.xy.clear();
     p.z.clear();
 
@@ -4198,6 +4212,7 @@ void gCycle::Bend3D()
 void gCycle::UpdateVertical3D( REAL time )
 {
     eTerrain const & terrain = eTerrain::Current();
+    terrain.SetTime( time );
     if ( terrain.IsFlat() )
     {
         z3d_ = 0;
@@ -4227,6 +4242,11 @@ void gCycle::UpdateVertical3D( REAL time )
         else
         {
             z3d_ = z;
+            if ( z < -sg_voidDepth3D )
+            {
+                // fell through a hole into the void
+                fellIntoVoid3d_ = true;
+            }
             if ( time >= nextFlightCheckpoint3d_ )
             {
                 // approximate the curved flight path in the wall

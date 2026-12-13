@@ -69,7 +69,7 @@ static tSettingItem< REAL > sg_playerLogRayRangeConf( "PLAYER_LOG_RAY_RANGE", sg
 static const int sg_playerLogRays = 16;
 
 // version of the line format, raise it when fields change meaning
-static const int sg_playerLogFormat = 1;
+static const int sg_playerLogFormat = 2;   // 2: trampas, equipos, equipo, aliado
 
 namespace
 {
@@ -171,6 +171,22 @@ namespace
     bool LocalHuman( ePlayerNetID const * player )
     {
         return player && player->IsHuman() && player->Owner() == sn_myNetID;
+    }
+
+    // is one of the local humans on this team?
+    bool MyTeam( eTeam const * team )
+    {
+        if ( team )
+        {
+            for ( int i = team->NumPlayers() - 1; i >= 0; --i )
+            {
+                if ( LocalHuman( team->Player( i ) ) )
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // short name of the 3D arena preset
@@ -281,8 +297,12 @@ static void sg_EnsureRound()
     s_roundOpen = true;
     s_roundLastTime = 0;
 
-    int bots = 0, humans = 0;
+    int bots = 0, humans = 0, teams = 0;
     std::string names;
+    for ( int i = eTeam::teams.Len() - 1; i >= 0; --i )
+    {
+        teams += eTeam::teams( i )->NumPlayers() > 0 ? 1 : 0;
+    }
     for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
     {
         ePlayerNetID const * player = se_PlayerNetIDs( i );
@@ -319,6 +339,8 @@ static void sg_EnsureRound()
          << ",\"semilla\":" << gArena::Seed3D()
          << ",\"superficies\":" << terrain.SurfaceCount()
          << ",\"valles\":" << ( terrain.HasValleys() ? "true" : "false" )
+         << ",\"trampas\":" << ( terrain.HasTraps() ? "true" : "false" )
+         << ",\"equipos\":" << teams
          << ",\"bots\":" << bots << ",\"humanos\":" << humans
          << ",\"yo\":[" << names << "]"
          << ",\"salto\":" << ( sg_CycleJumpEnabled() ? "true" : "false" )
@@ -365,17 +387,7 @@ void gPlayLog::RoundEnd( eTeam const * winner, REAL time )
     s_roundOpen = false;
 
     // did one of the local humans win?
-    bool won = false;
-    if ( winner )
-    {
-        for ( int i = winner->NumPlayers() - 1; i >= 0; --i )
-        {
-            if ( LocalHuman( winner->Player( i ) ) )
-            {
-                won = true;
-            }
-        }
-    }
+    bool won = MyTeam( winner );
 
     std::ostringstream line;
     line << "{\"t\":\"fin\",\"ronda\":" << s_round << ",\"tiempo\":" << Number( time )
@@ -490,6 +502,8 @@ void gPlayLog::Death( gCycle const * cycle, REAL time, ePlayerNetID const * hunt
          << ",\"x\":" << Number( pos.x ) << ",\"y\":" << Number( pos.y ) << ",\"z\":" << Number( cycle->Z3D() )
          << ",\"vel\":" << Number( cycle->Speed() ) << ",\"distancia\":" << Number( cycle->GetDistance(), 1 )
          << ",\"lugar\":" << alive
+         << ",\"equipo\":" << ( cycle->Team() ? Quote( cycle->Team()->Name().c_str() ) : std::string( "null" ) )
+         << ",\"aliado\":" << ( MyTeam( cycle->Team() ) ? "true" : "false" )
          << ",\"por\":" << ( hunter && hunter != cycle->Player() ? Name( hunter ) : std::string( "null" ) )
          << ",\"suicidio\":" << ( !hunter || hunter == cycle->Player() ? "true" : "false" ) << "}";
     Write( line.str(), true );

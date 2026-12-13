@@ -248,6 +248,38 @@ TEST_SUITE("eTerrain")
         CHECK( terrain.FloorHeight( eCoord( 50, 50 ) ) == doctest::Approx( -6 ) );
     }
 
+    TEST_CASE("a hole in the ground opens into the void from time to time")
+    {
+        eTerrain terrain;
+        std::string errors;
+        CHECK( terrain.AddSurfaces( "!20,4,0/0,0,0/10,0,0/10,10,0/0,10,0", 1, errors ) == 1 );
+        CHECK( errors.empty() );
+        CHECK( terrain.HasTraps() );
+        int index;
+        terrain.SetTime( 5 );        // closed: like the ground
+        CHECK( !terrain.InOpenHole( eCoord( 5, 5 ) ) );
+        CHECK( terrain.Support( eCoord( 5, 5 ), 1, index ) == doctest::Approx( 0 ) );
+        terrain.SetTime( 17 );       // open during the last 4 seconds of every 20
+        CHECK( terrain.InOpenHole( eCoord( 5, 5 ) ) );
+        CHECK( terrain.Support( eCoord( 5, 5 ), 1, index ) < -100 );
+        CHECK( terrain.Support( eCoord( 15, 5 ), 1, index ) == doctest::Approx( 0 ) );
+        terrain.SetTime( 21 );       // closed again
+        CHECK( !terrain.InOpenHole( eCoord( 5, 5 ) ) );
+    }
+
+    TEST_CASE("a deck that drops away lets things fall to what is below")
+    {
+        eTerrain terrain;
+        std::string errors;
+        CHECK( terrain.AddSurfaces( "!10,3,2/0,0,3/10,0,3/10,10,3/0,10,3", 1, errors ) == 1 );
+        int index;
+        terrain.SetTime( 3 );        // (3 - 2) mod 10 = 1: closed
+        CHECK( terrain.Support( eCoord( 5, 5 ), 4, index ) == doctest::Approx( 3 ) );
+        terrain.SetTime( 10 );       // (10 - 2) mod 10 = 8 >= 10 - 3: open
+        CHECK( terrain.Support( eCoord( 5, 5 ), 4, index ) == doctest::Approx( 0 ) );
+        CHECK( index == -1 );
+    }
+
     TEST_CASE("valleys have their own colors")
     {
         REAL r1, g1, b1, r2, g2, b2, r3, g3, b3, ru, gu, bu;

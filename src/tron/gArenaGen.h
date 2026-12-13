@@ -35,7 +35,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // floor buildings and valleys. Rules: the map is symmetric (four quarter turns or
 // a half turn), it has two or three floors (ground, 3 and 6 high), every deck can
 // be reached by a ramp, structures keep apart, and ramps keep off the lanes where
-// cycles spawn.
+// cycles spawn. Walkways on the first floor join every structure to the middle
+// (or to one already joined), so the floors form one network. Traps: holes in the
+// ground that open into the void from time to time, or a piece of walkway that
+// drops away; they blink red before opening.
 //
 // The same seed always gives the same arena, on every computer.
 

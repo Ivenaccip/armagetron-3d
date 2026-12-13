@@ -41,6 +41,9 @@ static const REAL se_valleyBorderEpsilon = 1E-3f;
 // a value below every real height
 static const REAL se_noHeight = -1E+20f;
 
+// what is below an open hole: nothing to stand on
+static const REAL se_voidHeight = -1E+6f;
+
 eTerrainSurface::eTerrainSurface( std::vector< eCoord > const & polygon, REAL a, REAL b, REAL c )
     : polygon_( polygon ), a_( a ), b_( b ), c_( c ), sunken_( false )
 {
@@ -55,7 +58,36 @@ eTerrainSurface::eTerrainSurface( std::vector< eCoord > const & polygon, REAL a,
             lowest  = std::min( lowest, h );
         }
         sunken_ = highest <= se_terrainEpsilon && lowest < -se_terrainEpsilon;
+        flat0_  = highest <= se_terrainEpsilon && lowest >= -se_terrainEpsilon;
     }
+}
+
+bool eTerrainSurface::OpenAt( REAL time ) const
+{
+    if ( !IsTrap() )
+    {
+        return false;
+    }
+    REAL u = std::fmod( time - phase_, period_ );
+    if ( u < 0 )
+    {
+        u += period_;
+    }
+    return u >= period_ - open_;
+}
+
+REAL eTerrainSurface::TimeToOpen( REAL time ) const
+{
+    if ( !IsTrap() )
+    {
+        return 1E+20;
+    }
+    REAL u = std::fmod( time - phase_, period_ );
+    if ( u < 0 )
+    {
+        u += period_;
+    }
+    return u >= period_ - open_ ? 0 : period_ - open_ - u;
 }
 
 bool eTerrainSurface::ContainsTolerant( eCoord const & p, REAL eps ) const
@@ -154,6 +186,7 @@ void eTerrain::Clear()
 {
     surfaces_.clear();
     sunkenCount_ = 0;
+    trapCount_ = 0;
     ++revision_;
 }
 
@@ -161,6 +194,10 @@ int eTerrain::AddSurface( eTerrainSurface const & surface )
 {
     surfaces_.push_back( surface );
     ++revision_;
+    if ( surface.IsTrap() )
+    {
+        ++trapCount_;
+    }
     if ( surface.Sunken() )
     {
         ++sunkenCount_;
@@ -206,6 +243,22 @@ bool eTerrain::InValley( eCoord const & p ) const
     return false;
 }
 
+bool eTerrain::InOpenHole( eCoord const & p ) const
+{
+    if ( trapCount_ == 0 )
+    {
+        return false;
+    }
+    for ( auto const & surface: surfaces_ )
+    {
+        if ( surface.IsHole() && surface.OpenAt( time_ ) && surface.Contains( p ) )
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 REAL eTerrain::FloorHeight( eCoord const & p ) const
 {
     if ( !InValley( p ) )
@@ -232,7 +285,7 @@ REAL eTerrain::HeightAt( eCoord const & p ) const
     }
     for ( auto const & surface: surfaces_ )
     {
-        if ( !surface.Sunken() && surface.Contains( p ) )
+        if ( !surface.Sunken() && surface.Contains( p ) && !surface.OpenAt( time_ ) )
         {
             REAL h = surface.PlaneHeight( p );
             if ( h > best )
@@ -248,6 +301,13 @@ REAL eTerrain::Support( eCoord const & p, REAL z, int & index ) const
 {
     REAL best = 0;
     index = -1;
+
+    // traps: over an open hole there is no ground; and something that fell below
+    // the ground level can't land on it any more
+    if ( trapCount_ > 0 && ( z < -se_terrainEpsilon || InOpenHole( p ) ) && !( sunkenCount_ > 0 && InValley( p ) ) )
+    {
+        best = se_voidHeight;
+    }
 
     // in a valley, the valley surfaces replace the ground
     if ( sunkenCount_ > 0 && InValley( p ) )
@@ -273,7 +333,7 @@ REAL eTerrain::Support( eCoord const & p, REAL z, int & index ) const
     for ( size_t i = 0; i < surfaces_.size(); ++i )
     {
         eTerrainSurface const & surface = surfaces_[i];
-        if ( !surface.Sunken() && surface.Contains( p ) )
+        if ( !surface.Sunken() && surface.Contains( p ) && !surface.OpenAt( time_ ) )
         {
             REAL h = surface.PlaneHeight( p );
             if ( h > best && h <= z + se_terrainEpsilon )
@@ -419,8 +479,21 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
         std::stringstream corners( one );
         std::string corner;
         bool bad = false;
+        double period = 0, open = 0, phase = 0;
         while ( corners >> corner )
         {
+            // trap timing: "!period,open,phase"
+            if ( corner[0] == '!' )
+            {
+                char c1, c2;
+                std::stringstream parse( corner.substr( 1 ) );
+                if ( !( parse >> period >> c1 >> open >> c2 >> phase ) || c1 != ',' || c2 != ',' )
+                {
+                    bad = true;
+                    break;
+                }
+                continue;
+            }
             double x, y, z;
             char c1, c2;
             std::stringstream parse( corner );
@@ -441,6 +514,10 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
         {
             errors += "bad surface \"" + one + "\"; ";
             continue;
+        }
+        if ( period > 0 && open > 0 && open < period )
+        {
+            surface.SetTrap( period, open, phase );
         }
         AddSurface( surface );
         ++added;

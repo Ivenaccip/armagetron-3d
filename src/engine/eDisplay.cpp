@@ -321,6 +321,85 @@ static void se_RenderValleys( eTerrain const & terrain )
     }
 }
 
+// 3D fork: seconds a trap blinks before it opens
+static const REAL se_trapWarning3D = 2;
+
+// 3D fork: holes in the ground. Closed: a marked panel; the last seconds before
+// opening it blinks; open: a black pit with walls fading into the void.
+static void se_RenderHoles( eTerrain const & terrain, REAL now )
+{
+    if ( !terrain.HasTraps() )
+    {
+        return;
+    }
+
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    glDepthMask( GL_FALSE );
+
+    for ( int i = 0; i < terrain.SurfaceCount(); ++i )
+    {
+        eTerrainSurface const & surface = terrain.Surface( i );
+        std::vector< eCoord > const & polygon = surface.Polygon();
+        if ( !surface.IsHole() || polygon.size() < 3 )
+        {
+            continue;
+        }
+
+        if ( surface.OpenAt( now ) )
+        {
+            // the pit: black, so falling cycles drawn later still show inside it
+            glColor4f( 0, 0, 0, 1 );
+            glBegin( GL_TRIANGLE_FAN );
+            for ( auto const & p: polygon )
+            {
+                glVertex3f( p.x, p.y, .01f );
+            }
+            glEnd();
+
+            // walls going down into the dark
+            glBegin( GL_QUADS );
+            for ( size_t j = 0; j < polygon.size(); ++j )
+            {
+                eCoord const & p = polygon[j];
+                eCoord const & q = polygon[ ( j + 1 ) % polygon.size() ];
+                glColor4f( .9f, .2f, .1f, .5f );
+                glVertex3f( p.x, p.y, 0 );
+                glVertex3f( q.x, q.y, 0 );
+                glColor4f( 0, 0, 0, 0 );
+                glVertex3f( q.x, q.y, -10 );
+                glVertex3f( p.x, p.y, -10 );
+            }
+            glEnd();
+
+            glLineWidth( 3 );
+            glColor4f( 1, .25f, .15f, 1 );
+        }
+        else
+        {
+            bool warn = surface.TimeToOpen( now ) < se_trapWarning3D;
+            bool on = warn && fmod( now * 4, 1 ) < .5;
+            glColor4f( 1, .3f, .15f, on ? .45f : .08f );
+            glBegin( GL_TRIANGLE_FAN );
+            for ( auto const & p: polygon )
+            {
+                glVertex3f( p.x, p.y, .01f );
+            }
+            glEnd();
+            glLineWidth( on ? 3 : 1.5f );
+            glColor4f( 1, .35f, .2f, on ? 1 : .55f );
+        }
+
+        glBegin( GL_LINE_LOOP );
+        for ( auto const & p: polygon )
+        {
+            glVertex3f( p.x, p.y, .02f );
+        }
+        glEnd();
+    }
+    glLineWidth( 1 );
+}
+
 // draws the raised surfaces of the arena as translucent decks
 static void se_RenderTerrain( eCamera const * cam )
 {
@@ -369,6 +448,10 @@ static void se_RenderTerrain( eCamera const * cam )
     // valleys are solid ground below the floor level
     se_RenderValleys( terrain );
 
+    // holes in the ground that open from time to time
+    REAL gameTime = se_GameTime();
+    se_RenderHoles( terrain, gameTime );
+
     glEnable( GL_BLEND );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
@@ -379,9 +462,29 @@ static void se_RenderTerrain( eCamera const * cam )
     {
         eTerrainSurface const & surface = terrain.Surface( i );
         std::vector< eCoord > const & polygon = surface.Polygon();
-        if ( polygon.size() < 3 || surface.Sunken() )
+        if ( polygon.size() < 3 || surface.Sunken() || surface.IsHole() )
         {
             continue;
+        }
+
+        // traps: an open one is gone, only a faint outline shows where it was;
+        // a closed one blinks red the last seconds before it opens
+        bool warn = false;
+        if ( surface.IsTrap() )
+        {
+            if ( surface.OpenAt( gameTime ) )
+            {
+                glLineWidth( 1 );
+                glColor4f( 1, .25f, .2f, .35f );
+                glBegin( GL_LINE_LOOP );
+                for ( auto const & p: polygon )
+                {
+                    glVertex3f( p.x, p.y, surface.PlaneHeight( p ) );
+                }
+                glEnd();
+                continue;
+            }
+            warn = surface.TimeToOpen( gameTime ) < se_trapWarning3D && fmod( gameTime * 4, 1 ) < .5;
         }
 
         // average height picks the color
@@ -429,7 +532,15 @@ static void se_RenderTerrain( eCamera const * cam )
 
         // its bright border, and posts down to the ground for depth perception
         glLineWidth( 2.5f - f );
-        glColor4f( .5f + .5f * cr, .5f + .5f * cg, .5f + .5f * cb, 1.f - .6f * f );
+        if ( warn )
+        {
+            glLineWidth( 4 );
+            glColor4f( 1, .2f, .15f, 1 );
+        }
+        else
+        {
+            glColor4f( .5f + .5f * cr, .5f + .5f * cg, .5f + .5f * cb, 1.f - .6f * f );
+        }
         glBegin( GL_LINE_LOOP );
         for ( auto const & p: polygon )
         {

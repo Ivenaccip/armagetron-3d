@@ -66,6 +66,25 @@ public:
     //! true if the surface lies below the ground (part of a valley)
     bool Sunken() const { return sunken_; }
 
+    //! makes the surface a trap: every period seconds (shifted by phase) it opens for open seconds
+    void SetTrap( REAL period, REAL open, REAL phase ) { period_ = period; open_ = open; phase_ = phase; }
+
+    //! true if the surface opens from time to time
+    bool IsTrap() const { return period_ > 0 && open_ > 0; }
+
+    //! true for a trap in the ground itself: while open, there is a hole into the void
+    bool IsHole() const { return IsTrap() && flat0_; }
+
+    //! true if the trap is open at the given time (never for normal surfaces)
+    bool OpenAt( REAL time ) const;
+
+    //! seconds until the trap opens next (0 while it is open)
+    REAL TimeToOpen( REAL time ) const;
+
+    REAL Period() const { return period_; }
+    REAL OpenTime() const { return open_; }
+    REAL Phase() const { return phase_; }
+
     //! height of the surface plane at p (valid even outside the polygon)
     REAL PlaneHeight( eCoord const & p ) const { return a_ * p.x + b_ * p.y + c_; }
 
@@ -85,6 +104,8 @@ private:
     std::vector< eCoord > polygon_;
     REAL a_, b_, c_;
     bool sunken_;    //!< all corners at or below the ground, at least one below
+    bool flat0_ = false; //!< all corners at the ground level
+    REAL period_ = 0, open_ = 0, phase_ = 0; //!< trap timing
 };
 
 //! collection of surfaces of the current arena
@@ -121,6 +142,15 @@ public:
     //! height of the ground level at p, ignoring raised decks: 0, or the valley surface
     REAL FloorHeight( eCoord const & p ) const;
 
+    //! sets the game time trap surfaces are checked at (call before Support and friends)
+    void SetTime( REAL time ) const { time_ = time; }
+
+    //! true if some surfaces are traps
+    bool HasTraps() const { return trapCount_ > 0; }
+
+    //! true if p is over a hole in the ground that is open right now (SetTime)
+    bool InOpenHole( eCoord const & p ) const;
+
     //! enables vertical play (jumps) even without raised surfaces
     void SetVerticalPlay( bool vertical ) { verticalPlay_ = vertical; }
 
@@ -130,6 +160,7 @@ public:
     static bool MakeSurface( std::vector< eCoord > const & polygon, std::vector< REAL > const & heights, eTerrainSurface & out );
 
     //! parses a text description: surfaces separated by ';', corners as "x,y,z" separated by spaces or '/'.
+    //! A surface may start with "!period,open,phase" to make it a trap that opens from time to time.
     //! x and y are multiplied by scale. Returns the number of surfaces added; errors are appended to errors.
     int AddSurfaces( std::string const & description, REAL scale, std::string & errors );
 
@@ -171,6 +202,8 @@ private:
     bool verticalPlay_ = false;
     int  sunkenCount_ = 0;  //!< number of sunken surfaces
     int  revision_ = 0;     //!< counts changes of the surfaces
+    int  trapCount_ = 0;    //!< number of trap surfaces
+    mutable REAL time_ = 0; //!< game time traps are checked at
 
     //! height of the highest sunken surface containing p (tolerant), -1 if none; index in index
     REAL ValleyHeight( eCoord const & p, REAL zMax, int & index ) const;
