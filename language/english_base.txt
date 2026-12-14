@@ -146,6 +146,8 @@ floor_alpha_3d_help		3D: how strongly the floor is drawn on arenas with platform
 terrain_fade_under_help		3D: platforms over you or your camera fade away so they don't hide what is around you (0: off)
 music_synth_3d_help		3D: 1 plays the built-in synthesizer during rounds instead of the music playlist
 music_synth_volume_3d_help	3D: volume of the built-in synthesizer, multiplied by MUSIC_VOLUME (0..1.5)
+music_seed_3d_help		3D: 0 composes new music for every match (with the seed of the procedural arena if there is one); any other number always composes the song of that seed
+music_song_3d_help		3D: a song file in the text format of the Colab composer, looked for in the data folders (e.g. music/my_song.txt), to play instead of composing; empty composes
 hud3d_speed			speed
 hud3d_rubber			Rubber
 hud3d_nitro			Nitro

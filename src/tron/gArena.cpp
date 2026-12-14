@@ -207,8 +207,17 @@ static bool sg_IsProcedural3D( int preset )
     return preset > 0 && preset < gArena::Num3DPresets() && sg_arena3DPresets[ preset ].surfaces == sg_procedural3D;
 }
 
+// 3D fork: matches started on this machine, so the music knows when a new one begins
+static unsigned int sg_matches3D = 0;
+
+unsigned int gArena::Matches3D()
+{
+    return sg_matches3D;
+}
+
 void gArena::OnNewMatch3D()
 {
+    ++sg_matches3D;
     if ( sg_currentSettings && sg_IsProcedural3D( sg_currentSettings->arena3D ) )
     {
         sg_GenerateProcedural3D();

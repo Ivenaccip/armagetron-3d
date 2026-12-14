@@ -82,6 +82,7 @@ public:
     static void         Apply3DPreset( int preset );
     static void         OnNewMatch3D();        //!< a new match starts: new procedural arena if that preset is chosen
     static unsigned int Seed3D();              //!< seed of the procedural arena in use (0: none)
+    static unsigned int Matches3D();           //!< how many matches have started here (each one gets new music)
     static float    GetSizeMultiplier();
 
     void RemoveAllSpawn();

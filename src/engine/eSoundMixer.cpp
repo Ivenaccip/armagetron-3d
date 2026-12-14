@@ -244,6 +244,11 @@ int se_mixerFrequency = 1;
 // 3D fork: synthesized music (see eSynth.h). During rounds it plays instead of
 // the in-game playlist, mixed in by the same callback as the cycle engines.
 #include "eSynth.h"
+#include "eComposer.h"
+#include <chrono>
+#include <fstream>
+#include <sstream>
+#include <string>
 #include <vector>
 
 static bool se_synthMusic = true;
@@ -271,6 +276,72 @@ void se_SynthMusicState( float intensity, bool airborne, bool inverted )
     synth.SetIntensity( intensity );
     synth.SetAirborne( airborne );
     synth.SetInverted( inverted );
+}
+
+// 3D fork: the song of every match. MUSIC_SONG_3D names a song file in the text format of the
+// Colab composer (looked for in the data folders, e.g. music/mi_cancion.txt) to play always;
+// otherwise the composer writes a new one for every match, from MUSIC_SEED_3D if it is set
+static int se_synthMusicSeed = 0;
+static tConfItem< int > se_synthMusicSeedConf( "MUSIC_SEED_3D", se_synthMusicSeed );
+static tString se_synthMusicSong( "" );
+static tConfItemLine se_synthMusicSongConf( "MUSIC_SONG_3D", se_synthMusicSong );
+
+void se_SynthMusicNewSong( unsigned int seed )
+{
+    if ( !se_synthMusic )
+    {
+        return;
+    }
+    eSynth & synth = se_Synth();
+
+    std::string file = se_synthMusicSong;
+    file.erase( 0, file.find_first_not_of( " \t" ) );
+    file.erase( file.find_last_not_of( " \t\r\n" ) + 1 );
+    if ( !file.empty() )
+    {
+        tString const path = tDirectories::Data().GetReadPath( file.c_str() );
+        std::ifstream in( path.c_str() );
+        if ( !path.empty() && in.is_open() )
+        {
+            std::stringstream text;
+            text << in.rdbuf();
+            eSynthSong song;
+            std::string problems;
+            if ( song.FromText( text.str(), &problems ) )
+            {
+                synth.QueueSong( song );
+                if ( synth.Playing() )
+                {
+                    synth.Play();
+                }
+                con << "3D music: playing the song in " << path << ( problems.empty() ? "" : " (some lines were not understood)" ) << ".\n";
+                return;
+            }
+        }
+        con << "3D music: could not read a song from MUSIC_SONG_3D " << file.c_str() << ", composing one instead.\n";
+    }
+
+    if ( se_synthMusicSeed > 0 )
+    {
+        seed = static_cast< unsigned int >( se_synthMusicSeed );
+    }
+    if ( seed == 0 )
+    {
+        // from the clock, not from the game's recorded random numbers, so recordings play back the same
+        seed = 1 + static_cast< unsigned int >( std::chrono::steady_clock::now().time_since_epoch().count() % 1000000000 );
+    }
+
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    eComposition composed = eCompose( seed );
+    double milliseconds = std::chrono::duration< double, std::milli >( std::chrono::steady_clock::now() - start ).count();
+
+    synth.QueueSong( composed.song );
+    if ( synth.Playing() )
+    {
+        synth.Play();
+    }
+    con << "3D music: seed " << static_cast< int >( seed ) << " (MUSIC_SEED_3D " << static_cast< int >( seed ) << " repeats it): "
+        << composed.summary.c_str() << ", composed in " << static_cast< int >( milliseconds + .5 ) << " ms.\n";
 }
 
 #ifndef DEDICATED

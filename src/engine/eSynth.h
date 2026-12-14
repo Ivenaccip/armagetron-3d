@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include <atomic>
 #include <memory>
+#include <string>
 #include <vector>
 
 //! one note of a song; times are counted in sixteenth notes
@@ -73,6 +74,14 @@ struct eSynthSong
 
     //! the built-in French house loop: four bars of intro, then sixteen that repeat
     static eSynthSong Default();
+
+    //! reads a song in the text format of batch/fork3d/sintetizador_wav.cpp (the one the
+    //! Colab composer writes). Lines it does not understand are skipped and described in
+    //! 'problems', if given. Returns false, leaving the song as it was, if there is no note at all
+    bool FromText( std::string const & text, std::string * problems = nullptr );
+
+    //! the song in that text format
+    std::string ToText() const;
 };
 
 class eSynth
@@ -83,6 +92,10 @@ public:
 
     //! replaces the song. Only while the audio thread is not rendering (before audio starts, or in a tool)
     void SetSong( eSynthSong const & song );
+
+    //! hands over a song from any thread, also while the music plays. It starts the next time
+    //! the music starts over: call Play to switch to it right away
+    void QueueSong( eSynthSong const & song );
 
     //! sets the sample rate; call it from the thread that renders. Cheap if the rate does not change
     void SetSampleRate( int rate );
@@ -108,6 +121,7 @@ private:
     std::atomic< float > intensity_{ 0 };
     std::atomic< bool >  airborne_{ false };
     std::atomic< bool >  inverted_{ false };
+    std::atomic< eSynthSong * > queued_{ nullptr }; //!< a song from QueueSong the audio thread has not taken yet
 
     struct State;
     std::unique_ptr< State > state_; //!< everything the audio thread works with

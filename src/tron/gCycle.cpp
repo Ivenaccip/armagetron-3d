@@ -4815,6 +4815,16 @@ void gCycle::ReadVertical3D( Game::CycleSync const & sync )
 // upside down everything sounds muffled.
 static void sg_SynthMusicFrame()
 {
+    // a new song for every match, with the seed of the procedural arena when there is one.
+    // The first frame composes the first song. On a client of a network game no match
+    // starts here, so that song stays
+    static unsigned int musicMatch = ~0u;
+    if ( gArena::Matches3D() != musicMatch )
+    {
+        musicMatch = gArena::Matches3D();
+        se_SynthMusicNewSong( gArena::Seed3D() );
+    }
+
     gCycle const * cycle = NULL;
     eGrid * grid = eGrid::CurrentGrid();
     if ( grid )

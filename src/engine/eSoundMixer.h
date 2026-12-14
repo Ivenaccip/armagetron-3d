@@ -189,6 +189,13 @@ private:
 //! kick and the bass, inverted muffles everything. Call it every frame.
 void se_SynthMusicState( float intensity, bool airborne, bool inverted );
 
+//! 3D fork: a new song for the synthesized music, from the start of a match. With
+//! MUSIC_SONG_3D it is always the song of that file; otherwise the composer (eComposer.h)
+//! writes one from 'seed' (MUSIC_SEED_3D, if set, wins; 0 means any). If the music is
+//! playing it switches over right away. Takes a few milliseconds: call it from the game
+//! thread, not from an audio callback.
+void se_SynthMusicNewSong( unsigned int seed );
+
 #endif
 
 

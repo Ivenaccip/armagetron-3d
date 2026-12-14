@@ -1,12 +1,17 @@
 // Armagetron 3D: renders the synthesized music of the rounds to a WAV file,
-// with the same code the game uses (src/engine/eSynth.cpp). Nothing else from
-// the game is needed, so it also builds in Colab (batch/fork3d/sintetizador_colab.ipynb).
+// with the same code the game uses (src/engine/eSynth.cpp and eComposer.cpp).
+// Nothing else from the game is needed, so it also builds in Colab
+// (batch/fork3d/compositor_colab.ipynb).
 //
 // Build, from the root of the source tree:
-//   g++ -O2 -std=c++17 -I src/engine batch/fork3d/sintetizador_wav.cpp src/engine/eSynth.cpp -o sintetizador_wav
+//   g++ -O2 -std=c++17 -I src/engine batch/fork3d/sintetizador_wav.cpp src/engine/eSynth.cpp \
+//       src/engine/eComposer.cpp src/engine/eComposerProfile.cpp -o sintetizador_wav
 //
 // Use:
-//   ./sintetizador_wav SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA] [CANCION.txt]
+//   ./sintetizador_wav SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA] [CANCION.txt|semilla:N] [GUARDAR.txt]
+//
+// semilla:N composes a song with the game's composer and seed N, as the game does
+// for a match; GUARDAR.txt then gets that song in the text format below.
 //
 // GUION simulates what happens in a round, as "second:what=value" separated by ';':
 //   vel=0..1     intensity (speed, boost strip): brighter filters, arpeggio from about .35
@@ -33,12 +38,14 @@
 // filtro moves the song's filter to FUERZA (0 closed, 1 open) over DURACION
 // sixteenths, or at once with DURACION 0. subida is a riser that lasts DURACION.
 
+#include "eComposer.h"
 #include "eSynth.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -124,23 +131,6 @@ void Apply( eSynth & synth, ScriptEvent const & e )
     }
 }
 
-int TrackFromName( std::string const & name )
-{
-    static const char * names[] = { "bombo",   "clap",    "hihat",  "hihat_abierto", "bajo",    "acorde",
-                                    "arpegio", "melodia", "filtro", "subida",        "platillo" };
-    static const int tracks[] = { eSynthEvent::Kick,  eSynthEvent::Clap,   eSynthEvent::HatClosed, eSynthEvent::HatOpen,
-                                  eSynthEvent::Bass,  eSynthEvent::Chord,  eSynthEvent::Arp,       eSynthEvent::Lead,
-                                  eSynthEvent::Filter, eSynthEvent::Riser, eSynthEvent::Crash };
-    for ( int i = 0; i < static_cast< int >( sizeof( tracks ) / sizeof( tracks[0] ) ); ++i )
-    {
-        if ( name == names[i] )
-        {
-            return tracks[i];
-        }
-    }
-    return -1;
-}
-
 bool LoadSong( char const * path, eSynthSong & song )
 {
     std::FILE * f = std::fopen( path, "r" );
@@ -149,79 +139,26 @@ bool LoadSong( char const * path, eSynthSong & song )
         std::fprintf( stderr, "No puedo leer la canción %s\n", path );
         return false;
     }
-
-    song = eSynthSong();
-    song.steps = 0;
-    int end = 0;
-    int lineNumber = 0;
-    char buffer[1024];
-    while ( std::fgets( buffer, sizeof( buffer ), f ) )
+    std::string text;
+    char buffer[4096];
+    size_t got;
+    while ( ( got = std::fread( buffer, 1, sizeof( buffer ), f ) ) > 0 )
     {
-        ++lineNumber;
-        std::string line = buffer;
-        size_t hash = line.find( '#' );
-        if ( hash != std::string::npos )
-        {
-            line.erase( hash );
-        }
-        std::istringstream in( line );
-        std::string first;
-        if ( !( in >> first ) )
-        {
-            continue;
-        }
-        if ( first == "tempo" )
-        {
-            in >> song.bpm;
-            continue;
-        }
-        if ( first == "swing" )
-        {
-            in >> song.swing;
-            continue;
-        }
-        if ( first == "pasos" )
-        {
-            in >> song.steps;
-            continue;
-        }
-        if ( first == "loop" )
-        {
-            in >> song.loopStart;
-            continue;
-        }
-
-        char * rest = nullptr;
-        long step = std::strtol( first.c_str(), &rest, 10 );
-        eSynthEvent e;
-        std::string track;
-        if ( !rest || *rest != 0 || step < 0 || !( in >> track >> e.length >> e.velocity ) )
-        {
-            std::fprintf( stderr, "%s, línea %d: no la entiendo\n", path, lineNumber );
-            continue;
-        }
-        e.step = static_cast< int >( step );
-        e.track = TrackFromName( track );
-        if ( e.track < 0 )
-        {
-            std::fprintf( stderr, "%s, línea %d: no conozco la pista \"%s\"\n", path, lineNumber, track.c_str() );
-            continue;
-        }
-        int note;
-        while ( e.count < 4 && in >> note )
-        {
-            e.notes[e.count++] = note;
-        }
-        song.events.push_back( e );
-        end = std::max( end, e.step + std::max( 1, e.length ) );
+        text.append( buffer, got );
     }
     std::fclose( f );
 
-    if ( song.steps <= 0 )
+    std::string problems;
+    bool ok = song.FromText( text, &problems );
+    if ( !problems.empty() )
     {
-        song.steps = std::max( 16, ( end + 15 ) / 16 * 16 ); // whole bars
+        std::fprintf( stderr, "%s:\n%s", path, problems.c_str() );
     }
-    return true;
+    if ( !ok )
+    {
+        std::fprintf( stderr, "%s no tiene ninguna nota\n", path );
+    }
+    return ok;
 }
 
 void Put16( std::FILE * f, unsigned value )
@@ -250,7 +187,7 @@ int main( int argc, char ** argv )
 {
     if ( argc < 2 )
     {
-        std::fprintf( stderr, "Uso: %s SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA] [CANCION.txt]\n", argv[0] );
+        std::fprintf( stderr, "Uso: %s SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA] [CANCION.txt|semilla:N] [GUARDAR.txt]\n", argv[0] );
         return 1;
     }
 
@@ -259,6 +196,7 @@ int main( int argc, char ** argv )
     std::string script = argc > 3 ? argv[3] : "";
     int rate = argc > 4 ? std::atoi( argv[4] ) : 44100;
     char const * songPath = argc > 5 ? argv[5] : nullptr;
+    char const * savePath = argc > 6 ? argv[6] : nullptr;
 
     if ( !( seconds > 0 && seconds <= 3600 ) )
     {
@@ -274,7 +212,26 @@ int main( int argc, char ** argv )
     std::vector< ScriptEvent > events = ParseScript( script );
 
     eSynthSong song;
-    if ( songPath )
+    if ( songPath && std::strncmp( songPath, "semilla:", 8 ) == 0 )
+    {
+        unsigned int seed = static_cast< unsigned int >( std::strtoul( songPath + 8, nullptr, 10 ) );
+        eComposition composed = eCompose( seed );
+        song = composed.song;
+        std::printf( "Compositor del juego, semilla %u: %s\n", seed, composed.summary.c_str() );
+        if ( savePath )
+        {
+            std::FILE * saved = std::fopen( savePath, "w" );
+            if ( !saved )
+            {
+                std::fprintf( stderr, "No puedo escribir %s\n", savePath );
+                return 1;
+            }
+            std::string text = "# compositor del juego, semilla " + std::to_string( seed ) + ": " + composed.summary + "\n" + song.ToText();
+            std::fwrite( text.data(), 1, text.size(), saved );
+            std::fclose( saved );
+        }
+    }
+    else if ( songPath )
     {
         if ( !LoadSong( songPath, song ) )
         {

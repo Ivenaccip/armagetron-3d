@@ -22,7 +22,7 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gAIBase.h             # AI base class header
 ├── gAICharacter.cpp       # AI character implementation
 ├── gAICharacter.h        # AI character implementation header
-├── gArena.cpp             # Arena/level management
+├── gArena.cpp             # Arena/level management (3D fork: procedural arenas, their seed, and a match counter that gives every match new music)
 ├── gArena.h              # Arena/level management header
 ├── gArmagetron.cpp        # Main game entry point
 ├── gCamera.cpp            # Game camera control

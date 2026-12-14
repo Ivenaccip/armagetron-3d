@@ -33,6 +33,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <sstream>
+#include <utility>
 
 namespace
 {
@@ -784,6 +787,8 @@ struct eSynth::State
 
     std::uint32_t noise = 0x2545F491u;
 
+    std::atomic< eSynthSong * > * queued = nullptr; //!< eSynth::queued_
+
     SynthKick  kick;
     SynthClap  clap;
     SynthHat   hat;
@@ -860,7 +865,14 @@ struct eSynth::State
 
     void SetSong( eSynthSong const & newSong )
     {
-        song = newSong;
+        Install( newSong );
+        Restart();
+    }
+
+    //! takes over a song, sorted and checked, without starting it
+    void Install( eSynthSong newSong )
+    {
+        song = std::move( newSong );
         std::stable_sort( song.events.begin(), song.events.end(),
                           []( eSynthEvent const & a, eSynthEvent const & b ) { return a.step < b.step; } );
         if ( song.steps < 1 )
@@ -887,12 +899,18 @@ struct eSynth::State
             firstEvent[s] = std::min( firstEvent[s], firstEvent[s + 1] );
         }
         UpdateTempo();
-        Restart();
     }
 
-    //! back to the start of the song, all voices quiet
+    //! back to the start of the song, all voices quiet. A song handed over with QueueSong takes over now
     void Restart()
     {
+        eSynthSong * next = queued ? queued->exchange( nullptr ) : nullptr;
+        if ( next )
+        {
+            Install( std::move( *next ) );
+            delete next;
+        }
+
         step = -1;
         stepPos = samplesPerStep; // the first sample starts step 0
         stepLength = samplesPerStep;
@@ -1106,6 +1124,7 @@ struct eSynth::State
 eSynth::eSynth()
     : state_( new State )
 {
+    state_->queued = &queued_;
     state_->SetRate( 22050 );
     state_->SetSong( eSynthSong::Default() );
     state_->running = false;
@@ -1113,6 +1132,13 @@ eSynth::eSynth()
 
 eSynth::~eSynth()
 {
+    delete queued_.exchange( nullptr );
+}
+
+void eSynth::QueueSong( eSynthSong const & song )
+{
+    // a song queued before and never taken by the audio thread belongs to nobody else
+    delete queued_.exchange( new eSynthSong( song ) );
 }
 
 void eSynth::SetSong( eSynthSong const & song )
@@ -1412,4 +1438,151 @@ eSynthSong eSynthSong::Default()
     }
 
     return song;
+}
+
+// *******************************************************************************************
+// *
+// *	songs as text
+// *
+// *******************************************************************************************
+
+namespace
+{
+struct SynthTrackName
+{
+    char const * name;
+    int          track;
+};
+
+// the names of the text format (Spanish, like the rest of the Colab tools)
+SynthTrackName const synthTrackNames[] = {
+    { "bombo", eSynthEvent::Kick },     { "clap", eSynthEvent::Clap },       { "hihat", eSynthEvent::HatClosed },
+    { "hihat_abierto", eSynthEvent::HatOpen }, { "bajo", eSynthEvent::Bass }, { "acorde", eSynthEvent::Chord },
+    { "arpegio", eSynthEvent::Arp },    { "melodia", eSynthEvent::Lead },    { "filtro", eSynthEvent::Filter },
+    { "subida", eSynthEvent::Riser },   { "platillo", eSynthEvent::Crash },
+};
+}
+
+bool eSynthSong::FromText( std::string const & text, std::string * problems )
+{
+    eSynthSong read;
+    read.steps = 0;
+    int end = 0;
+    int lineNumber = 0;
+    std::istringstream all( text );
+    std::string line;
+    while ( std::getline( all, line ) )
+    {
+        ++lineNumber;
+        size_t hash = line.find( '#' );
+        if ( hash != std::string::npos )
+        {
+            line.erase( hash );
+        }
+        std::istringstream in( line );
+        std::string first;
+        if ( !( in >> first ) )
+        {
+            continue;
+        }
+        if ( first == "tempo" )
+        {
+            in >> read.bpm;
+            continue;
+        }
+        if ( first == "swing" )
+        {
+            in >> read.swing;
+            continue;
+        }
+        if ( first == "pasos" )
+        {
+            in >> read.steps;
+            continue;
+        }
+        if ( first == "loop" )
+        {
+            in >> read.loopStart;
+            continue;
+        }
+
+        char * rest = nullptr;
+        long step = std::strtol( first.c_str(), &rest, 10 );
+        eSynthEvent e;
+        std::string track;
+        if ( !rest || *rest != 0 || step < 0 || !( in >> track >> e.length >> e.velocity ) )
+        {
+            if ( problems )
+            {
+                *problems += "linea " + std::to_string( lineNumber ) + ": no la entiendo\n";
+            }
+            continue;
+        }
+        e.step = static_cast< int >( step );
+        e.track = -1;
+        for ( SynthTrackName const & t: synthTrackNames )
+        {
+            if ( track == t.name )
+            {
+                e.track = t.track;
+            }
+        }
+        if ( e.track < 0 )
+        {
+            if ( problems )
+            {
+                *problems += "linea " + std::to_string( lineNumber ) + ": no conozco la pista \"" + track + "\"\n";
+            }
+            continue;
+        }
+        int note;
+        while ( e.count < 4 && in >> note )
+        {
+            e.notes[e.count++] = note;
+        }
+        read.events.push_back( e );
+        end = std::max( end, e.step + std::max( 1, e.length ) );
+    }
+
+    if ( read.events.empty() )
+    {
+        return false;
+    }
+    if ( read.steps <= 0 )
+    {
+        read.steps = std::max( 16, ( end + 15 ) / 16 * 16 ); // whole bars
+    }
+    *this = std::move( read );
+    return true;
+}
+
+std::string eSynthSong::ToText() const
+{
+    std::ostringstream out;
+    out << "tempo " << bpm << "\n";
+    if ( swing > 0 )
+    {
+        out << "swing " << swing << "\n";
+    }
+    out << "pasos " << steps << "\n";
+    out << "loop " << loopStart << "\n";
+    out << "# paso pista duracion fuerza notas...\n";
+    for ( eSynthEvent const & e: events )
+    {
+        char const * name = "?";
+        for ( SynthTrackName const & t: synthTrackNames )
+        {
+            if ( t.track == e.track )
+            {
+                name = t.name;
+            }
+        }
+        out << e.step << ' ' << name << ' ' << e.length << ' ' << e.velocity;
+        for ( int i = 0; i < e.count && i < 4; ++i )
+        {
+            out << ' ' << e.notes[i];
+        }
+        out << '\n';
+    }
+    return out.str();
 }
