@@ -8,10 +8,17 @@ acordes, y cómo se mueve el brillo (qué tanto se abre el "filtro").
 Con eso arma una ficha por canción, un perfil que junta varias, y un loop
 "espejo" para escucharlo con el sintetizador del juego.
 
+Versión 2: acordes limpios (sin los cambios falsos entre un acorde y el mismo
+con séptima), aviso de qué canciones tienen un pulso claro de batería (solo
+esas aportan ritmo al perfil), canciones que solo aportan ritmo, duplicados
+ignorados, y un loop espejo de 16 compases con los acordes reales y una
+batería que se sortea compás por compás.
+
 Se usa desde el notebook batch/fork3d/huella_estilo_colab.ipynb.
 """
 
 import os
+import re
 import statistics
 
 import numpy as np
@@ -48,8 +55,15 @@ BANDAS = {
     'acordes': ('armonia', 300, 4000),
 }
 INSTRUMENTOS = list(BANDAS)
+BATERIA = ('bombo', 'clap', 'hihat')
 
 EXTENSIONES = ('.mp3', '.wav', '.flac', '.ogg', '.m4a', '.aac')
+
+
+def nombre_base(ruta):
+    """Nombre de la canción sin carpeta, extensión ni el " (1)" que agregan las copias."""
+    nombre = os.path.splitext(os.path.basename(ruta))[0]
+    return re.sub(r'\s*\(\d+\)$', '', nombre).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -252,6 +266,17 @@ def grado(raiz, calidad, tonica):
     return numeral + {'': '', 'm': '', '7': '7', 'maj7': 'maj7', 'm7': '7'}[calidad]
 
 
+def _limpiar(acordes, ventana=4):
+    """Quita los cambios falsos de calidad sobre la misma raíz (Am <-> Am7, C <-> Cmaj7...):
+    en cada compás se queda la calidad más común de esa raíz en los compases cercanos.
+    Casi siempre es la melodía metiéndose en la medición. Los cambios de raíz no se tocan."""
+    limpios = []
+    for b, (raiz, _) in enumerate(acordes):
+        cercanos = [c for r, c in acordes[max(0, b - ventana):b + ventana + 1] if r == raiz]
+        limpios.append((raiz, max(sorted(set(cercanos)), key=cercanos.count)))
+    return limpios
+
+
 def _periodo(acordes):
     """Cada cuántos compases se repite la progresión (1, 2, 4 u 8) y qué tanto se cumple."""
     mejor = (0.0, 8)
@@ -259,11 +284,31 @@ def _periodo(acordes):
         if len(acordes) <= p:
             continue
         iguales = float(np.mean([acordes[b] == acordes[b - p] for b in range(p, len(acordes))]))
-        if iguales >= .7:
+        if iguales >= .6:
             return p, iguales
         if iguales > mejor[0]:
             mejor = (iguales, p)
     return mejor[1], mejor[0]
+
+
+def probabilidades(valores):
+    """Del mapa de ritmo de un instrumento, la probabilidad de golpe en cada casilla por
+    encima del ruido de fondo de la canción. Todo cero si no hay un patrón claro."""
+    v = np.array(valores, dtype=float)
+    base, tope = float(np.median(v)), float(v.max())
+    if tope - base < .2:
+        return np.zeros(len(v))
+    return np.clip((v - base) / (tope - base), 0, 1)
+
+
+def _pulso_claro(ritmo):
+    """Hay batería constante si algún golpe cae en la misma casilla en más de la mitad
+    de los compases y destaca del resto."""
+    for instrumento in BATERIA:
+        v = np.array(ritmo[instrumento])
+        if v.max() >= .5 and v.max() - np.median(v) >= .3:
+            return True
+    return False
 
 
 def _progresion_tipica(acordes, periodo):
@@ -278,9 +323,10 @@ def _progresion_tipica(acordes, periodo):
 # ---------------------------------------------------------------------------
 # la ficha de una canción
 
-def analizar(ruta, usar_demucs=True):
-    """Mide una canción y devuelve su ficha (un diccionario que se puede guardar como JSON)."""
-    nombre = os.path.splitext(os.path.basename(ruta))[0]
+def analizar(ruta, usar_demucs=True, uso='todo'):
+    """Mide una canción y devuelve su ficha (un diccionario que se puede guardar como JSON).
+    uso='solo ritmo' marca canciones cuya armonía no entra al perfil."""
+    nombre = nombre_base(ruta)
     pistas = separar(ruta, usar_demucs)
     duracion = len(pistas['mezcla']) / SR
 
@@ -304,7 +350,8 @@ def analizar(ruta, usar_demucs=True):
     croma_compas = _unitario(_por_tramos(croma, limites))
     bajo_compas = _por_tramos(croma_bajo, limites)
     bajo_compas = bajo_compas / (bajo_compas.max(axis=0, keepdims=True) + 1e-9)
-    acordes = [_acorde(croma_compas[:, i], bajo_compas[:, i]) for i in range(n)]
+    crudos = [_acorde(croma_compas[:, i], bajo_compas[:, i]) for i in range(n)]
+    acordes = _limpiar(crudos)
     tonica, modo = _tonalidad(croma_compas.sum(axis=1))
     periodo_prog, repeticion = _periodo(acordes)
     tipica = _progresion_tipica(acordes, periodo_prog)
@@ -341,12 +388,16 @@ def analizar(ruta, usar_demucs=True):
         'tonica': int(tonica),
         'modo': modo,
         'acordes': [nombre_acorde(r, c) for r, c in acordes],
+        'acordes_notas': [[int(r), c] for r, c in acordes],
+        'acordes_crudos': [nombre_acorde(r, c) for r, c in crudos],
         'grados': [grado(r, c, tonica) for r, c in acordes],
         'progresion_se_repite_cada': int(periodo_prog),
         'que_tanto_se_repite': round(float(repeticion), 2),
         'progresion_tipica': [nombre_acorde(r, c) for r, c in tipica],
         'progresion_tipica_notas': [[int(r), c] for r, c in tipica],
         'ritmo': {i: [round(float(v), 2) for v in ritmo[i]] for i in INSTRUMENTOS},
+        'pulso_claro': _pulso_claro(ritmo),
+        'uso': uso,
         'brillo': [round(float(v), 2) for v in brillo],
         'brillo_rango': round(float(np.exp(p90 - p10)), 2),
         'brillo_cambios_por_8_compases': round(cambios, 2),
@@ -359,9 +410,12 @@ def resumen(ficha):
         ficha['cancion'],
         f"  tempo {ficha['tempo']:.1f} BPM, {ficha['compases']} compases, {ficha['tonalidad']}"
         f" (separación: {ficha['separacion']})",
+        '  batería: ' + ('pulso claro, su ritmo entra al perfil' if ficha['pulso_claro']
+                         else 'sin pulso claro, su ritmo no entra al perfil')
+        + (' | solo aporta ritmo' if ficha.get('uso') == 'solo ritmo' else ''),
         f"  progresión que más se repite, cada {ficha['progresion_se_repite_cada']} compases"
         f" ({ficha['que_tanto_se_repite']:.0%} de las veces): {' - '.join(ficha['progresion_tipica'])}",
-        '  acorde de cada compás:',
+        '  acorde de cada compás (ya limpio):',
     ]
     acordes = ficha['acordes']
     for i in range(0, len(acordes), 8):
@@ -372,17 +426,45 @@ def resumen(ficha):
 # ---------------------------------------------------------------------------
 # el perfil de varias canciones
 
+def _duraciones(acordes):
+    """Cuántos compases dura cada acorde antes de cambiar."""
+    duraciones = []
+    largo = 1
+    for a, b in zip(acordes[:-1], acordes[1:]):
+        if a == b:
+            largo += 1
+        else:
+            duraciones.append(largo)
+            largo = 1
+    duraciones.append(largo)
+    return duraciones
+
+
 def perfil(fichas):
-    """Junta las fichas: tempos, acordes más usados (como grados), qué acorde sigue a cuál,
-    cada cuánto se repiten las progresiones, ritmo promedio y movimiento del brillo."""
-    transiciones, frecuencias, periodos, modos = {}, {}, {}, {}
+    """Junta las fichas. La armonía sale de todas las canciones (salvo las de 'solo ritmo'):
+    acordes más usados como grados, qué acorde sigue a cuál, cuánto dura cada acorde y
+    cada cuánto se repiten las progresiones. El ritmo sale solo de las canciones con
+    pulso claro. Las copias de una misma canción cuentan una vez."""
+    unicas = {}
     for f in fichas:
+        unicas.setdefault(f['cancion'], f)
+    fichas = list(unicas.values())
+    con_armonia = [f for f in fichas if f.get('uso', 'todo') != 'solo ritmo']
+    con_ritmo = [f for f in fichas if f.get('pulso_claro')]
+
+    transiciones, cambios, frecuencias, periodos, modos, duraciones = {}, {}, {}, {}, {}, {}
+    for f in con_armonia:
         grados = f['grados']
         for a, b in zip(grados[:-1], grados[1:]):
             clave = f'{a} -> {b}'
             transiciones[clave] = transiciones.get(clave, 0) + 1
+            if a != b:
+                cambios[clave] = cambios.get(clave, 0) + 1
         for g in grados:
             frecuencias[g] = frecuencias.get(g, 0) + 1
+        for d in _duraciones(grados):
+            clave = str(d) if d < 8 else '8+'
+            duraciones[clave] = duraciones.get(clave, 0) + 1
         p = str(f['progresion_se_repite_cada'])
         periodos[p] = periodos.get(p, 0) + 1
         modos[f['modo']] = modos.get(f['modo'], 0) + 1
@@ -391,15 +473,24 @@ def perfil(fichas):
         return dict(sorted(d.items(), key=lambda kv: (-kv[1], kv[0])))
 
     tempos = [f['tempo'] for f in fichas]
+    ritmo = None
+    if con_ritmo:
+        ritmo = {i: [round(float(np.mean([f['ritmo'][i][s] for f in con_ritmo])), 2) for s in range(16)]
+                 for i in INSTRUMENTOS}
     return {
+        'version': 2,
         'canciones': [f['cancion'] for f in fichas],
+        'canciones_armonia': [f['cancion'] for f in con_armonia],
+        'canciones_ritmo': [f['cancion'] for f in con_ritmo],
         'tempo': {'minimo': min(tempos), 'mediana': statistics.median(tempos), 'maximo': max(tempos)},
+        'tempo_canciones_ritmo': [f['tempo'] for f in con_ritmo],
         'modos': ordenado(modos),
         'acordes_mas_usados': ordenado(frecuencias),
         'transiciones': ordenado(transiciones),
+        'cambios': ordenado(cambios),
+        'duracion_acordes_compases': ordenado(duraciones),
         'progresion_se_repite_cada': ordenado(periodos),
-        'ritmo': {i: [round(float(np.mean([f['ritmo'][i][s] for f in fichas])), 2) for s in range(16)]
-                  for i in INSTRUMENTOS},
+        'ritmo': ritmo,
         'brillo_rango': round(float(np.mean([f['brillo_rango'] for f in fichas])), 2),
         'brillo_cambios_por_8_compases': round(float(np.mean([f['brillo_cambios_por_8_compases'] for f in fichas])), 2),
     }
@@ -408,56 +499,88 @@ def perfil(fichas):
 # ---------------------------------------------------------------------------
 # escuchar
 
-def cancion_espejo(ficha, compases=8, umbral=.5):
-    """Un loop con la progresión típica y los golpes que caen en más de la mitad de
-    los compases, en el formato de canción del sintetizador. El bajo toca la raíz
-    del acorde (alternando octava), porque la huella no guarda melodías."""
+def inicio_fragmento(ficha, compases=16):
+    """Desde qué compás se toma el fragmento para comparar: cerca de la mitad, en múltiplo de 8."""
+    n = ficha['compases']
+    return max(0, min(n - compases, (n // 2) // 8 * 8))
+
+
+def cancion_espejo(ficha, compases=16, semilla=0):
+    """Loop con lo medido, en el formato de canción del sintetizador:
+    - los acordes reales (ya limpios) de los mismos compases que fragmento_original,
+    - si la canción tiene pulso claro, una batería que se sortea compás por compás con
+      la probabilidad medida de cada casilla (por eso no se repite idéntica),
+    - el bajo toca la raíz del acorde: con golpes sorteados si se midió un patrón,
+      si no, sostenido mientras dura el acorde,
+    - los acordes, con golpes sorteados si se midió un patrón, si no, sostenidos.
+    La huella no guarda melodías, voz ni samples."""
+    azar = np.random.default_rng(semilla)
+    desde = inicio_fragmento(ficha, compases)
+    acordes = ficha['acordes_notas'][desde:desde + compases]
+    while len(acordes) < compases:
+        acordes = acordes + acordes
+    acordes = acordes[:compases]
+    ritmo = ficha['ritmo']
+    prob = {i: probabilidades(ritmo[i]) for i in INSTRUMENTOS}
+
     lineas = [
-        f"# loop espejo de {ficha['cancion']}",
+        f"# loop espejo de {ficha['cancion']} (compases {desde + 1} a {desde + compases})",
         f"tempo {ficha['tempo']:.2f}",
         f'pasos {compases * 16}',
         'loop 0',
         '# paso pista duracion fuerza notas...',
     ]
-    ritmo = ficha['ritmo']
-    progresion = ficha['progresion_tipica_notas']
 
     def golpes(instrumento):
-        return [(s, v) for s, v in enumerate(ritmo[instrumento]) if v >= umbral]
+        return [s for s in range(16) if azar.random() < prob[instrumento][s]]
+
+    def largo_del_acorde(c):
+        """Cuántos compases dura el acorde que empieza en c (hasta el final del loop)."""
+        largo = 1
+        while c + largo < compases and acordes[c + largo] == acordes[c]:
+            largo += 1
+        return largo
 
     for c in range(compases):
-        raiz, calidad = progresion[c % len(progresion)]
+        raiz, calidad = acordes[c]
         base = c * 16
-        for s, v in golpes('bombo'):
-            lineas.append(f'{base + s} bombo 1 {.6 + .4 * v:.2f}')
-        for s, v in golpes('clap'):
-            lineas.append(f'{base + s} clap 1 {.5 + .4 * v:.2f}')
-        for s, v in golpes('hihat'):
-            pista = 'hihat_abierto' if s % 4 == 2 else 'hihat'
-            lineas.append(f'{base + s} {pista} 1 {.35 + .4 * v:.2f}')
+        empieza = c == 0 or acordes[c] != acordes[c - 1]
+
+        if ficha['pulso_claro']:
+            for s in golpes('bombo'):
+                lineas.append(f'{base + s} bombo 1 {.75 + .25 * prob["bombo"][s]:.2f}')
+            for s in golpes('clap'):
+                lineas.append(f'{base + s} clap 1 {.6 + .3 * prob["clap"][s]:.2f}')
+            for s in golpes('hihat'):
+                pista = 'hihat_abierto' if s % 4 == 2 else 'hihat'
+                lineas.append(f'{base + s} {pista} 1 {.35 + .4 * prob["hihat"][s]:.2f}')
 
         bajo = 36 + (raiz - 36) % 12
-        golpes_bajo = golpes('bajo')
-        for i, (s, v) in enumerate(golpes_bajo):
-            siguiente = golpes_bajo[i + 1][0] if i + 1 < len(golpes_bajo) else 16
-            nota = bajo + (12 if i % 2 else 0)
-            lineas.append(f'{base + s} bajo {max(1, min(2, siguiente - s))} {.7 + .3 * v:.2f} {nota}')
+        if prob['bajo'].max() > 0:
+            hits = golpes('bajo')
+            for i, s in enumerate(hits):
+                siguiente = hits[i + 1] if i + 1 < len(hits) else 16
+                nota = bajo + (12 if i % 2 else 0)
+                lineas.append(f'{base + s} bajo {max(1, min(2, siguiente - s))} {.75 + .25 * prob["bajo"][s]:.2f} {nota}')
+        elif empieza:
+            lineas.append(f'{base} bajo {16 * largo_del_acorde(c)} 0.7 {bajo}')
 
         notas = ' '.join(str(55 + (raiz + i - 55) % 12) for i in CALIDADES[calidad])
-        golpes_acorde = golpes('acordes')
-        if not golpes_acorde:
-            lineas.append(f'{base} acorde 16 0.8 {notas}')  # acordes largos: uno sostenido por compás
-        for i, (s, v) in enumerate(golpes_acorde):
-            siguiente = golpes_acorde[i + 1][0] if i + 1 < len(golpes_acorde) else 16
-            lineas.append(f'{base + s} acorde {max(1, min(4, siguiente - s))} {.7 + .3 * v:.2f} {notas}')
+        if prob['acordes'].max() > 0:
+            hits = golpes('acordes')
+            for i, s in enumerate(hits):
+                siguiente = hits[i + 1] if i + 1 < len(hits) else 16
+                lineas.append(f'{base + s} acorde {max(1, min(4, siguiente - s))} {.75 + .25 * prob["acordes"][s]:.2f} {notas}')
+        elif empieza:
+            lineas.append(f'{base} acorde {16 * largo_del_acorde(c)} 0.8 {notas}')
     return '\n'.join(lineas) + '\n'
 
 
-def fragmento_original(ficha, compases=8):
-    """El mismo número de compases de la canción original, tomados de la mitad."""
+def fragmento_original(ficha, compases=16):
+    """Los mismos compases de la canción original que usa cancion_espejo."""
     y, _ = librosa.load(ficha['archivo'], sr=SR, mono=True)
     segundos_compas = 240 / ficha['tempo']
-    desde = (ficha['compases'] // 2) // 8 * 8
+    desde = inicio_fragmento(ficha, compases)
     a = int((ficha['inicio_primer_compas'] + desde * segundos_compas) * SR)
     b = int(a + compases * segundos_compas * SR)
     return y[a:b], SR
@@ -485,7 +608,8 @@ def graficar_ritmo(ritmo, titulo, eje=None):
 def graficar(ficha):
     import matplotlib.pyplot as plt
     figura, (arriba, abajo) = plt.subplots(2, 1, figsize=(12, 6), gridspec_kw={'height_ratios': [1.3, 1]})
-    graficar_ritmo(ficha['ritmo'], f"{ficha['cancion']}: qué tan seguido hay golpe en cada casilla", arriba)
+    pulso = 'pulso claro' if ficha.get('pulso_claro') else 'sin pulso claro: su ritmo no entra al perfil'
+    graficar_ritmo(ficha['ritmo'], f"{ficha['cancion']}: qué tan seguido hay golpe en cada casilla ({pulso})", arriba)
     abajo.plot(range(1, len(ficha['brillo']) + 1), ficha['brillo'], color='tab:orange')
     abajo.set_xlabel('compás')
     abajo.set_ylabel('brillo (0 a 1)')
