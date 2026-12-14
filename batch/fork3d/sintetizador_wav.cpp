@@ -6,7 +6,7 @@
 //   g++ -O2 -std=c++17 -I src/engine batch/fork3d/sintetizador_wav.cpp src/engine/eSynth.cpp -o sintetizador_wav
 //
 // Use:
-//   ./sintetizador_wav SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA]
+//   ./sintetizador_wav SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA] [CANCION.txt]
 //
 // GUION simulates what happens in a round, as "second:what=value" separated by ';':
 //   vel=0..1     intensity (speed, boost strip): brighter filters, arpeggio from about .35
@@ -15,6 +15,18 @@
 //   vol=0..1.5   volume (the game uses .7)
 // Example: "16:vel=1;24:vel=0;30:aire=1;31.5:aire=0;40:cabeza=1;44:cabeza=0"
 // FRECUENCIA is the sample rate, 44100 by default (the game uses 22050 at medium sound quality).
+//
+// CANCION.txt replaces the built-in song. One instruction per line, '#' starts a comment:
+//   tempo 124          beats per minute
+//   pasos 128          length in sixteenths (by default: up to the end of the last note)
+//   loop 64            where play continues after the end (default 0)
+//   PASO PISTA DURACION FUERZA [NOTAS...]
+// PASO is the sixteenth where the note starts, PISTA one of bombo, clap, hihat,
+// hihat_abierto, bajo, acorde, arpegio; DURACION in sixteenths, FUERZA 0..1 and
+// NOTAS as MIDI numbers (60 is middle C; up to four for an acorde). Example:
+//   0 bombo 1 1
+//   2 bajo 2 0.9 45
+//   0 acorde 3 1 57 60 64 67
 
 #include "eSynth.h"
 
@@ -22,6 +34,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -106,6 +119,99 @@ void Apply( eSynth & synth, ScriptEvent const & e )
     }
 }
 
+int TrackFromName( std::string const & name )
+{
+    static const char * names[] = { "bombo", "clap", "hihat", "hihat_abierto", "bajo", "acorde", "arpegio" };
+    static const int tracks[] = { eSynthEvent::Kick, eSynthEvent::Clap, eSynthEvent::HatClosed, eSynthEvent::HatOpen,
+                                  eSynthEvent::Bass, eSynthEvent::Chord, eSynthEvent::Arp };
+    for ( int i = 0; i < 7; ++i )
+    {
+        if ( name == names[i] )
+        {
+            return tracks[i];
+        }
+    }
+    return -1;
+}
+
+bool LoadSong( char const * path, eSynthSong & song )
+{
+    std::FILE * f = std::fopen( path, "r" );
+    if ( !f )
+    {
+        std::fprintf( stderr, "No puedo leer la canción %s\n", path );
+        return false;
+    }
+
+    song = eSynthSong();
+    song.steps = 0;
+    int end = 0;
+    int lineNumber = 0;
+    char buffer[1024];
+    while ( std::fgets( buffer, sizeof( buffer ), f ) )
+    {
+        ++lineNumber;
+        std::string line = buffer;
+        size_t hash = line.find( '#' );
+        if ( hash != std::string::npos )
+        {
+            line.erase( hash );
+        }
+        std::istringstream in( line );
+        std::string first;
+        if ( !( in >> first ) )
+        {
+            continue;
+        }
+        if ( first == "tempo" )
+        {
+            in >> song.bpm;
+            continue;
+        }
+        if ( first == "pasos" )
+        {
+            in >> song.steps;
+            continue;
+        }
+        if ( first == "loop" )
+        {
+            in >> song.loopStart;
+            continue;
+        }
+
+        char * rest = nullptr;
+        long step = std::strtol( first.c_str(), &rest, 10 );
+        eSynthEvent e;
+        std::string track;
+        if ( !rest || *rest != 0 || step < 0 || !( in >> track >> e.length >> e.velocity ) )
+        {
+            std::fprintf( stderr, "%s, línea %d: no la entiendo\n", path, lineNumber );
+            continue;
+        }
+        e.step = static_cast< int >( step );
+        e.track = TrackFromName( track );
+        if ( e.track < 0 )
+        {
+            std::fprintf( stderr, "%s, línea %d: no conozco la pista \"%s\"\n", path, lineNumber, track.c_str() );
+            continue;
+        }
+        int note;
+        while ( e.count < 4 && in >> note )
+        {
+            e.notes[e.count++] = note;
+        }
+        song.events.push_back( e );
+        end = std::max( end, e.step + std::max( 1, e.length ) );
+    }
+    std::fclose( f );
+
+    if ( song.steps <= 0 )
+    {
+        song.steps = std::max( 16, ( end + 15 ) / 16 * 16 ); // whole bars
+    }
+    return true;
+}
+
 void Put16( std::FILE * f, unsigned value )
 {
     unsigned char bytes[2] = { static_cast< unsigned char >( value & 0xff ),
@@ -132,7 +238,7 @@ int main( int argc, char ** argv )
 {
     if ( argc < 2 )
     {
-        std::fprintf( stderr, "Uso: %s SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA]\n", argv[0] );
+        std::fprintf( stderr, "Uso: %s SALIDA.wav [SEGUNDOS] [GUION] [FRECUENCIA] [CANCION.txt]\n", argv[0] );
         return 1;
     }
 
@@ -140,6 +246,7 @@ int main( int argc, char ** argv )
     double seconds = argc > 2 ? std::atof( argv[2] ) : 60;
     std::string script = argc > 3 ? argv[3] : "";
     int rate = argc > 4 ? std::atoi( argv[4] ) : 44100;
+    char const * songPath = argc > 5 ? argv[5] : nullptr;
 
     if ( !( seconds > 0 && seconds <= 3600 ) )
     {
@@ -153,6 +260,17 @@ int main( int argc, char ** argv )
     }
 
     std::vector< ScriptEvent > events = ParseScript( script );
+
+    eSynthSong song;
+    if ( songPath )
+    {
+        if ( !LoadSong( songPath, song ) )
+        {
+            return 1;
+        }
+        std::printf( "Canción %s: %d notas, %.1f BPM, %d pasos\n", songPath, static_cast< int >( song.events.size() ),
+                     song.bpm, song.steps );
+    }
 
     std::FILE * f = std::fopen( output, "wb" );
     if ( !f )
@@ -181,6 +299,10 @@ int main( int argc, char ** argv )
 
     eSynth synth;
     synth.SetSampleRate( rate );
+    if ( songPath )
+    {
+        synth.SetSong( song );
+    }
     synth.Play();
 
     int const block = 256;
