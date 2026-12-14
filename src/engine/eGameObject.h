@@ -232,6 +232,8 @@ public:
     virtual REAL  CamZ()     const {return z;}
     virtual REAL  CamLift3D() const {return 0;} //!< 3D fork: how far chase cameras should rise (0..1)
     virtual REAL  Base3D() const {return 0;}    //!< 3D fork: height of the object's base above the floor
+    virtual REAL  CamRoll3D() const {return 0;} //!< 3D fork: how far the object is upside down (0..1), cameras turn over with it
+    virtual REAL  CamPivot3D() const {return Base3D();} //!< 3D fork: height cameras are mirrored around while turned over
     virtual eCoord  CamTop() const {return eCoord(0,0);}
 
     // sr_laggometer

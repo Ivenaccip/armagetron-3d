@@ -40,6 +40,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // ground that open into the void from time to time, or a piece of walkway that
 // drops away; they blink red before opening. Every ramp up to the second floor has
 // at least 36 of straight first floor (or walkway) in its lane before its foot.
+// Special pieces of track, one of each per part where they fit: a boost strip on a
+// walkway that switches on and off, a launch pad on the ground that throws cycles
+// onto a deck ahead, and a pad under a big deck where gravity turns around and the
+// cycles ride upside down under the deck for a few seconds.
 //
 // The same seed always gives the same arena, on every computer.
 
@@ -50,7 +54,9 @@ namespace gArenaGen
     //! describes the generated arena in ARENA_SURFACES format (map coordinates
     //! of the default square map, 0 to 500)
     //! if summary is given, it gets a short description of the arena
-    std::string Generate( unsigned int seed, std::string * summary = nullptr );
+    //! pieces: add special pieces of track (boost strips, launch pads, gravity pads);
+    //! they don't change the rest of the arena
+    std::string Generate( unsigned int seed, std::string * summary = nullptr, bool pieces = true );
 }
 
 #endif

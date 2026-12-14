@@ -944,6 +944,27 @@ void cCockpit::RenderCabina3D( REAL top )
         hud3d_Arc( cx, cy, s0, s1, bBottom, bBottom + ( bTop - bBottom ) * brakes );
     }
 
+    // upside down under a deck: a violet ring around the dial runs out with the time
+    // left before the cycle falls, and the seconds stand above the dial
+    if ( cycle->Alive() && cycle->Inverted3D() && cycle->InvertSeconds3D() > 0 )
+    {
+        REAL left = cycle->InvertLeft3D();
+        REAL f = left / cycle->InvertSeconds3D();
+        if ( f < 0 ) f = 0;
+        if ( f > 1 ) f = 1;
+        bool hurry = left < 1.5 && fmod( se_GameTime() * 6, 1 ) < .5;
+        glColor4f( .75, .5, 1, .2 );
+        hud3d_Arc( cx, cy, .19, .2, .5 * sg_hudPi, 2.5 * sg_hudPi );
+        glColor4f( .82, .6, 1, hurry ? .45 : .95 );
+        hud3d_Arc( cx, cy, .19, .2, .5 * sg_hudPi, .5 * sg_hudPi + 2 * sg_hudPi * f );
+        tOutput text;
+        text.SetTemplateParameter( 1, static_cast< int >( left * 10 ) / 10.0 );
+        text << "$hud3d_upside_down";
+        tString label( "0xd09aff" );
+        label << text;
+        DisplayText( cx, cy + .235, .045, label.c_str(), sr_fontCockpit, 0 );
+    }
+
     // speed in big digits, with labels
     {
         std::ostringstream s;

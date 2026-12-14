@@ -93,6 +93,12 @@ namespace
         Surface() {}
         Surface( std::initializer_list< Corner > corners ): std::vector< Corner >( corners ) {}
         int period = 0, open = 0, phase = 0;
+        // special pieces of track (eTerrainZone): 'b' boost (a: period, b: on, c: phase),
+        // 'l' launch pad (a: distance from its middle to where cycles land, b: landing height),
+        // 'i' pad that turns gravity around (a: seconds); dx, dy: the direction they work in
+        char zone = 0;
+        int dx = 0, dy = 0;
+        double a = 0, b = 0, c = 0;
     };
 
     struct Rect
@@ -458,6 +464,23 @@ namespace
                 std::snprintf( buf, sizeof( buf ), "!%d,%d,%d/", s.period, s.open, s.phase );
                 out += buf;
             }
+            switch ( s.zone )
+            {
+            case 'b':
+                std::snprintf( buf, sizeof( buf ), "@b,%g,%g,%g,%d,%d/", s.a, s.b, s.c, s.dx, s.dy );
+                out += buf;
+                break;
+            case 'l':
+                std::snprintf( buf, sizeof( buf ), "@l,%d,%d,%g,%g/", s.dx, s.dy, s.a, s.b );
+                out += buf;
+                break;
+            case 'i':
+                std::snprintf( buf, sizeof( buf ), "@i,%g,%d,%d/", s.a, s.dx, s.dy );
+                out += buf;
+                break;
+            default:
+                break;
+            }
             for ( size_t i = 0; i < s.size(); ++i )
             {
                 std::snprintf( buf, sizeof( buf ), "%s%d,%d,%g", i ? "/" : "", s[i].x, s[i].y, s[i].z );
@@ -469,7 +492,7 @@ namespace
 }
 
 // one try at an arena; unlinked counts the structures no walkway reaches
-static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, int & unlinked )
+static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, int & unlinked, bool withPieces )
 {
     Random random( seed );
 
@@ -1053,21 +1076,418 @@ static std::string sg_GenerateOnce( unsigned int seed, std::string * summary, in
         }
     }
 
+    // 6. special pieces of track, one of each kind per part where they fit. They get their own
+    // random numbers, so the rest of the arena is the same with or without them.
+    int boosts = 0, launches = 0, inverts = 0;
+    if ( withPieces )
+    {
+        std::vector< Surface > pieces;
+        Random pr( seed * 2246822519u + 3266489917u );
+
+        // every surface as a box: where it lies and how high
+        struct Box { Rect r; double z0, z1; bool trap; Surface const * s; };
+        std::vector< Box > boxes;
+        for ( auto const & sf: all )
+        {
+            Box b = { { 1 << 20, 1 << 20, -( 1 << 20 ), -( 1 << 20 ) }, 1E+9, -1E+9, sf.period > 0, &sf };
+            for ( auto const & c: sf )
+            {
+                b.r.x0 = std::min( b.r.x0, c.x ); b.r.y0 = std::min( b.r.y0, c.y );
+                b.r.x1 = std::max( b.r.x1, c.x ); b.r.y1 = std::max( b.r.y1, c.y );
+                b.z0 = std::min( b.z0, c.z ); b.z1 = std::max( b.z1, c.z );
+            }
+            boxes.push_back( b );
+        }
+        // height of a box's surface at a point inside it (they are rectangles: bilinear is exact)
+        auto heightAt = [&]( Box const & b, double x, double y ) -> double
+        {
+            double u = b.r.x1 > b.r.x0 ? ( x - b.r.x0 ) / ( b.r.x1 - b.r.x0 ) : 0;
+            double v = b.r.y1 > b.r.y0 ? ( y - b.r.y0 ) / ( b.r.y1 - b.r.y0 ) : 0;
+            double z00 = b.z0, z10 = b.z0, z11 = b.z0, z01 = b.z0;
+            for ( auto const & c: *b.s )
+            {
+                bool right = c.x == b.r.x1, upper = c.y == b.r.y1;
+                ( right ? ( upper ? z11 : z10 ) : ( upper ? z01 : z00 ) ) = c.z;
+            }
+            return ( z00 * ( 1 - u ) + z10 * u ) * ( 1 - v ) + ( z01 * ( 1 - u ) + z11 * u ) * v;
+        };
+        auto inside = []( Rect const & r, double x, double y )
+        {
+            return x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
+        };
+
+        std::vector< Rect > taken;  // pieces placed so far, with their copies in the other parts
+        auto copies = [&]( Rect const & r )
+        {
+            std::vector< Rect > out = { r };
+            for ( int quarter = step; quarter < 4; quarter += step )
+            {
+                out.push_back( RotateRect( r, quarter ) );
+            }
+            return out;
+        };
+        // r and its copies keep apart from each other and from the pieces so far
+        auto apart = [&]( Rect const & r, int gap )
+        {
+            auto list = copies( r );
+            for ( size_t i = 0; i < list.size(); ++i )
+            {
+                for ( size_t j = i + 1; j < list.size(); ++j )
+                {
+                    if ( list[i].Overlaps( list[j], gap ) ) return false;
+                }
+                for ( auto const & t: taken )
+                {
+                    if ( list[i].Overlaps( t, gap ) ) return false;
+                }
+            }
+            return true;
+        };
+        // nothing lower than height 'below' near r, and off the spawn lanes
+        auto clear = [&]( Rect const & r, int gap, double below )
+        {
+            for ( auto const & b: boxes )
+            {
+                if ( b.z0 < below && r.Overlaps( b.r, gap ) ) return false;
+            }
+            for ( auto const & l: lanes )
+            {
+                if ( r.Overlaps( l, 0 ) ) return false;
+            }
+            return true;
+        };
+        auto inPart = [&]( Rect const & r )
+        {
+            return r.x0 >= partX0 && r.y0 >= partY0 && r.x1 <= partX1 && r.y1 <= partY1;
+        };
+        auto piece = [&]( char zone, Rect const & r, double z, int dx, int dy, double a, double b, double c )
+        {
+            Surface sf = { { r.x0, r.y0, z }, { r.x1, r.y0, z }, { r.x1, r.y1, z }, { r.x0, r.y1, z } };
+            sf.zone = zone; sf.dx = dx; sf.dy = dy; sf.a = a; sf.b = b; sf.c = c;
+            pieces.push_back( sf );
+            auto list = copies( r );
+            taken.insert( taken.end(), list.begin(), list.end() );
+        };
+        auto toMiddle = [&]( Rect const & r, bool alongX, int & dx, int & dy )
+        {
+            // point to whichever end of r is nearer the middle of the map
+            dx = dy = 0;
+            if ( alongX )
+            {
+                dx = std::abs( r.x0 - s_center ) < std::abs( r.x1 - s_center ) ? -1 : 1;
+            }
+            else
+            {
+                dy = std::abs( r.y0 - s_center ) < std::abs( r.y1 - s_center ) ? -1 : 1;
+            }
+        };
+
+        // a. boost: a strip in the middle of the longest straight walkway piece, pointing
+        // to the middle of the map; on open ground if no walkway is long enough
+        {
+            int bestWalk = -1, bestLength = 0;
+            for ( size_t i = 0; i < walks.size(); ++i )
+            {
+                Rect const & r = walks[i];
+                int length = std::max( r.x1 - r.x0, r.y1 - r.y0 );
+                if ( static_cast< int >( i ) != trapWalk && length >= 64 && length > bestLength )
+                {
+                    bestWalk = static_cast< int >( i );
+                    bestLength = length;
+                }
+            }
+            Rect strip = { 0, 0, 0, 0 };
+            bool alongX = false, found = false;
+            double z = 0;
+            if ( bestWalk >= 0 )
+            {
+                Rect const & r = walks[ bestWalk ];
+                alongX = r.x1 - r.x0 >= r.y1 - r.y0;
+                int cx = ( r.x0 + r.x1 ) / 2, cy = ( r.y0 + r.y1 ) / 2;
+                strip = alongX ? Rect{ cx - 17, r.y0 + 4, cx + 17, r.y1 - 4 } : Rect{ r.x0 + 4, cy - 17, r.x1 - 4, cy + 17 };
+                z = s_floor1;
+                found = apart( strip, 2 );
+            }
+            for ( int attempt = 0; !found && attempt < 300; ++attempt )
+            {
+                alongX = pr.Chance( 50 );
+                int w = alongX ? 44 : 22, h = alongX ? 22 : 44;
+                int x0 = pr.Range( partX0, partX1 - w ), y0 = pr.Range( partY0, partY1 - h );
+                strip = { x0, y0, x0 + w, y0 + h };
+                z = 0;
+                found = clear( strip, 6, 1 ) && apart( strip, 20 );
+            }
+            if ( found )
+            {
+                int dx, dy;
+                toMiddle( strip, alongX, dx, dy );
+                piece( 'b', strip, z, dx, dy, 9, 6, pr.Range( 0, 8 ) );
+                ++boosts;
+            }
+        }
+
+        // b. launch pad on open ground, throwing cycles onto a deck ahead. The flight is
+        // checked for a cycle at 15, 20 and 30 (world units per second, on the default
+        // single player arena size) and across the whole width of the pad.
+        {
+            static const int dirs[4][2] = { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } };
+            double const scale = .35355, g = 20;
+            // try spots in front of the decks, facing them
+            std::vector< Box const * > decks;
+            for ( auto const & b: boxes )
+            {
+                if ( !b.trap && b.z0 == b.z1 && b.z0 >= s_floor1 && b.r.x1 - b.r.x0 >= 30 && b.r.y1 - b.r.y0 >= 30 )
+                {
+                    decks.push_back( &b );
+                }
+            }
+            for ( int attempt = 0; attempt < 1500 && launches == 0 && !decks.empty(); ++attempt )
+            {
+                Box const & d = *decks[ pr.Range( 0, static_cast< int >( decks.size() ) - 1 ) ];
+                int k = pr.Range( 0, 3 );      // direction of the throw
+                int dx = dirs[k][0], dy = dirs[k][1];
+                int n = pr.Range( 26, 70 );    // from the middle of the pad to the edge of the deck
+                int x0, y0;
+                if ( dx != 0 )
+                {
+                    if ( d.r.y1 - d.r.y0 < 26 ) continue;
+                    y0 = pr.Range( d.r.y0 + 3, d.r.y1 - 23 );
+                    x0 = ( dx > 0 ? d.r.x0 - n : d.r.x1 + n ) - 10;
+                }
+                else
+                {
+                    if ( d.r.x1 - d.r.x0 < 26 ) continue;
+                    x0 = pr.Range( d.r.x0 + 3, d.r.x1 - 23 );
+                    y0 = ( dy > 0 ? d.r.y0 - n : d.r.y1 + n ) - 10;
+                }
+                Rect pad = { x0, y0, x0 + 20, y0 + 20 };
+                if ( !inPart( pad ) )
+                {
+                    continue;
+                }
+                double mx = x0 + 10, my = y0 + 10;
+                Rect approach = dx > 0 ? Rect{ x0 - 30, y0, x0, y0 + 20 } : dx < 0 ? Rect{ x0 + 20, y0, x0 + 50, y0 + 20 } :
+                                dy > 0 ? Rect{ x0, y0 - 30, x0 + 20, y0 } : Rect{ x0, y0 + 20, x0 + 20, y0 + 50 };
+                if ( !clear( pad, 4, 1E+9 ) || !clear( approach, 0, 1 ) || !apart( pad, 24 ) )
+                {
+                    continue;
+                }
+
+                // the first flat deck ahead that covers the width of the pad
+                Box const * target = nullptr;
+                double nearEdge = 1E+9, farEdge = 0;
+                for ( auto const & b: boxes )
+                {
+                    if ( b.trap || b.z0 != b.z1 || b.z0 < s_floor1 )
+                    {
+                        continue;
+                    }
+                    double n, f;
+                    bool covers;
+                    if ( dx != 0 )
+                    {
+                        covers = b.r.y0 <= y0 - 2 && b.r.y1 >= y0 + 22;
+                        n = dx > 0 ? b.r.x0 - mx : mx - b.r.x1;
+                        f = dx > 0 ? b.r.x1 - mx : mx - b.r.x0;
+                    }
+                    else
+                    {
+                        covers = b.r.x0 <= x0 - 2 && b.r.x1 >= x0 + 22;
+                        n = dy > 0 ? b.r.y0 - my : my - b.r.y1;
+                        f = dy > 0 ? b.r.y1 - my : my - b.r.y0;
+                    }
+                    if ( covers && n >= 24 && n < nearEdge )
+                    {
+                        target = &b;
+                        nearEdge = n;
+                        farEdge = f;
+                    }
+                }
+                double land = nearEdge + 16;
+                if ( !target || nearEdge > 70 || land > farEdge - 14 )
+                {
+                    continue;
+                }
+
+                // fly it
+                bool ok = true;
+                double zt = target->z0;
+                for ( double speed: { 15.0, 20.0, 30.0 } )
+                {
+                    for ( double side: { -8.0, 0.0, 8.0 } )
+                    {
+                        double total = 10 + land;   // from the edge the cycles drive in over
+                        double tf = std::min( 2.5, std::max( .4, total * scale / speed ) );
+                        double vz = zt / tf + .5 * g * tf;
+                        if ( vz * vz / ( 2 * g ) > 12 )
+                        {
+                            ok = false;
+                        }
+                        double ex = mx - dx * 10 + ( dy != 0 ? side : 0 ), ey = my - dy * 10 + ( dx != 0 ? side : 0 );
+                        bool landed = false;
+                        for ( double t = .01; ok && !landed && t < 3; t += .01 )
+                        {
+                            double d = speed / scale * t;
+                            double x = ex + dx * d, y = ey + dy * d, z = vz * t - .5 * g * t * t;
+                            bool down = vz - g * t <= 0;
+                            for ( auto const & b: boxes )
+                            {
+                                if ( b.z1 < 0 || !inside( b.r, x, y ) )
+                                {
+                                    continue;
+                                }
+                                double h = heightAt( b, x, y );
+                                if ( h > z - .05 && h < z + 1.05 )
+                                {
+                                    // touches it: fine only coming down onto the target, well inside it
+                                    double margin = std::min( std::min( x - b.r.x0, b.r.x1 - x ), std::min( y - b.r.y0, b.r.y1 - y ) );
+                                    if ( &b == target && down && margin >= 10 )
+                                    {
+                                        landed = true;
+                                    }
+                                    else
+                                    {
+                                        ok = false;
+                                    }
+                                    break;
+                                }
+                            }
+                            if ( down && z < 0 )
+                            {
+                                ok = false;
+                            }
+                        }
+                        ok = ok && landed;
+                    }
+                }
+                if ( ok )
+                {
+                    piece( 'l', pad, 0, dx, dy, land, zt, 0 );
+                    ++launches;
+                }
+            }
+        }
+
+        // c. a pad on the ground under a deck of the first floor, near its edge: gravity turns
+        // around and the cycles ride under the deck (and the walkways joined to it) for up to
+        // 4 seconds. The stretch they ride straight on must not cross the stretches of the
+        // copies in the other parts (under the middle they would meet head on).
+        {
+            std::vector< Box const * > decks;
+            for ( auto const & b: boxes )
+            {
+                if ( !b.trap && b.z0 == b.z1 && b.z0 == s_floor1 && b.r.x1 - b.r.x0 >= 30 && b.r.y1 - b.r.y0 >= 30 )
+                {
+                    decks.push_back( &b );
+                }
+            }
+            for ( int attempt = 0; attempt < 1200 && inverts == 0 && !decks.empty(); ++attempt )
+            {
+                Box const & d = *decks[ pr.Range( 0, static_cast< int >( decks.size() ) - 1 ) ];
+                int side = pr.Range( 0, 3 );   // the edge the cycles come in under: 0 south, 1 east, 2 north, 3 west
+                int const size = 18, in = 8;
+                Rect pad, gapStrip, approach;
+                if ( side == 0 || side == 2 )
+                {
+                    int x0 = pr.Range( d.r.x0 + 6, d.r.x1 - 6 - size );
+                    int y0 = side == 0 ? d.r.y0 + in : d.r.y1 - in - size;
+                    pad = { x0, y0, x0 + size, y0 + size };
+                    gapStrip = side == 0 ? Rect{ x0, d.r.y0, x0 + size, y0 } : Rect{ x0, y0 + size, x0 + size, d.r.y1 };
+                    approach = side == 0 ? Rect{ x0, d.r.y0 - 30, x0 + size, d.r.y0 } : Rect{ x0, d.r.y1, x0 + size, d.r.y1 + 30 };
+                }
+                else
+                {
+                    int y0 = pr.Range( d.r.y0 + 6, d.r.y1 - 6 - size );
+                    int x0 = side == 3 ? d.r.x0 + in : d.r.x1 - in - size;
+                    pad = { x0, y0, x0 + size, y0 + size };
+                    gapStrip = side == 3 ? Rect{ d.r.x0, y0, x0, y0 + size } : Rect{ x0 + size, y0, d.r.x1, y0 + size };
+                    approach = side == 3 ? Rect{ d.r.x0 - 30, y0, d.r.x0, y0 + size } : Rect{ d.r.x1, y0, d.r.x1 + 30, y0 + size };
+                }
+                // how far a cycle can ride straight on under the first floor from the pad (over
+                // joined decks, walkways too); the cycles should get most of their seconds
+                static const int inwardDir[4][2] = { { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 0 } };
+                int ix = inwardDir[side][0], iy = inwardDir[side][1];
+                auto covered = [&]( double x, double y )
+                {
+                    for ( auto const & b: boxes )
+                    {
+                        if ( !b.trap && b.z0 == b.z1 && b.z0 == s_floor1 && inside( b.r, x, y ) ) return true;
+                    }
+                    return false;
+                };
+                double run = 0;
+                {
+                    double sx = ( pad.x0 + pad.x1 ) / 2. - ix * size / 2., sy = ( pad.y0 + pad.y1 ) / 2. - iy * size / 2.;
+                    for ( double d = 0; d < 400; d += 2 )
+                    {
+                        bool all3 = true;
+                        for ( double off: { -6.0, 0.0, 6.0 } )
+                        {
+                            all3 = all3 && covered( sx + ix * d + iy * off, sy + iy * d + ix * off );
+                        }
+                        if ( !all3 ) break;
+                        run = d;
+                    }
+                }
+                // the stretch ridden: the pad, swept forward
+                int r = static_cast< int >( run );
+                Rect ride = ix > 0 ? Rect{ pad.x0, pad.y0, pad.x1 + r, pad.y1 } : ix < 0 ? Rect{ pad.x0 - r, pad.y0, pad.x1, pad.y1 } :
+                            iy > 0 ? Rect{ pad.x0, pad.y0, pad.x1, pad.y1 + r } : Rect{ pad.x0, pad.y0 - r, pad.x1, pad.y1 };
+                bool crosses = false;
+                for ( auto const & c: copies( ride ) )
+                {
+                    crosses = crosses || ( !( c.x0 == ride.x0 && c.y0 == ride.y0 && c.x1 == ride.x1 && c.y1 == ride.y1 ) && c.Overlaps( ride, 6 ) );
+                }
+                if ( run >= 84 && !crosses && inPart( pad ) && clear( pad, 2, s_floor1 - .1 ) && clear( gapStrip, 0, s_floor1 - .1 ) &&
+                     clear( approach, 0, 1 ) && apart( pad, 24 ) )
+                {
+                    // it works for cycles driving in under the deck
+                    static const int inward[4][2] = { { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 0 } };
+                    piece( 'i', pad, 0, inward[side][0], inward[side][1], 4, 0, 0 );
+                    ++inverts;
+                }
+            }
+        }
+
+        // all of them turned into every part of the map
+        for ( int quarter = 0; quarter < 4; quarter += step )
+        {
+            for ( auto const & sf: pieces )
+            {
+                Surface turned;
+                for ( auto const & c: sf )
+                {
+                    turned.push_back( Rotate( c, quarter ) );
+                }
+                turned.zone = sf.zone;
+                turned.a = sf.a; turned.b = sf.b; turned.c = sf.c;
+                turned.dx = sf.dx; turned.dy = sf.dy;
+                for ( int i = 0; i < quarter; ++i )
+                {
+                    int ox = turned.dx;
+                    turned.dx = -turned.dy;
+                    turned.dy = ox;
+                }
+                all.push_back( turned );
+            }
+        }
+    }
+
     if ( summary )
     {
         static char const * const middleNames[] = { "building", "valley", "plateau", "open" };
-        char buf[200];
-        std::snprintf( buf, sizeof( buf ), "%d floors, %s symmetry, middle: %s, %d structures and %d walkway pieces per part (%d not linked), %s, %d surfaces",
+        char buf[300];
+        std::snprintf( buf, sizeof( buf ), "%d floors, %s symmetry, middle: %s, %d structures and %d walkway pieces per part (%d not linked), %s, per part %d boost, %d launch pad, %d gravity pad, %d surfaces",
                        haveSecond ? 3 : 2, turns == 4 ? "4-fold" : "2-fold", middleNames[ middleKind ],
                        static_cast< int >( placed.size() ) - 2, static_cast< int >( walks.size() ), unlinked,
                        trapWalk >= 0 ? "a walkway piece drops" : ( haveTraps ? "holes open" : "no traps" ),
-                       static_cast< int >( all.size() ) );
+                       boosts, launches, inverts, static_cast< int >( all.size() ) );
         *summary = buf;
     }
     return Format( all );
 }
 
-std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
+std::string gArenaGen::Generate( unsigned int seed, std::string * summary, bool pieces )
 {
     // a map where some structure can't be joined to the others is made again from
     // seeds derived from this one; the same seed still gives the same arena everywhere
@@ -1077,7 +1497,7 @@ std::string gArenaGen::Generate( unsigned int seed, std::string * summary )
     {
         int unlinked = 0;
         std::string text;
-        std::string arena = sg_GenerateOnce( attempt == 0 ? seed : seed * 2654435761u + attempt * 40503u, &text, unlinked );
+        std::string arena = sg_GenerateOnce( attempt == 0 ? seed : seed * 2654435761u + attempt * 40503u, &text, unlinked, pieces );
         if ( unlinked < bestUnlinked )
         {
             best = arena;

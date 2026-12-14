@@ -810,6 +810,11 @@ static REAL sg_MaxSpeed( REAL maxAcceleration )
 //!
 // *******************************************************************************************
 
+REAL gCycleMovement::BaseSpeed3D()
+{
+    return sg_speedCycle * SpeedMultiplier();
+}
+
 float gCycleMovement::MaximalSpeed( void )
 {
     // determine the maximal acceleration by walls

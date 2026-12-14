@@ -159,6 +159,10 @@ static unsigned int sg_arenaSeedUsed = 0;
 // the ARENA_SURFACES text of the procedural arena in use
 static std::string sg_proceduralSurfaces;
 
+// 3D fork: special pieces of track in procedural arenas (boosts, launch pads, gravity pads)
+static bool sg_arenaPieces3D = true;
+static tSettingItem<bool> sg_arenaPieces3DConf( "ARENA_PIECES_3D", sg_arenaPieces3D );
+
 int gArena::Num3DPresets()
 {
     return sizeof( sg_arena3DPresets ) / sizeof( sg_arena3DPresets[0] );
@@ -191,7 +195,7 @@ static void sg_GenerateProcedural3D()
     }
     sg_arenaSeedUsed = seed;
     std::string summary;
-    sg_proceduralSurfaces = gArenaGen::Generate( seed, &summary );
+    sg_proceduralSurfaces = gArenaGen::Generate( seed, &summary, sg_arenaPieces3D );
 
     tCurrentAccessLevel level( tAccessLevel_Owner, true );
     sg_LoadSettingLine( std::string( "ARENA_SURFACES " ) + sg_proceduralSurfaces );

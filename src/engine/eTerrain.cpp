@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eTerrain.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <sstream>
 #include <cmath>
 
@@ -185,6 +186,7 @@ eTerrain & eTerrain::Current()
 void eTerrain::Clear()
 {
     surfaces_.clear();
+    zones_.clear();
     sunkenCount_ = 0;
     trapCount_ = 0;
     ++revision_;
@@ -369,6 +371,98 @@ REAL eTerrain::LowestBetween( eCoord const & p, REAL zLow, REAL zHigh ) const
     return best;
 }
 
+bool eTerrainZone::OnAt( REAL time ) const
+{
+    if ( kind != Boost || period <= 0 || on >= period )
+    {
+        return true;
+    }
+    REAL u = std::fmod( time - phase, period );
+    if ( u < 0 )
+    {
+        u += period;
+    }
+    return u < on;
+}
+
+REAL eTerrainZone::TimeToSwitch( REAL time ) const
+{
+    if ( kind != Boost || period <= 0 || on >= period )
+    {
+        return 1E+20;
+    }
+    REAL u = std::fmod( time - phase, period );
+    if ( u < 0 )
+    {
+        u += period;
+    }
+    return u < on ? on - u : period - u;
+}
+
+eCoord eTerrainZone::Middle() const
+{
+    eCoord sum( 0, 0 );
+    auto const & polygon = area.Polygon();
+    for ( auto const & c: polygon )
+    {
+        sum = sum + c;
+    }
+    return polygon.empty() ? sum : sum * ( REAL(1) / polygon.size() );
+}
+
+int eTerrain::ZoneAt( eCoord const & p, REAL z ) const
+{
+    for ( size_t i = 0; i < zones_.size(); ++i )
+    {
+        eTerrainZone const & zone = zones_[i];
+        if ( zone.area.Contains( p ) && std::fabs( zone.area.PlaneHeight( p ) - z ) < .15 )
+        {
+            return static_cast< int >( i );
+        }
+    }
+    return -1;
+}
+
+REAL eTerrain::CeilingAbove( eCoord const & p, REAL z, int & index ) const
+{
+    REAL best = 1E+20;
+    index = -1;
+    for ( size_t i = 0; i < surfaces_.size(); ++i )
+    {
+        eTerrainSurface const & surface = surfaces_[i];
+        if ( !surface.Sunken() && surface.Contains( p ) && !surface.OpenAt( time_ ) )
+        {
+            REAL h = surface.PlaneHeight( p );
+            if ( h > z + se_terrainEpsilon && h < best )
+            {
+                best = h;
+                index = static_cast< int >( i );
+            }
+        }
+    }
+    return best;
+}
+
+int eTerrain::CeilingNear( eCoord const & p, REAL top, REAL tolerance ) const
+{
+    int index = -1;
+    REAL best = tolerance;
+    for ( size_t i = 0; i < surfaces_.size(); ++i )
+    {
+        eTerrainSurface const & surface = surfaces_[i];
+        if ( !surface.Sunken() && surface.Contains( p ) && !surface.OpenAt( time_ ) )
+        {
+            REAL d = std::fabs( surface.PlaneHeight( p ) - top );
+            if ( d <= best )
+            {
+                best = d;
+                index = static_cast< int >( i );
+            }
+        }
+    }
+    return index;
+}
+
 REAL eTerrain::SupportSlope( int surface, eCoord const & dir ) const
 {
     if ( surface < 0 || surface >= SurfaceCount() )
@@ -480,8 +574,71 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
         std::string corner;
         bool bad = false;
         double period = 0, open = 0, phase = 0;
+        bool isZone = false;
+        eTerrainZone zone;
         while ( corners >> corner )
         {
+            // special piece of track: "@kind,values"
+            if ( corner[0] == '@' && corner.size() > 1 )
+            {
+                std::vector< double > v;
+                std::stringstream parse( corner.substr( 2 ) );
+                std::string number;
+                while ( std::getline( parse, number, ',' ) )
+                {
+                    if ( !number.empty() )
+                    {
+                        v.push_back( std::atof( number.c_str() ) );
+                    }
+                }
+                isZone = true;
+                switch ( corner[1] )
+                {
+                case 'b':
+                    zone.kind = eTerrainZone::Boost;
+                    bad = v.size() < 5;
+                    if ( !bad )
+                    {
+                        zone.period = v[0]; zone.on = v[1]; zone.phase = v[2];
+                        zone.dir = eCoord( v[3], v[4] );
+                    }
+                    break;
+                case 'l':
+                    zone.kind = eTerrainZone::Launch;
+                    bad = v.size() < 4;
+                    if ( !bad )
+                    {
+                        zone.dir = eCoord( v[0], v[1] );
+                        zone.distance = v[2] * scale;
+                        zone.targetZ = v[3];
+                    }
+                    break;
+                case 'i':
+                    zone.kind = eTerrainZone::Invert;
+                    bad = v.size() < 1;
+                    if ( !bad )
+                    {
+                        zone.seconds = v[0];
+                    }
+                    if ( v.size() >= 3 )
+                    {
+                        zone.dir = eCoord( v[1], v[2] );
+                    }
+                    break;
+                default:
+                    bad = true;
+                }
+                REAL norm = zone.dir.Norm();
+                if ( norm > 0 )
+                {
+                    zone.dir = zone.dir * ( 1 / norm );
+                }
+                if ( bad )
+                {
+                    break;
+                }
+                continue;
+            }
             // trap timing: "!period,open,phase"
             if ( corner[0] == '!' )
             {
@@ -513,6 +670,12 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
         if ( bad || !MakeSurface( polygon, heights, surface ) )
         {
             errors += "bad surface \"" + one + "\"; ";
+            continue;
+        }
+        if ( isZone )
+        {
+            zone.area = surface;
+            AddZone( zone );
             continue;
         }
         if ( period > 0 && open > 0 && open < period )

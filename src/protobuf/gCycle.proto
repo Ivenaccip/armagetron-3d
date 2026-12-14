@@ -90,4 +90,8 @@ message CycleSync
     optional float flight_vz0 = 34; // vertical take off speed
     optional int32 support3d  = 35; // supporting surface while on the ground (-1: ground)
     optional float nitro3d    = 36; // jump nitro left
+    optional bool  rising3d   = 37; // falling up to a deck, gravity turned around
+    optional int32 ceiling3d  = 38; // deck the cycle hangs under (-1: none)
+    optional float invert_left3d = 39;    // seconds it can still hang there
+    optional float invert_seconds3d = 40; // how long it could hang there in all
 }

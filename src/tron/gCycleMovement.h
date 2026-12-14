@@ -80,6 +80,7 @@ public:
     static float            SpeedMultiplier         ()                                              ;   //!< returns the current speed multiplier
     static void             SetSpeedMultiplier      ( REAL                  mult        )           ;   //!< sets the current speed multiplier
     static float            MaximalSpeed            ()                                              ;   //!< returns the maximal speed a cycle can reach on its own
+    static REAL             BaseSpeed3D             ()                                              ;   //!< 3D fork: the speed cycles settle at
 
     // AI info
     int    	                WindingNumber           ()                                    const     ;   //!< returns the current winding number

@@ -1717,6 +1717,10 @@ void eCamera::Render(){
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
+    REAL zView, riseView, upZ;
+    eCoord upXY;
+    View3D( zView, riseView, upXY, upZ );
+
     if(CenterCockpitFixedBefore()){
 	    glMatrixMode(GL_PROJECTION);
 		if (mirrorView_) glScalef(-1,1,1);
@@ -1729,15 +1733,15 @@ void eCamera::Render(){
 
                   dir.x,
                   dir.y,
-                  rise,
+                  riseView,
 
-                  top.x,top.y,
-                  1);
+                  upXY.x,upXY.y,
+                  upZ);
 
-        glTranslatef(-pos.x,-pos.y,-z);
+        glTranslatef(-pos.x,-pos.y,-zView);
 
         bool draw_center=((CenterPos()-pos).NormSquared()>1 ||
-                          fabs(CenterZ() - z)>1);
+                          fabs(CenterZ() - zView)>1);
 
         tJUST_CONTROLLED_PTR< eGameObject > c=Center();
         if (!draw_center && c) c->RemoveFromList();
@@ -1786,15 +1790,15 @@ void eCamera::Render(){
 
                       dir.x,
                       dir.y,
-                      rise,
+                      riseView,
 
-                      top.x,top.y,
-                      1);
+                      upXY.x,upXY.y,
+                      upZ);
 
-            glTranslatef(-pos.x,-pos.y,-z);
+            glTranslatef(-pos.x,-pos.y,-zView);
 
             draw_center=((CenterPos()-pos).NormSquared()>1 ||
-                         fabs(CenterZ() - z)>1);
+                         fabs(CenterZ() - zView)>1);
 
             tJUST_CONTROLLED_PTR< eGameObject > c=Center();
             if (!draw_center && c) c->RemoveFromList();
@@ -1891,6 +1895,19 @@ void eCamera::Timestep(REAL ts){
             k = 1;
         }
         lift3d_ += ( target - lift3d_ ) * k;
+
+        // and turn over with a cycle riding upside down
+        REAL roll = ( Center() && mode != CAMERA_FREE ) ? Center()->CamRoll3D() : 0;
+        REAL kr = fabs( ts ) * 9;
+        if ( kr > 1 )
+        {
+            kr = 1;
+        }
+        roll3d_ += ( roll - roll3d_ ) * kr;
+        if ( roll3d_ < .001 && roll == 0 )
+        {
+            roll3d_ = 0;
+        }
     }
 
     // adjust total sound volume; try yo do so smoothly
@@ -2739,6 +2756,50 @@ REAL  eCamera::CenterCamZ() const{
         return go-> CamZ();
     else
         return 1.5;
+}
+
+// 3D fork: upside down under a deck, the camera is mirrored around the middle of
+// the cycle (it looks up at it from below) and the picture turns over, so the deck
+// the cycle hangs from becomes the floor of the picture
+void eCamera::View3D( REAL & zView, REAL & riseView, eCoord & upXY, REAL & upZ ) const
+{
+    zView = z;
+    riseView = rise;
+    upZ = 1;
+    upXY = top;
+    if ( roll3d_ > .001 && Center() )
+    {
+        REAL pivot = Center()->CamPivot3D();
+        zView = z + 2 * ( pivot - z ) * roll3d_;
+        REAL floor = eTerrain::Current().HeightBelow( pos, pivot );
+        if ( zView < floor + .25 )
+        {
+            zView = floor + .25;
+        }
+        REAL dist = ( CenterPos() - pos ).Norm();
+        if ( dist > 1 )
+        {
+            REAL target = CenterZ() + 2 * ( pivot - CenterZ() ) * roll3d_;
+            riseView = ( target - zView ) / dist;
+        }
+        else
+        {
+            riseView = rise * ( 1 - 2 * roll3d_ );
+        }
+        REAL angle = roll3d_ * 3.14159265f;
+        REAL norm = dir.Norm();
+        eCoord side = norm > 0 ? dir.Turn( 0, 1 ) * ( 1 / norm ) : eCoord( 0, 0 );
+        upXY = top * cos( angle ) + side * sin( angle );
+        upZ = cos( angle );
+    }
+}
+
+REAL eCamera::ViewZ3D() const
+{
+    REAL zView, riseView, upZ;
+    eCoord upXY;
+    View3D( zView, riseView, upXY, upZ );
+    return zView;
 }
 
 REAL  eCamera::CenterZ() const{

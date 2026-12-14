@@ -291,4 +291,57 @@ TEST_SUITE("eTerrain")
         CHECK( ( r2 != r3 || g2 != g3 || b2 != b3 ) );
         CHECK( ( r1 != ru || g1 != gu || b1 != bu ) );
     }
+
+    TEST_CASE("special pieces of track are read from the arena text and carry nobody")
+    {
+        eTerrain terrain;
+        std::string errors;
+        CHECK( terrain.AddSurfaces( "0,0,3/100,0,3/100,100,3/0,100,3;"
+                                    "@b,9,6,2,0,1/10,10,3/30,10,3/30,50,3/10,50,3;"
+                                    "@l,1,0,40,3/-60,40,0/-40,40,0/-40,60,0/-60,60,0;"
+                                    "@i,4,0,-1/40,80,0/58,80,0/58,98,0/40,98,0", 2, errors ) == 1 );
+        CHECK( errors.empty() );
+        REQUIRE( terrain.ZoneCount() == 3 );
+
+        eTerrainZone const & boost = terrain.Zone( 0 );
+        CHECK( boost.kind == eTerrainZone::Boost );
+        CHECK( boost.dir.y == doctest::Approx( 1 ) );
+        CHECK( boost.OnAt( 3 ) );        // (3 - 2) mod 9 = 1 < 6: on
+        CHECK( !boost.OnAt( 9.5 ) );     // (9.5 - 2) mod 9 = 7.5: off
+        CHECK( boost.TimeToSwitch( 3 ) == doctest::Approx( 5 ) );
+
+        eTerrainZone const & launch = terrain.Zone( 1 );
+        CHECK( launch.kind == eTerrainZone::Launch );
+        CHECK( launch.distance == doctest::Approx( 80 ) );   // map units times the scale
+        CHECK( launch.targetZ == doctest::Approx( 3 ) );
+
+        eTerrainZone const & invert = terrain.Zone( 2 );
+        CHECK( invert.kind == eTerrainZone::Invert );
+        CHECK( invert.seconds == doctest::Approx( 4 ) );
+        CHECK( invert.dir.y == doctest::Approx( -1 ) );
+
+        // they lie on the deck or the ground, but nobody stands on them
+        int index;
+        CHECK( terrain.Support( eCoord( 40, 60 ), 10, index ) == doctest::Approx( 3 ) );
+        CHECK( terrain.ZoneAt( eCoord( 40, 60 ), 3 ) == 0 );
+        CHECK( terrain.ZoneAt( eCoord( 40, 60 ), 0 ) == -1 );
+        CHECK( terrain.ZoneAt( eCoord( 98, 178 ), 0 ) == 2 );
+    }
+
+    TEST_CASE("the deck above is found from below")
+    {
+        eTerrain terrain;
+        std::string errors;
+        CHECK( terrain.AddSurfaces( "0,0,3/10,0,3/10,10,3/0,10,3;0,0,6/10,0,6/10,10,6/0,10,6;10,0,3/20,0,6/20,10,6/10,10,3", 1, errors ) == 3 );
+        int index;
+        CHECK( terrain.CeilingAbove( eCoord( 5, 5 ), 1, index ) == doctest::Approx( 3 ) );
+        CHECK( index == 0 );
+        CHECK( terrain.CeilingAbove( eCoord( 5, 5 ), 3, index ) == doctest::Approx( 6 ) );
+        CHECK( terrain.CeilingAbove( eCoord( 30, 5 ), 0, index ) >= 1E+19 );
+        CHECK( index == -1 );
+        // following an underside: the closest one within the tolerance
+        CHECK( terrain.CeilingNear( eCoord( 5, 5 ), 3.1, .3 ) == 0 );
+        CHECK( terrain.CeilingNear( eCoord( 11, 5 ), 3.1, .3 ) == 2 );   // onto the ramp
+        CHECK( terrain.CeilingNear( eCoord( 5, 5 ), 4.5, .3 ) == -1 );
+    }
 }

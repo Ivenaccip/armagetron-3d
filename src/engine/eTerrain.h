@@ -108,6 +108,36 @@ private:
     REAL period_ = 0, open_ = 0, phase_ = 0; //!< trap timing
 };
 
+//! a special piece of track lying on the ground or on a surface (3D fork): it does
+//! something to the cycles that drive over it, but carries nobody by itself
+class eTerrainZone
+{
+public:
+    enum Kind
+    {
+        Boost,   //!< speeds up cycles driving along dir while it is switched on
+        Launch,  //!< throws cycles driving along dir onto a deck further ahead
+        Invert   //!< turns gravity around: cycles fall up and ride under the deck above
+    };
+
+    Kind kind = Boost;
+    eTerrainSurface area;      //!< where it lies (polygon and plane)
+    eCoord dir;                //!< direction it works in, unit length (Invert: zero works in every direction)
+    REAL period = 0, on = 0, phase = 0; //!< Boost: switched on for 'on' of every 'period' seconds, shifted by phase
+    REAL distance = 0;         //!< Launch: how far ahead of the middle of the pad the cycles land
+    REAL targetZ = 0;          //!< Launch: at what height they land
+    REAL seconds = 0;          //!< Invert: how long cycles can ride under the deck
+
+    //! true if the zone works at the given time (only boosts switch off)
+    bool OnAt( REAL time ) const;
+
+    //! seconds until a boost switches on or off next
+    REAL TimeToSwitch( REAL time ) const;
+
+    //! middle of the zone
+    eCoord Middle() const;
+};
+
 //! collection of surfaces of the current arena
 class eTerrain
 {
@@ -161,6 +191,10 @@ public:
 
     //! parses a text description: surfaces separated by ';', corners as "x,y,z" separated by spaces or '/'.
     //! A surface may start with "!period,open,phase" to make it a trap that opens from time to time.
+    //! A surface that starts with "@" is a special piece of track (eTerrainZone) instead:
+    //! "@b,period,on,phase,dx,dy" a boost, "@l,dx,dy,distance,height" a launch pad,
+    //! "@i,seconds,dx,dy" a pad that turns gravity around for cycles driving along dx,dy in under
+    //! the deck above (distances in map units, multiplied by scale).
     //! x and y are multiplied by scale. Returns the number of surfaces added; errors are appended to errors.
     int AddSurfaces( std::string const & description, REAL scale, std::string & errors );
 
@@ -177,6 +211,26 @@ public:
     //! lowest surface height at p that lies strictly between zLow and zHigh,
     //! or a value >= zHigh if there is none (used to detect crashes into ledges)
     REAL LowestBetween( eCoord const & p, REAL zLow, REAL zHigh ) const;
+
+    //! number of special pieces of track
+    int ZoneCount() const { return static_cast< int >( zones_.size() ); }
+
+    //! access a special piece of track
+    eTerrainZone const & Zone( int i ) const { return zones_[i]; }
+
+    //! adds a special piece of track
+    void AddZone( eTerrainZone const & zone ) { zones_.push_back( zone ); ++revision_; }
+
+    //! index of the piece of track something at height z stands on at p, or -1
+    int ZoneAt( eCoord const & p, REAL z ) const;
+
+    //! the deck closest above height z at p (open traps don't count): its height, or a
+    //! value of 1E+20 or more if there is none; index of the surface in index
+    REAL CeilingAbove( eCoord const & p, REAL z, int & index ) const;
+
+    //! the surface at p whose underside is at most tolerance away from height top
+    //! (open traps don't count), the one closest to top; -1 if there is none
+    int CeilingNear( eCoord const & p, REAL top, REAL tolerance ) const;
 
     //! slope of the given support (-1: ground) along dir
     REAL SupportSlope( int surface, eCoord const & dir ) const;
@@ -199,6 +253,7 @@ public:
 
 private:
     std::vector< eTerrainSurface > surfaces_;
+    std::vector< eTerrainZone > zones_;
     bool verticalPlay_ = false;
     int  sunkenCount_ = 0;  //!< number of sunken surfaces
     int  revision_ = 0;     //!< counts changes of the surfaces

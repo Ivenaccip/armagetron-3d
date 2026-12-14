@@ -148,6 +148,7 @@ hud3d_speed			speed
 hud3d_rubber			Rubber
 hud3d_nitro			Nitro
 hud3d_brake			Brake
+hud3d_upside_down		Upside down \1 s
 hud3d_score			You \1    Best \2
 hud3d_info			\5    \1 FPS    ping \2 ms    fastest: \3 (\4)
 pref_hud3d_text			Cabina HUD

@@ -186,7 +186,7 @@ static bool se_CameraInValley( eCamera const * cam )
 }
 
 // 3D fork: grid lines across a convex surface, on its plane, so you feel the speed in valleys
-static void se_RenderSurfaceGrid( eTerrainSurface const & surface, REAL spacing )
+static void se_RenderSurfaceGrid( eTerrainSurface const & surface, REAL spacing, REAL lift = .02f )
 {
     std::vector< eCoord > const & polygon = surface.Polygon();
     size_t n = polygon.size();
@@ -234,8 +234,8 @@ static void se_RenderSurfaceGrid( eTerrainSurface const & surface, REAL spacing 
             }
             eCoord p1 = axis == 0 ? eCoord( c, lo ) : eCoord( lo, c );
             eCoord p2 = axis == 0 ? eCoord( c, hi ) : eCoord( hi, c );
-            glVertex3f( p1.x, p1.y, surface.PlaneHeight( p1 ) + .02f );
-            glVertex3f( p2.x, p2.y, surface.PlaneHeight( p2 ) + .02f );
+            glVertex3f( p1.x, p1.y, surface.PlaneHeight( p1 ) + lift );
+            glVertex3f( p2.x, p2.y, surface.PlaneHeight( p2 ) + lift );
         }
     }
     glEnd();
@@ -407,6 +407,251 @@ static void se_RenderHoles( eTerrain const & terrain, REAL now )
 }
 
 // draws the raised surfaces of the arena as translucent decks
+
+// 3D fork: special pieces of track (eTerrainZone). Colors stay away from the team
+// colors (blue, red), the floors (white, amber, green) and the traps (red):
+// boosts cyan, launch pads yellow, gravity pads violet.
+static void se_ZoneFrame( eTerrainZone const & zone, eCoord & along, eCoord & across,
+                          REAL & a0, REAL & a1, REAL & c0, REAL & c1 )
+{
+    along = zone.dir.NormSquared() > 0 ? zone.dir : eCoord( 0, 1 );
+    across = along.Turn( 0, 1 );
+    a0 = c0 = 1E+20;
+    a1 = c1 = -1E+20;
+    for ( auto const & c: zone.area.Polygon() )
+    {
+        REAL a = eCoord::F( c, along ), b = eCoord::F( c, across );
+        a0 = a < a0 ? a : a0; a1 = a > a1 ? a : a1;
+        c0 = b < c0 ? b : c0; c1 = b > c1 ? b : c1;
+    }
+}
+
+static void se_ZoneVertex( eTerrainZone const & zone, eCoord const & along, eCoord const & across, REAL a, REAL c, REAL lift )
+{
+    eCoord p = along * a + across * c;
+    glVertex3f( p.x, p.y, zone.area.PlaneHeight( p ) + lift );
+}
+
+static void se_ZoneOutline( eTerrainZone const & zone, REAL z, bool atPlane )
+{
+    glBegin( GL_LINE_LOOP );
+    for ( auto const & c: zone.area.Polygon() )
+    {
+        glVertex3f( c.x, c.y, atPlane ? zone.area.PlaneHeight( c ) + z : z );
+    }
+    glEnd();
+}
+
+static void se_ZoneFill( eTerrainZone const & zone, REAL z, bool atPlane )
+{
+    glBegin( GL_POLYGON );
+    for ( auto const & c: zone.area.Polygon() )
+    {
+        glVertex3f( c.x, c.y, atPlane ? zone.area.PlaneHeight( c ) + z : z );
+    }
+    glEnd();
+}
+
+static void se_RenderZones3D( eCamera const * cam )
+{
+    eTerrain const & terrain = eTerrain::Current();
+    if ( terrain.ZoneCount() == 0 )
+    {
+        return;
+    }
+    REAL t = se_GameTime();
+    REAL const pi = 3.14159265f;
+
+    glDisable( GL_TEXTURE_2D );
+    glDisable( GL_LIGHTING );
+    glDisable( GL_CULL_FACE );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    glDepthMask( GL_FALSE );
+
+    for ( int i = 0; i < terrain.ZoneCount(); ++i )
+    {
+        eTerrainZone const & zone = terrain.Zone( i );
+        eCoord along, across;
+        REAL a0, a1, c0, c1;
+        se_ZoneFrame( zone, along, across, a0, a1, c0, c1 );
+        REAL len = a1 - a0, wid = c1 - c0, mid = ( c0 + c1 ) / 2;
+
+        if ( zone.kind == eTerrainZone::Boost )
+        {
+            bool on = zone.OnAt( t );
+            // blinks the last second before it switches off
+            bool warn = on && zone.TimeToSwitch( t ) < 1 && fmod( t * 6, 1 ) < .5;
+            REAL k = on ? ( warn ? .45 : 1 ) : .3;
+            glColor4f( .3f, 1, 1, .2f * k );
+            se_ZoneFill( zone, .03, true );
+            glLineWidth( 2.5 );
+            glColor4f( .4f, 1, 1, .9f * k );
+            se_ZoneOutline( zone, .05, true );
+            glLineWidth( 1 );
+
+            // chevrons pointing along; they run while the strip is on
+            REAL step = wid * .8;
+            REAL shift = on ? fmod( t * 14, step ) : step * .5;
+            REAL h = wid * .32, th = wid * .14;
+            glBegin( GL_QUADS );
+            for ( REAL s = a0 + shift; s + h * .8 + th < a1; s += step )
+            {
+                REAL fade = on ? .4 + .6 * ( s - a0 ) / len : 1;
+                glColor4f( .45f, 1, 1, .9f * k * fade );
+                se_ZoneVertex( zone, along, across, s, mid - h, .06 );
+                se_ZoneVertex( zone, along, across, s + th, mid - h, .06 );
+                se_ZoneVertex( zone, along, across, s + th + h * .8, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + h * .8, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + h * .8, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + th + h * .8, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + th, mid + h, .06 );
+                se_ZoneVertex( zone, along, across, s, mid + h, .06 );
+            }
+            glEnd();
+        }
+        else if ( zone.kind == eTerrainZone::Launch )
+        {
+            REAL pulse = .5 + .5 * sin( t * 5 );
+            glColor4f( 1, .92f, .35f, .18f + .1f * pulse );
+            se_ZoneFill( zone, .03, true );
+            glLineWidth( 3 );
+            glColor4f( 1, .95f, .4f, .95f );
+            se_ZoneOutline( zone, .05, true );
+            glLineWidth( 1 );
+
+            // three big chevrons, lighting up one after the other
+            REAL h = wid * .36, th = wid * .12;
+            glBegin( GL_QUADS );
+            for ( int n = 0; n < 3; ++n )
+            {
+                REAL s = a0 + len * ( .12 + .26 * n );
+                REAL glow = fmod( t * 2.5 - n * .33 + 3, 1 );
+                glColor4f( 1, .95f, .45f, .35f + .6f * ( glow < .5 ? 1 - glow * 2 : 0 ) );
+                se_ZoneVertex( zone, along, across, s, mid - h, .06 );
+                se_ZoneVertex( zone, along, across, s + th, mid - h, .06 );
+                se_ZoneVertex( zone, along, across, s + th + h * .7, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + h * .7, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + h * .7, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + th + h * .7, mid, .06 );
+                se_ZoneVertex( zone, along, across, s + th, mid + h, .06 );
+                se_ZoneVertex( zone, along, across, s, mid + h, .06 );
+            }
+            glEnd();
+
+            // where the throw goes, for a cycle at the base speed: a dashed arc from where
+            // the cycles take off (the edge they drive in over) to a ring where they land
+            eCoord start = zone.Middle();
+            REAL aMid = eCoord::F( start, along );
+            REAL z0 = zone.area.PlaneHeight( start );
+            REAL total = aMid - a0 + zone.distance;
+            REAL tf = total / 20;
+            tf = tf < .4 ? .4 : ( tf > 2.5 ? 2.5 : tf );
+            REAL speed = total / tf;
+            REAL vz = ( zone.targetZ - z0 ) / tf + 10 * tf;
+            eCoord edge = along * a0 + across * mid;
+            glLineWidth( 2.5 );
+            glBegin( GL_LINES );
+            int const n = 40;
+            for ( int j = 0; j < n; ++j )
+            {
+                if ( ( j + static_cast< int >( t * 8 ) ) % 3 == 2 )
+                {
+                    continue;
+                }
+                for ( int e = 0; e < 2; ++e )
+                {
+                    REAL u = ( j + e ) / REAL( n );
+                    REAL tt = tf * u;
+                    eCoord p = edge + along * ( speed * tt );
+                    glColor4f( 1, .95f, .45f, .3f + .5f * ( 1 - u * .5f ) );
+                    glVertex3f( p.x, p.y, z0 + vz * tt - 10 * tt * tt + .1 );
+                }
+            }
+            glEnd();
+            eCoord land = along * ( aMid + zone.distance ) + across * mid;
+            REAL r = wid * .35;
+            glColor4f( 1, .95f, .45f, .85f );
+            glBegin( GL_LINE_LOOP );
+            for ( int j = 0; j < 24; ++j )
+            {
+                REAL q = 2 * pi * j / 24;
+                glVertex3f( land.x + r * cos( q ), land.y + r * sin( q ), zone.targetZ + .06 );
+            }
+            glEnd();
+            glLineWidth( 1 );
+        }
+        else if ( zone.kind == eTerrainZone::Invert )
+        {
+            REAL pulse = .5 + .5 * sin( t * 3 );
+            eCoord m = zone.Middle();
+            REAL z0 = zone.area.PlaneHeight( m );
+            int index;
+            REAL ceiling = terrain.CeilingAbove( m, z0 + .5, index );
+            bool roof = index >= 0 && ceiling < z0 + 10;
+
+            glColor4f( .75f, .5f, 1, .22f + .12f * pulse );
+            se_ZoneFill( zone, .03, true );
+            glLineWidth( 3 );
+            glColor4f( .82f, .6f, 1, .95f );
+            se_ZoneOutline( zone, .05, true );
+            if ( roof )
+            {
+                // the same outline under the deck, where the cycles end up
+                glColor4f( .82f, .6f, 1, .5f + .4f * pulse );
+                se_ZoneOutline( zone, ceiling - .04, false );
+                glColor4f( .75f, .5f, 1, .12f );
+                se_ZoneFill( zone, ceiling - .05, false );
+            }
+            glLineWidth( 1 );
+
+            // chevrons pointing in under the deck: the way that works
+            if ( zone.dir.NormSquared() > 0 )
+            {
+                REAL h = wid * .3, th = wid * .1;
+                glBegin( GL_QUADS );
+                for ( int n = 0; n < 2; ++n )
+                {
+                    REAL s = a0 + len * ( .22 + .34 * n );
+                    REAL glow = fmod( t * 1.5 - n * .5 + 3, 1 );
+                    glColor4f( .85f, .65f, 1, .4f + .55f * ( glow < .5 ? 1 - glow * 2 : 0 ) );
+                    se_ZoneVertex( zone, along, across, s, mid - h, .06 );
+                    se_ZoneVertex( zone, along, across, s + th, mid - h, .06 );
+                    se_ZoneVertex( zone, along, across, s + th + h * .7, mid, .06 );
+                    se_ZoneVertex( zone, along, across, s + h * .7, mid, .06 );
+                    se_ZoneVertex( zone, along, across, s + h * .7, mid, .06 );
+                    se_ZoneVertex( zone, along, across, s + th + h * .7, mid, .06 );
+                    se_ZoneVertex( zone, along, across, s + th, mid + h, .06 );
+                    se_ZoneVertex( zone, along, across, s, mid + h, .06 );
+                }
+                glEnd();
+            }
+
+            // streaks rising from the pad to the deck
+            REAL top = roof ? ceiling : z0 + 3;
+            glLineWidth( 2 );
+            glBegin( GL_LINES );
+            for ( int j = 0; j < 16; ++j )
+            {
+                REAL u = a0 + len * ( .1 + .8 * fmod( j * .618f, 1 ) );
+                REAL v = c0 + wid * ( .1 + .8 * fmod( j * .377f + .2f, 1 ) );
+                REAL f = fmod( t * 1.2 + j * .29f, 1 );
+                REAL zz = z0 + ( top - z0 ) * f;
+                eCoord p = along * u + across * v;
+                glColor4f( .85f, .65f, 1, .8f * ( 1 - f * .7f ) );
+                glVertex3f( p.x, p.y, zz );
+                glVertex3f( p.x, p.y, zz + ( top - z0 ) * .18 );
+            }
+            glEnd();
+            glLineWidth( 1 );
+
+        }
+    }
+
+    glDepthMask( GL_TRUE );
+    glEnable( GL_CULL_FACE );
+}
+
 static void se_RenderTerrain( eCamera const * cam )
 {
     eTerrain const & terrain = eTerrain::Current();
@@ -431,10 +676,14 @@ static void se_RenderTerrain( eCamera const * cam )
     }
     fade.lastTime = now;
     REAL ease = 1 - exp( -dt / .12 );
+    // turned over with an upside down cycle, the deck it hangs from is the floor:
+    // nothing fades, and decks seen from below are solid
+    bool turned = cam && cam->Roll3D() > .5;
+    REAL camZ = cam ? cam->ViewZ3D() : 0;
     for ( int i = 0; i < terrain.SurfaceCount(); ++i )
     {
         REAL target = 0;
-        if ( se_terrainFadeUnder && cam )
+        if ( se_terrainFadeUnder && cam && !turned )
         {
             eTerrainSurface const & surface = terrain.Surface( i );
             eGameObject const * center = cam->Center();
@@ -494,8 +743,9 @@ static void se_RenderTerrain( eCamera const * cam )
         {
             lowest = std::min( lowest, surface.PlaneHeight( p ) );
         }
-        bool fromAbove = !cam || cam->CameraZ() > lowest + .2;
-        bool solid = se_terrainSolid3D && f < .5f && fromAbove;
+        bool fromAbove = !cam || camZ > lowest + .2;
+        bool floorSide = fromAbove || ( turned && camZ < lowest - .2 );
+        bool solid = se_terrainSolid3D && f < .5f && floorSide;
         if ( solid != solidPass )
         {
             continue;
@@ -585,7 +835,8 @@ static void se_RenderTerrain( eCamera const * cam )
             glDepthMask( GL_FALSE );
             glLineWidth( 1 );
             glColor4f( cr, cg, cb, .35f );
-            se_RenderSurfaceGrid( surface, spacing );
+            // (on the underside when seen from below, turned over with an upside down cycle)
+            se_RenderSurfaceGrid( surface, spacing, fromAbove ? .02f : -.02f );
             glDepthMask( GL_TRUE );
         }
 
@@ -1110,6 +1361,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
         // 3D fork: raised surfaces
         RenderEnd();
         se_RenderTerrain( cam );
+        se_RenderZones3D( cam );
 
         if (sr_lowerSky && sr_highRim){
             //      glEnable(GL_TEXTURE_GEN_S);

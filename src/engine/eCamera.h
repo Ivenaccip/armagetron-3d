@@ -99,6 +99,13 @@ protected:
 
     REAL smartcamSkewSmooth, smartcamIncamSmooth, smartcamFrontSmooth, centerSpeedSmooth;
     REAL lift3d_ = 0; //!< 3D fork: how far the camera is lifted for a jump (0..1, smoothed)
+    REAL roll3d_ = 0; //!< 3D fork: how far the camera is turned over with an upside down cycle (0..1, smoothed)
+public:
+    REAL Roll3D() const { return roll3d_; } //!< 3D fork: how far the picture is turned over (0..1)
+    //! 3D fork: where the eye really is and where it looks, once turned over with an upside down cycle
+    void View3D( REAL & zView, REAL & riseView, eCoord & upXY, REAL & upZ ) const;
+    REAL ViewZ3D() const; //!< 3D fork: height of the eye, once turned over
+private:
     eCoord centerDirSmooth;
     eCoord centerDirLast;
     eCoord centerPos;

@@ -308,6 +308,7 @@ public:
 
     void CalculateAcceleration() override; //!< 3D fork: adds the pull of ramps (slope inertia)
     REAL SlopeAcceleration3D() const;      //!< 3D fork: acceleration from the ramp the cycle drives on
+    REAL BoostAcceleration3D() const;      //!< 3D fork: acceleration from a boost strip the cycle drives on
 
     void InteractWith(eGameObject *target,REAL time,int recursion=1) override;
 
@@ -360,6 +361,12 @@ public:
     REAL Nitro3D( REAL time ) const;                       //!< jump nitro available at the given time
     REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
     REAL CamLift3D() const override;                       //!< how far the chase camera should rise (0..1)
+    bool Inverted3D() const { return ceiling3d_ >= 0 || rising3d_; } //!< hanging under a deck, or falling up to one
+    REAL InvertLeft3D() const;                             //!< seconds the cycle can still hang under the deck (0: not hanging)
+    REAL InvertSeconds3D() const { return invertSeconds3d_; } //!< how long it could hang there in all
+    REAL Roll3D() const;                                   //!< how far the cycle is turned over (0 upright, 1 upside down)
+    REAL CamRoll3D() const override { return Alive() ? Roll3D() : 0; }
+    REAL CamPivot3D() const override;
     REAL Base3D() const override { return z3d_; }          //!< height of the cycle base, for the display
 
     //! where a jump started now would go
@@ -423,6 +430,20 @@ private:
     friend class gJumpSensor3D;
     void RenderJumpPreview3D( const eCamera * cam );     //!< draws the predicted jump while aiming
     void UpdateVertical3D( REAL time ); //!< moves the cycle vertically after it moved on the plane
+    // 3D fork: special pieces of track
+    int  zone3d_ = -1;              //!< piece of track under the cycle (-1: none)
+    int  ceiling3d_ = -1;           //!< surface the cycle hangs under, gravity turned around (-1: not hanging)
+    bool rising3d_ = false;         //!< falling up to a deck, gravity turned around
+    bool dropRequest3d_ = false;    //!< the player let go of the deck
+    REAL invertUntil3d_ = 0;        //!< when the cycle lets go of the deck by itself
+    REAL invertSeconds3d_ = 0;      //!< how long it could hang there in all
+    REAL rollTime3d_ = -1E+20;      //!< when the cycle last started to turn over (for the look)
+    bool rollUp3d_ = false;         //!< turning upside down (true) or back (false)
+    REAL RollLinear3D() const;      //!< Roll3D before easing
+    void StartRoll3D( bool up );    //!< starts turning over, from wherever the last turn got to
+    void StartLaunch3D( REAL time, int zone ); //!< thrown by a launch pad
+    void StartInvert3D( REAL time, int zone ); //!< gravity turns around: fall up to the deck above
+    void LetGo3D( REAL time );      //!< lets go of the deck and falls down
     void Bend3D();                  //!< puts a kink into the current wall at the current position
 public:
     void WriteVertical3D( Game::CycleSync & sync ) const; //!< writes the vertical state to a sync message

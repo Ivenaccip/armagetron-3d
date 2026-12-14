@@ -303,6 +303,17 @@ static nSettingItem<REAL> sg_cycleSlopeAccelConf( "CYCLE_SLOPE_ACCEL", sg_cycleS
 static REAL sg_cycleSlopeBrake = 45;  // deceleration per unit of slope, going up
 static nSettingItem<REAL> sg_cycleSlopeBrakeConf( "CYCLE_SLOPE_BRAKE", sg_cycleSlopeBrake );
 
+// 3D fork: special pieces of track (see eTerrainZone). A boost strip speeds up the
+// cycles driving along its arrows while it is switched on, up to a limit.
+static REAL sg_zoneBoostAccel3D = 25;
+static nSettingItem<REAL> sg_zoneBoostAccel3DConf( "ZONE_BOOST_ACCEL_3D", sg_zoneBoostAccel3D );
+static REAL sg_zoneBoostMax3D = 1.6;  // times the base speed
+static nSettingItem<REAL> sg_zoneBoostMax3DConf( "ZONE_BOOST_MAX_3D", sg_zoneBoostMax3D );
+// how fast a cycle turns over when gravity turns around (seconds), only for the look
+static const REAL sg_rollTime3D = .3;
+// upward speed a cycle gets when gravity turns around under a deck
+static const REAL sg_invertPush3D = 3;
+
 bool sg_CycleSlopeEnabled()
 {
     return sg_cycleSlope;
@@ -3957,14 +3968,18 @@ bool gCycle::Act(uActionPlayer *Act, REAL x){
     if (!Alive() && sn_GetNetState()==nSERVER)
         RequestSync(false);
 
+    // 3D fork: upside down, the view is turned over too and left and right swap on
+    // the screen; swap the keys as well, so right still turns to the right of the screen
+    int turnSign = Roll3D() > .5 ? -1 : 1;
+
     if(se_turnLeft==*Act && x>.5){
         //SendControl(lastTime,&se_turnLeft,1);
-        Turn(-1);
+        Turn(-turnSign);
         return true;
     }
     else if(se_turnRight==*Act && x>.5){
         //SendControl(lastTime,&se_turnRight,1);
-        Turn(1);
+        Turn(turnSign);
         return true;
     }
     else if(s_brake==*Act){
@@ -3992,6 +4007,16 @@ bool gCycle::Act(uActionPlayer *Act, REAL x){
         return true;
     }
     else if(s_jump==*Act){
+        // 3D fork: hanging under a deck, the jump key lets go
+        if ( Inverted3D() )
+        {
+            jumpHeld3d_ = false;
+            if ( x > .5 && ceiling3d_ >= 0 && sn_GetNetState() != nCLIENT )
+            {
+                dropRequest3d_ = true;
+            }
+            return true;
+        }
         // jumps are decided by the server (or a local game); network clients can't send them yet
         if ( sn_GetNetState() != nCLIENT )
         {
@@ -4035,6 +4060,8 @@ static REAL sg_SupportVerticalSpeed( eTerrain const & terrain, int support, eCoo
     return terrain.SupportSlope( support, dirDrive * ( 1 / norm ) ) * speed;
 }
 
+static void sg_Trace3D( char const * what, REAL time, eCoord const & pos, REAL z, REAL vz );
+
 REAL gCycle::SlopeAcceleration3D() const
 {
     if ( !sg_cycleSlope || vertical_.airborne || support3d_ < 0 )
@@ -4062,6 +4089,153 @@ void gCycle::CalculateAcceleration()
     {
         acceleration += slope;
     }
+    acceleration += BoostAcceleration3D();
+}
+
+REAL gCycle::BoostAcceleration3D() const
+{
+    eTerrain const & terrain = eTerrain::Current();
+    if ( zone3d_ < 0 || zone3d_ >= terrain.ZoneCount() || vertical_.airborne || ceiling3d_ >= 0 )
+    {
+        return 0;
+    }
+    eTerrainZone const & zone = terrain.Zone( zone3d_ );
+    REAL norm = dirDrive.Norm();
+    if ( zone.kind != eTerrainZone::Boost || !zone.OnAt( lastTime ) || norm <= 0 ||
+         eCoord::F( dirDrive, zone.dir ) < .7 * norm || Speed() >= sg_zoneBoostMax3D * BaseSpeed3D() )
+    {
+        return 0;
+    }
+    return sg_zoneBoostAccel3D * SpeedMultiplier();
+}
+
+REAL gCycle::InvertLeft3D() const
+{
+    if ( ceiling3d_ < 0 )
+    {
+        return rising3d_ ? invertSeconds3d_ : 0;
+    }
+    REAL left = invertUntil3d_ - lastTime;
+    return left > 0 ? left : 0;
+}
+
+REAL gCycle::RollLinear3D() const
+{
+    REAL u = ( lastTime - rollTime3d_ ) / sg_rollTime3D;
+    u = u < 0 ? 0 : ( u > 1 ? 1 : u );
+    return rollUp3d_ ? u : 1 - u;
+}
+
+REAL gCycle::Roll3D() const
+{
+    REAL r = RollLinear3D();
+    return r * r * ( 3 - 2 * r );
+}
+
+void gCycle::StartRoll3D( bool up )
+{
+    if ( up == rollUp3d_ )
+    {
+        return;
+    }
+    REAL r = RollLinear3D();
+    rollUp3d_ = up;
+    rollTime3d_ = lastTime - ( up ? r : 1 - r ) * sg_rollTime3D;
+}
+
+REAL gCycle::CamPivot3D() const
+{
+    return z3d_ + .5 * sg_CycleHeight3D();
+}
+
+void gCycle::StartLaunch3D( REAL time, int index )
+{
+    eTerrainZone const & zone = eTerrain::Current().Zone( index );
+    REAL norm = dirDrive.Norm();
+    if ( norm <= 0 )
+    {
+        return;
+    }
+    eCoord dir = dirDrive * ( 1 / norm );
+    REAL along = eCoord::F( dir, zone.dir );
+    if ( along < .7 )
+    {
+        // only along the arrows; from the side it is just ground
+        return;
+    }
+
+    // land on the line that lies the zone's distance ahead of the middle of the pad,
+    // whatever the speed: the slower the cycle, the higher it is thrown
+    REAL ahead = ( eCoord::F( zone.Middle() - pos, zone.dir ) + zone.distance ) / along;
+    REAL speed = Speed() > 1 ? Speed() : 1;
+    REAL t = ahead / speed;
+    t = t < .4 ? .4 : ( t > 2.5 ? 2.5 : t );
+    REAL g = sg_cycleGravity3D > 0 ? sg_cycleGravity3D : 1;
+
+    jumpFlight3d_ = true;
+    vertical_.airborne = true;
+    vertical_.t0  = time;
+    vertical_.z0  = z3d_;
+    vertical_.vz0 = ( zone.targetZ - z3d_ ) / t + REAL( .5 ) * g * t;
+    support3d_ = -1;
+    nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
+    sg_Trace3D( "launch", time, pos, z3d_, vertical_.vz0 );
+    if ( sn_GetNetState() == nSERVER )
+    {
+        RequestSync( false );
+    }
+}
+
+void gCycle::StartInvert3D( REAL time, int index )
+{
+    eTerrain const & terrain = eTerrain::Current();
+    eTerrainZone const & zone = terrain.Zone( index );
+    REAL norm = dirDrive.Norm();
+    if ( zone.dir.NormSquared() > 0 && ( norm <= 0 || eCoord::F( dirDrive, zone.dir ) < .7 * norm ) )
+    {
+        // only driving in under the deck, along the arrows
+        return;
+    }
+    int ceiling;
+    REAL height = terrain.CeilingAbove( pos, z3d_ + sg_CycleHeight3D(), ceiling );
+    if ( ceiling < 0 || height > z3d_ + 10 )
+    {
+        return;
+    }
+
+    rising3d_ = true;
+    dropRequest3d_ = false;
+    invertSeconds3d_ = zone.seconds;
+    vertical_.airborne = true;
+    vertical_.t0  = time;
+    vertical_.z0  = z3d_;
+    vertical_.vz0 = sg_invertPush3D;
+    support3d_ = -1;
+    nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
+    StartRoll3D( true );
+    sg_Trace3D( "invert", time, pos, z3d_, vertical_.vz0 );
+    if ( sn_GetNetState() == nSERVER )
+    {
+        RequestSync( false );
+    }
+}
+
+void gCycle::LetGo3D( REAL time )
+{
+    ceiling3d_ = -1;
+    rising3d_ = false;
+    dropRequest3d_ = false;
+    vertical_.airborne = true;
+    vertical_.t0  = time;
+    vertical_.z0  = z3d_;
+    vertical_.vz0 = 0;
+    nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
+    StartRoll3D( false );
+    sg_Trace3D( "letgo", time, pos, z3d_, 0 );
+    if ( sn_GetNetState() == nSERVER )
+    {
+        RequestSync( false );
+    }
 }
 
 // how far below the ground a cycle that fell through a hole dies
@@ -4085,7 +4259,7 @@ static void sg_Trace3D( char const * what, REAL time, eCoord const & pos, REAL z
 bool gCycle::Jump3D()
 {
     eTerrain const & terrain = eTerrain::Current();
-    if ( !sg_cycleJump || terrain.IsFlat() || !Alive() || vertical_.airborne || lastTime < nextJump3d_ )
+    if ( !sg_cycleJump || terrain.IsFlat() || !Alive() || vertical_.airborne || Inverted3D() || lastTime < nextJump3d_ )
     {
         return false;
     }
@@ -4264,13 +4438,55 @@ void gCycle::UpdateVertical3D( REAL time )
         z3d_ = 0;
         support3d_ = -1;
         vertical_.airborne = false;
+        zone3d_ = -1;
+        ceiling3d_ = -1;
+        rising3d_ = false;
         return;
     }
 
     REAL oldZ = z3d_;
     bool bend = false;
+    REAL const height = sg_CycleHeight3D();
 
-    if ( vertical_.airborne )
+    if ( vertical_.airborne && rising3d_ )
+    {
+        // gravity turned around: falling up to the deck above
+        REAL z = vertical_.FlightZ( time, -sg_cycleGravity3D );
+        int index;
+        REAL ceiling = terrain.CeilingAbove( pos, ( oldZ < z ? oldZ : z ) + height - REAL( .01 ), index );
+        if ( index >= 0 && z + height >= ceiling )
+        {
+            // arrived: hang under the deck
+            z3d_ = ceiling - height;
+            ceiling3d_ = index;
+            rising3d_ = false;
+            vertical_.airborne = false;
+            invertUntil3d_ = time + invertSeconds3d_;
+            bend = true;
+            sg_Trace3D( "ceiling", time, pos, z3d_, 0 );
+        }
+        else if ( index < 0 )
+        {
+            // nothing above any more: gravity turns back and the cycle falls from here
+            vertical_.vz0 = vertical_.FlightVZ( time, -sg_cycleGravity3D );
+            vertical_.t0  = time;
+            vertical_.z0  = z;
+            rising3d_ = false;
+            z3d_ = z;
+            StartRoll3D( false );
+            bend = true;
+        }
+        else
+        {
+            z3d_ = z;
+            if ( time >= nextFlightCheckpoint3d_ )
+            {
+                nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
+                bend = true;
+            }
+        }
+    }
+    else if ( vertical_.airborne )
     {
         REAL z = vertical_.FlightZ( time, sg_cycleGravity3D );
         int index;
@@ -4299,6 +4515,28 @@ void gCycle::UpdateVertical3D( REAL time )
                 nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
                 bend = true;
             }
+        }
+    }
+    else if ( ceiling3d_ >= 0 )
+    {
+        // riding under a deck, upside down: follow its underside, until time is up,
+        // the player lets go or the deck ends
+        int index = terrain.CeilingNear( pos, oldZ + height, sg_cycleStep3D );
+        REAL hang = index >= 0 ? terrain.Surface( index ).PlaneHeight( pos ) - height : 0;
+        // (an underside sloping down to the floor squeezes the cycle off, too)
+        if ( index >= 0 && time < invertUntil3d_ && !dropRequest3d_ && hang > terrain.HeightBelow( pos, hang ) + .1 )
+        {
+            z3d_ = hang;
+            if ( index != ceiling3d_ )
+            {
+                bend = true;
+            }
+            ceiling3d_ = index;
+        }
+        else
+        {
+            LetGo3D( time );
+            bend = true;
         }
     }
     else
@@ -4339,6 +4577,31 @@ void gCycle::UpdateVertical3D( REAL time )
         }
     }
 
+    // special pieces of track: they act when a cycle drives onto them
+    int zone = ( !vertical_.airborne && ceiling3d_ < 0 ) ? terrain.ZoneAt( pos, z3d_ ) : -1;
+    if ( zone != zone3d_ )
+    {
+        zone3d_ = zone;
+        if ( zone >= 0 && sn_GetNetState() != nCLIENT )
+        {
+            switch ( terrain.Zone( zone ).kind )
+            {
+            case eTerrainZone::Launch:
+                StartLaunch3D( time, zone );
+                break;
+            case eTerrainZone::Invert:
+                StartInvert3D( time, zone );
+                break;
+            default:
+                break;
+            }
+            if ( vertical_.airborne )
+            {
+                bend = true;
+            }
+        }
+    }
+
     if ( bend )
     {
         Bend3D();
@@ -4367,6 +4630,13 @@ void gCycle::WriteVertical3D( Game::CycleSync & sync ) const
         sync.set_flight_z0( vertical_.z0 );
         sync.set_flight_vz0( vertical_.vz0 );
     }
+    if ( Inverted3D() )
+    {
+        sync.set_rising3d( rising3d_ );
+        sync.set_ceiling3d( ceiling3d_ );
+        sync.set_invert_left3d( InvertLeft3D() );
+        sync.set_invert_seconds3d( invertSeconds3d_ );
+    }
 }
 
 void gCycle::ReadVertical3D( Game::CycleSync const & sync )
@@ -4389,6 +4659,14 @@ void gCycle::ReadVertical3D( Game::CycleSync const & sync )
         vertical_.z0  = sync.flight_z0();
         vertical_.vz0 = sync.flight_vz0();
     }
+    rising3d_ = sync.rising3d();
+    ceiling3d_ = sync.has_ceiling3d() ? sync.ceiling3d() : -1;
+    if ( Inverted3D() )
+    {
+        invertSeconds3d_ = sync.invert_seconds3d();
+        invertUntil3d_ = lastTime + sync.invert_left3d();
+    }
+    StartRoll3D( Inverted3D() );
     z = z3d_ + sg_cycleCameraHeight3D;
 }
 
@@ -5239,6 +5517,17 @@ void gCycle::Render(const eCamera *cam){
         glPushMatrix();
         eCoord p = PredictPosition();
         glTranslatef(p.x,p.y,z3d_); // 3D fork: cycle height
+        {
+            // 3D fork: upside down under a deck, turned over around the middle of the cycle
+            REAL roll = Roll3D();
+            if ( roll > 0 )
+            {
+                REAL half = .5f * sg_CycleHeight3D();
+                glTranslatef( 0, 0, half );
+                glRotatef( 180 * roll, dir.x, dir.y, 0 );
+                glTranslatef( 0, 0, -half );
+            }
+        }
         glScalef(.5f,.5f,.5f);
 
 
