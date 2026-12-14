@@ -46,7 +46,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 //! one note of a song; times are counted in sixteenth notes
 struct eSynthEvent
 {
-    enum Track { Kick, Clap, HatClosed, HatOpen, Bass, Chord, Arp };
+    //! Lead is the melody: up to two notes (the second usually an octave), with an echo.
+    //! A Lead note whose length reaches the next one is tied to it and glides.
+    //! Filter moves the song's own filter from where it is to velocity (0 closed, 1 open)
+    //! over length sixteenths; length 0 jumps there. It does not touch the drums.
+    //! Riser is noise that climbs in pitch and volume over length sixteenths, the whoosh
+    //! before a new section. Crash is a cymbal.
+    enum Track { Kick, Clap, HatClosed, HatOpen, Bass, Chord, Arp, Lead, Filter, Riser, Crash };
 
     int   step = 0;                 //!< when it starts, in sixteenths from the start of the song
     int   track = Kick;             //!< which instrument plays it
@@ -60,6 +66,7 @@ struct eSynthEvent
 struct eSynthSong
 {
     float bpm = 124;                   //!< tempo in beats (quarter notes) per minute
+    float swing = 0;                   //!< how late the off sixteenths come, as a share of a sixteenth: 0 straight, .1 is like 55% swing on a drum machine (up to .4)
     int   steps = 0;                   //!< length in sixteenths
     int   loopStart = 0;               //!< at the end, play goes on from here; what comes before plays once
     std::vector< eSynthEvent > events; //!< the notes, in any order

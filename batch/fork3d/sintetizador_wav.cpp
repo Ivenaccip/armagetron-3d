@@ -18,15 +18,20 @@
 //
 // CANCION.txt replaces the built-in song. One instruction per line, '#' starts a comment:
 //   tempo 124          beats per minute
+//   swing 0.1          how late the off sixteenths come, as a share of a sixteenth (default 0)
 //   pasos 128          length in sixteenths (by default: up to the end of the last note)
 //   loop 64            where play continues after the end (default 0)
 //   PASO PISTA DURACION FUERZA [NOTAS...]
 // PASO is the sixteenth where the note starts, PISTA one of bombo, clap, hihat,
-// hihat_abierto, bajo, acorde, arpegio; DURACION in sixteenths, FUERZA 0..1 and
-// NOTAS as MIDI numbers (60 is middle C; up to four for an acorde). Example:
+// hihat_abierto, bajo, acorde, arpegio, melodia, filtro, subida, platillo; DURACION
+// in sixteenths, FUERZA 0..1 and NOTAS as MIDI numbers (60 is middle C; up to four
+// for an acorde, up to two for the melodia). Example:
 //   0 bombo 1 1
 //   2 bajo 2 0.9 45
 //   0 acorde 3 1 57 60 64 67
+//   0 melodia 4 0.8 72 60
+// filtro moves the song's filter to FUERZA (0 closed, 1 open) over DURACION
+// sixteenths, or at once with DURACION 0. subida is a riser that lasts DURACION.
 
 #include "eSynth.h"
 
@@ -121,10 +126,12 @@ void Apply( eSynth & synth, ScriptEvent const & e )
 
 int TrackFromName( std::string const & name )
 {
-    static const char * names[] = { "bombo", "clap", "hihat", "hihat_abierto", "bajo", "acorde", "arpegio" };
-    static const int tracks[] = { eSynthEvent::Kick, eSynthEvent::Clap, eSynthEvent::HatClosed, eSynthEvent::HatOpen,
-                                  eSynthEvent::Bass, eSynthEvent::Chord, eSynthEvent::Arp };
-    for ( int i = 0; i < 7; ++i )
+    static const char * names[] = { "bombo",   "clap",    "hihat",  "hihat_abierto", "bajo",    "acorde",
+                                    "arpegio", "melodia", "filtro", "subida",        "platillo" };
+    static const int tracks[] = { eSynthEvent::Kick,  eSynthEvent::Clap,   eSynthEvent::HatClosed, eSynthEvent::HatOpen,
+                                  eSynthEvent::Bass,  eSynthEvent::Chord,  eSynthEvent::Arp,       eSynthEvent::Lead,
+                                  eSynthEvent::Filter, eSynthEvent::Riser, eSynthEvent::Crash };
+    for ( int i = 0; i < static_cast< int >( sizeof( tracks ) / sizeof( tracks[0] ) ); ++i )
     {
         if ( name == names[i] )
         {
@@ -166,6 +173,11 @@ bool LoadSong( char const * path, eSynthSong & song )
         if ( first == "tempo" )
         {
             in >> song.bpm;
+            continue;
+        }
+        if ( first == "swing" )
+        {
+            in >> song.swing;
             continue;
         }
         if ( first == "pasos" )

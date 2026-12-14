@@ -54,7 +54,7 @@ The engine heavily uses the tools library for data structures and utilities. It 
 ├── eSensor.h             # Collision detection sensors header
 ├── eSound.cpp             # Sound effects system
 ├── eSound.h              # Sound effects system header
-├── eSynth.cpp             # 3D fork: synthesizer and step sequencer for the round music (standard library only)
+├── eSynth.cpp             # 3D fork: synthesizer and step sequencer for the round music: drums, bass, chords, arpeggio, melody with echo, song filter sweeps, risers, cymbals and swing (standard library only)
 ├── eSynth.h              # 3D fork: synthesizer header; batch/fork3d/sintetizador_wav.cpp builds it outside the game
 ├── eTeam.cpp              # Team management
 ├── eTeam.h               # Team management header

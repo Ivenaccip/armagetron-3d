@@ -519,6 +519,238 @@ struct SynthArp
         return out;
     }
 };
+
+//! melody: per note two slightly detuned saws, one heard on each side, through a low pass
+//! that opens a little with each note. A note that starts while the last one is still held
+//! glides into it without a new attack; a long note gets a vibrato after a moment
+struct SynthLead
+{
+    SynthSaw      saws[4]; // two per note, up to two notes
+    int           count = 0;
+    float         hz[2] = { 0, 0 }, target[2] = { 0, 0 };
+    SynthEnvelope env;
+    float         filterEnv = 0, filterDecay = 0, velocity = 0;
+    float         glide = 0;                         // share of the way to the new pitch per control block
+    float         vibratoPhase = 0, vibratoInc = 0;  // vibratoInc is per control block
+    float         vibratoDepth = 0, vibratoGrow = 0; // 0..1; grows while a note is held
+    int           blocksHeld = 0, vibratoDelay = 0;  // in control blocks
+    SynthFilter   filterLeft, filterRight;
+
+    SynthLead()
+    {
+        for ( int i = 0; i < 4; ++i )
+        {
+            saws[i].phase = .29f * i - std::floor( .29f * i );
+        }
+    }
+
+    void Trigger( int const * notes, int n, int samples, float v, float rate )
+    {
+        bool tied = env.held && count > 0;
+        int  before = count;
+        count = std::min( n, 2 );
+        for ( int i = 0; i < count; ++i )
+        {
+            target[i] = synthMidiToHz( notes[i] );
+            if ( !tied || i >= before )
+            {
+                hz[i] = target[i];
+            }
+        }
+        if ( tied )
+        {
+            // legato: the envelope just goes on
+            env.held = true;
+            env.heldLeft = samples;
+            filterEnv = std::max( filterEnv, .5f );
+        }
+        else
+        {
+            env.Start( samples );
+            filterEnv = 1;
+        }
+        blocksHeld = 0;
+        vibratoDepth = 0;
+        velocity = v;
+        Tune( rate );
+    }
+
+    //! sets the oscillators from the current pitch and vibrato
+    void Tune( float rate )
+    {
+        static const float detuneUp = 1.004051f; // 7 cents
+        static const float detuneDown = .995967f;
+        float wobble = std::pow( 2.f, vibratoDepth * .2f * std::sin( 2 * synthPi * vibratoPhase ) / 12.f );
+        for ( int i = 0; i < count; ++i )
+        {
+            saws[2 * i].SetFrequency( hz[i] * wobble * detuneUp, rate );
+            saws[2 * i + 1].SetFrequency( hz[i] * wobble * detuneDown, rate );
+        }
+    }
+
+    //! once per control block: glide and vibrato
+    void Control( float rate )
+    {
+        if ( count == 0 || !env.Active() )
+        {
+            return;
+        }
+        for ( int i = 0; i < count; ++i )
+        {
+            hz[i] += ( target[i] - hz[i] ) * glide;
+        }
+        if ( ++blocksHeld > vibratoDelay )
+        {
+            vibratoDepth = std::min( 1.f, vibratoDepth + vibratoGrow );
+        }
+        vibratoPhase += vibratoInc;
+        if ( vibratoPhase >= 1 )
+        {
+            vibratoPhase -= 1;
+        }
+        Tune( rate );
+    }
+
+    void Next( float & left, float & right )
+    {
+        if ( count == 0 || !env.Active() )
+        {
+            left = right = 0;
+            return;
+        }
+        float amp = env.Next() * velocity;
+        filterEnv *= filterDecay;
+        float l = saws[0].Next();
+        float r = saws[1].Next();
+        if ( count > 1 )
+        {
+            l = ( l + .7f * saws[2].Next() ) * .75f;
+            r = ( r + .7f * saws[3].Next() ) * .75f;
+        }
+        left = filterLeft.Low( l ) * amp;
+        right = filterRight.Low( r ) * amp;
+    }
+};
+
+//! echo: what goes in comes back a dotted eighth later, alternating left and right,
+//! each time quieter and darker
+struct SynthEcho
+{
+    std::vector< float > left, right;
+    int   write = 0, delay = 1;
+    float feedback = .38f, damp = .5f;
+    float dampLeft = 0, dampRight = 0;
+
+    void SetSize( int samples )
+    {
+        left.assign( std::max( 2, samples ), 0.f );
+        right.assign( left.size(), 0.f );
+        write = 0;
+        SetDelay( delay );
+    }
+
+    void SetDelay( int samples )
+    {
+        int size = static_cast< int >( left.size() );
+        delay = std::max( 1, std::min( samples, size - 1 ) );
+    }
+
+    void Clear()
+    {
+        std::fill( left.begin(), left.end(), 0.f );
+        std::fill( right.begin(), right.end(), 0.f );
+        dampLeft = dampRight = 0;
+    }
+
+    void Process( float in, float & outLeft, float & outRight )
+    {
+        int size = static_cast< int >( left.size() );
+        int read = write - delay;
+        if ( read < 0 )
+        {
+            read += size;
+        }
+        outLeft = left[read];
+        outRight = right[read];
+        dampLeft += ( outLeft - dampLeft ) * damp;
+        dampRight += ( outRight - dampRight ) * damp;
+        float l = in + dampRight * feedback;
+        float r = dampLeft * feedback;
+        left[write] = std::fabs( l ) < 1E-15f ? 0.f : l; // no denormals in the buffer
+        right[write] = std::fabs( r ) < 1E-15f ? 0.f : r;
+        if ( ++write >= size )
+        {
+            write = 0;
+        }
+    }
+};
+
+//! riser: noise through a band pass that climbs from low to high while it gets louder, then stops
+struct SynthRiser
+{
+    bool        on = false;
+    float       time = 0, length = 1, velocity = 0; // time and length in samples
+    SynthFilter filter;
+
+    void Trigger( int samples, float v )
+    {
+        on = true;
+        time = 0;
+        length = static_cast< float >( std::max( 1, samples ) );
+        velocity = v;
+    }
+
+    float Progress() const
+    {
+        return synthClamp( time / length, 0, 1 );
+    }
+
+    float Next( float noise )
+    {
+        if ( !on )
+        {
+            return 0;
+        }
+        float t = time / length;
+        time += 1;
+        if ( time >= length )
+        {
+            on = false;
+        }
+        return filter.Band( noise ) * t * t * velocity;
+    }
+};
+
+//! crash cymbal: bright noise, a little different on each side, that rings for a second or two
+struct SynthCrash
+{
+    bool        on = false;
+    float       amp = 0, decay = 0, velocity = 0;
+    SynthFilter filterLeft, filterRight;
+
+    void Trigger( float v )
+    {
+        on = true;
+        amp = 1;
+        velocity = v;
+    }
+
+    void Next( float noiseLeft, float noiseRight, float & left, float & right )
+    {
+        if ( !on )
+        {
+            left = right = 0;
+            return;
+        }
+        left = filterLeft.High( noiseLeft ) * amp * velocity;
+        right = filterRight.High( noiseRight ) * amp * velocity;
+        amp *= decay;
+        if ( amp < 1E-4f )
+        {
+            on = false;
+        }
+    }
+};
 }
 
 // everything the audio thread works with
@@ -537,11 +769,15 @@ struct eSynth::State
     int    step = -1;
     double stepPos = 0;           //!< samples since the current step began
     double samplesPerStep = 1;
+    double stepLength = 1;        //!< samples in the current step: with swing, even steps are longer and odd ones shorter
     int    controlLeft = 0;
 
     // smoothed controls
     float gain = 0, intensity = 0, air = 0, inverted = 0, arpGain = 0;
     float gainApproach = 0, gainApproachFast = 0, intensityApproach = 0, airApproach = 0, invertedApproach = 0;
+
+    // the song's own filter (Filter events): 1 open, 0 closed
+    float sweep = 1, sweepTarget = 1, sweepDelta = 0;
 
     // sidechain: everything ducks a little on every kick, which makes the music pump
     float duckSlow = 0, duckFast = 0, duckSlowDecay = 0, duckFastDecay = 0;
@@ -554,6 +790,10 @@ struct eSynth::State
     SynthBass  bass;
     SynthChord chord;
     SynthArp   arp;
+    SynthLead  lead;
+    SynthEcho  echo;
+    SynthRiser riser;
+    SynthCrash crash;
 
     SynthFilter airLeft, airRight;           //!< high pass on chords and arpeggio while airborne
     SynthFilter invertedLeft, invertedRight; //!< low pass on everything while upside down
@@ -582,7 +822,17 @@ struct eSynth::State
         chord.env.Configure( .004f, .18f, .55f, .07f, rate );
         chord.filterDecay = synthDecay( .12f, rate );
         arp.decay = synthDecay( .08f, rate );
-        arp.filter.Set( 2600, .8f, rate );
+        lead.env.Configure( .006f, .4f, .7f, .12f, rate );
+        lead.filterDecay = synthDecay( .2f, rate );
+        lead.glide = synthApproach( .04f, rate, synthControlBlock );
+        lead.vibratoInc = 5.5f * synthControlBlock / rate;
+        lead.vibratoDelay = static_cast< int >( .22f * rate / synthControlBlock );
+        lead.vibratoGrow = synthControlBlock / ( .3f * rate );
+        echo.damp = 1 - std::exp( -2 * synthPi * 2500.f / rate );
+        echo.SetSize( r ); // one second
+        crash.filterLeft.Set( 5000, .6f, rate );
+        crash.filterRight.SetLike( crash.filterLeft );
+        crash.decay = synthDecay( .5f, rate );
 
         duckSlowDecay = synthDecay( .1f, rate );
         duckFastDecay = synthDecay( .004f, rate );
@@ -605,6 +855,7 @@ struct eSynth::State
         {
             samplesPerStep = 1;
         }
+        echo.SetDelay( static_cast< int >( 3 * samplesPerStep + .5 ) ); // a dotted eighth
     }
 
     void SetSong( eSynthSong const & newSong )
@@ -620,6 +871,7 @@ struct eSynth::State
         {
             song.loopStart = 0;
         }
+        song.swing = synthClamp( song.swing, 0, .4f );
         firstEvent.assign( song.steps + 1, static_cast< int >( song.events.size() ) );
         for ( int i = static_cast< int >( song.events.size() ) - 1; i >= 0; --i )
         {
@@ -643,6 +895,7 @@ struct eSynth::State
     {
         step = -1;
         stepPos = samplesPerStep; // the first sample starts step 0
+        stepLength = samplesPerStep;
         kick.on = false;
         clap.on = false;
         hat.on = false;
@@ -651,6 +904,14 @@ struct eSynth::State
         chord.env.held = chord.env.attacking = false;
         chord.env.level = 0;
         arp.on = false;
+        lead.env.held = lead.env.attacking = false;
+        lead.env.level = 0;
+        lead.count = 0;
+        riser.on = false;
+        crash.on = false;
+        echo.Clear();
+        sweep = sweepTarget = 1;
+        sweepDelta = 0;
         duckSlow = duckFast = 0;
         running = true;
         restartPending = false;
@@ -662,6 +923,7 @@ struct eSynth::State
         {
             step = song.loopStart;
         }
+        stepLength = samplesPerStep * ( step % 2 ? 1 - song.swing : 1 + song.swing );
         int end = firstEvent[step + 1];
         for ( int i = firstEvent[step]; i < end; ++i )
         {
@@ -713,6 +975,35 @@ struct eSynth::State
                 arp.Trigger( e.notes[0], v, rate );
             }
             break;
+        case eSynthEvent::Lead:
+            if ( e.count > 0 )
+            {
+                // held half a sixteenth longer than written, so a note that reaches the next one is tied to it
+                int legato = static_cast< int >( ( e.length + .5 ) * samplesPerStep );
+                lead.Trigger( e.notes, e.count, legato, v, rate );
+            }
+            break;
+        case eSynthEvent::Filter:
+        {
+            sweepTarget = v;
+            double blocks = e.length * samplesPerStep / synthControlBlock;
+            if ( e.length <= 0 || blocks <= 1 )
+            {
+                sweep = v;
+                sweepDelta = 0;
+            }
+            else
+            {
+                sweepDelta = static_cast< float >( ( v - sweep ) / blocks );
+            }
+            break;
+        }
+        case eSynthEvent::Riser:
+            riser.Trigger( static_cast< int >( e.length * samplesPerStep ), v );
+            break;
+        case eSynthEvent::Crash:
+            crash.Trigger( v );
+            break;
         default:
             break;
         }
@@ -728,12 +1019,26 @@ struct eSynth::State
         // brightness: a bit dark at normal speed, wide open at full intensity
         float bright = .3f + .7f * intensity;
 
-        float bassCutoff = 110.f * std::pow( 2.f, 2.8f * bright + 2.6f * bass.filterEnv );
+        // the song's own filter: closed, it takes everything but the drums a few octaves down
+        float closed = 1 - sweep;
+
+        float bassCutoff = 110.f * std::pow( 2.f, 2.8f * bright + 2.6f * bass.filterEnv - 2.f * closed );
         bass.filter.Set( bassCutoff, 1.6f, rate );
 
-        float chordCutoff = 350.f * std::pow( 2.f, 4.f * bright + 1.2f * chord.filterEnv );
+        float chordCutoff = 350.f * std::pow( 2.f, 4.f * bright + 1.2f * chord.filterEnv - 4.f * closed );
         chord.filterLeft.Set( chordCutoff, 1.1f, rate );
         chord.filterRight.SetLike( chord.filterLeft );
+
+        arp.filter.Set( 2600.f * std::pow( 2.f, -3.5f * closed ), .8f, rate );
+
+        float leadCutoff = 700.f * std::pow( 2.f, 2.2f * bright + 1.6f * lead.filterEnv - 3.5f * closed );
+        lead.filterLeft.Set( leadCutoff, .9f, rate );
+        lead.filterRight.SetLike( lead.filterLeft );
+
+        if ( riser.on )
+        {
+            riser.filter.Set( 250.f * std::pow( 30.f, riser.Progress() ), 2.f, rate );
+        }
 
         // in the air the lows go away: high pass from 25 Hz up to 900 Hz
         float airCutoff = 25.f * std::pow( 36.f, air );
@@ -747,10 +1052,20 @@ struct eSynth::State
         invertedRight.SetLike( invertedLeft );
 
         SynthFilter * filters[] = { &clap.filter, &hat.filter, &bass.filter, &chord.filterLeft, &chord.filterRight,
-                                    &arp.filter, &airLeft, &airRight, &invertedLeft, &invertedRight };
+                                    &arp.filter, &lead.filterLeft, &lead.filterRight, &riser.filter,
+                                    &crash.filterLeft, &crash.filterRight, &airLeft, &airRight,
+                                    &invertedLeft, &invertedRight };
         for ( SynthFilter * f: filters )
         {
             f->Flush();
+        }
+        if ( std::fabs( echo.dampLeft ) < 1E-15f )
+        {
+            echo.dampLeft = 0;
+        }
+        if ( std::fabs( echo.dampRight ) < 1E-15f )
+        {
+            echo.dampRight = 0;
         }
     }
 
@@ -763,6 +1078,17 @@ struct eSynth::State
         air += ( ( airborne ? 1.f : 0.f ) - air ) * airApproach;
         inverted += ( ( upsideDown ? 1.f : 0.f ) - inverted ) * invertedApproach;
         arpGain = synthClamp( ( intensity - .35f ) / .4f, 0, 1 );
+
+        if ( sweepDelta != 0 )
+        {
+            sweep += sweepDelta;
+            if ( ( sweepDelta > 0 && sweep >= sweepTarget ) || ( sweepDelta < 0 && sweep <= sweepTarget ) )
+            {
+                sweep = sweepTarget;
+                sweepDelta = 0;
+            }
+        }
+        lead.Control( rate );
 
         if ( restartPending && gain < 1E-3f )
         {
@@ -881,9 +1207,9 @@ bool eSynth::Render( float * left, float * right, int frames )
         }
 
         // sequencer
-        if ( s.stepPos >= s.samplesPerStep )
+        if ( s.stepPos >= s.stepLength )
         {
-            s.stepPos -= s.samplesPerStep;
+            s.stepPos -= s.stepLength;
             s.NextStep();
         }
         s.stepPos += 1;
@@ -896,6 +1222,16 @@ bool eSynth::Render( float * left, float * right, int frames )
         float chordLeft, chordRight;
         s.chord.Next( chordLeft, chordRight );
         float arp = s.arp.Next() * s.arpGain;
+        float leadLeft, leadRight;
+        s.lead.Next( leadLeft, leadRight );
+        float echoLeft, echoRight;
+        s.echo.Process( ( leadLeft + leadRight ) * .5f, echoLeft, echoRight ); // only the melody, so old songs sound as before
+        float whoosh = s.riser.Next( noise );
+        float crashLeft = 0, crashRight = 0;
+        if ( s.crash.on )
+        {
+            s.crash.Next( noise, s.Noise(), crashLeft, crashRight );
+        }
 
         // the pump: a fast dip after each kick that comes back over a tenth of a second
         s.duckSlow *= s.duckSlowDecay;
@@ -903,6 +1239,7 @@ bool eSynth::Render( float * left, float * right, int frames )
         float duck = ( s.duckSlow - s.duckFast ) * 1.18f;
         float duckChords = 1 - .6f * duck;
         float duckBass = 1 - .4f * duck;
+        float duckLead = 1 - .25f * duck;
 
         // kick, clap and bass go quiet in the air
         float rhythm = 1 - s.air;
@@ -910,13 +1247,15 @@ bool eSynth::Render( float * left, float * right, int frames )
 
         float arpLeft = arp * ( s.arp.pan < 0 ? 1 : 1 - s.arp.pan );
         float arpRight = arp * ( s.arp.pan > 0 ? 1 : 1 + s.arp.pan );
-        float busLeft = ( chordLeft * .3f + arpLeft * .14f ) * duckChords;
-        float busRight = ( chordRight * .3f + arpRight * .14f ) * duckChords;
+        float busLeft = ( chordLeft * .3f + arpLeft * .14f ) * duckChords
+                        + ( leadLeft * .2f + echoLeft * .1f ) * duckLead + whoosh * .18f;
+        float busRight = ( chordRight * .3f + arpRight * .14f ) * duckChords
+                         + ( leadRight * .2f + echoRight * .1f ) * duckLead + whoosh * .18f;
         busLeft = s.airLeft.High( busLeft );
         busRight = s.airRight.High( busRight );
 
-        float outLeft = s.invertedLeft.Low( center + busLeft );
-        float outRight = s.invertedRight.Low( center + busRight );
+        float outLeft = s.invertedLeft.Low( center + busLeft + crashLeft * .1f );
+        float outRight = s.invertedRight.Low( center + busRight + crashRight * .1f );
 
         left[i] = synthSoftClip( outLeft * s.gain );
         right[i] = synthSoftClip( outRight * s.gain );
