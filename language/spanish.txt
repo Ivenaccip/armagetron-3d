@@ -1552,6 +1552,8 @@ sound_menu_synth_off_text     No
 sound_menu_synth_off_help     En las rondas suena la lista de canciones.
 sound_menu_synth_on_text      Sí
 sound_menu_synth_on_help      En las rondas suena el sintetizador del juego.
+sound_menu_engine_text        Volumen del motor
+sound_menu_engine_help        Qué tan fuerte suena el motor de las motos, de 0 (callado) a 1 (como antes). Durante la cuenta regresiva solo ronronea, a un tercio.
 
 sound_menu_buffer_text        Tamaño del buffer:
 sound_menu_buffer_help        Elije el tamaño del buffer.

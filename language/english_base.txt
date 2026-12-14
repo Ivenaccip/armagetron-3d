@@ -148,6 +148,7 @@ music_synth_3d_help		3D: 1 plays the built-in synthesizer during rounds instead 
 music_synth_volume_3d_help	3D: volume of the built-in synthesizer, multiplied by MUSIC_VOLUME (0..1.5)
 music_seed_3d_help		3D: 0 composes new music for every match (with the seed of the procedural arena if there is one); any other number always composes the song of that seed
 music_song_3d_help		3D: a song file in the text format of the Colab composer, looked for in the data folders (e.g. music/my_song.txt), to play instead of composing; empty composes
+engine_volume_3d_help		3D: how loud the cycle engines are, as a share of the old volume (0 silent, 1 as before); during the countdown they idle at a third of it
 hud3d_speed			speed
 hud3d_rubber			Rubber
 hud3d_nitro			Nitro
@@ -1035,6 +1036,8 @@ sound_menu_synth_off_text Off
 sound_menu_synth_off_help Play the music playlist during rounds.
 sound_menu_synth_on_text On
 sound_menu_synth_on_help Play the built-in synthesizer during rounds.
+sound_menu_engine_text Engine volume
+sound_menu_engine_help How loud the cycle engines hum, from 0 (silent) to 1 (as loud as before). During the countdown they only idle, at a third of it.
 
 #********************************************
 #********************************************

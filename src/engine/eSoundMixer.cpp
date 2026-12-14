@@ -256,6 +256,16 @@ static tConfItem< bool > se_synthMusicConf( "MUSIC_SYNTH_3D", se_synthMusic );
 static float se_synthMusicVolume = .7f;
 static tConfItem< float > se_synthMusicVolumeConf( "MUSIC_SYNTH_VOLUME_3D", se_synthMusicVolume );
 
+// 3D fork: volume of the cycle engines (the hum that starts with the countdown), as a share
+// of what it was; 1 is the old volume, 0 silences them
+static REAL se_engineVolume3D = .4f;
+static tConfItem< REAL > se_engineVolume3DConf( "ENGINE_VOLUME_3D", se_engineVolume3D );
+
+REAL se_EngineVolume3D()
+{
+    return se_engineVolume3D < 0 ? 0 : se_engineVolume3D;
+}
+
 static eSynth & se_Synth()
 {
     // never destroyed, so the audio callback can't meet a deleted synthesizer while the game exits
@@ -865,6 +875,13 @@ static uSelectEntry<bool> se_synthMusicMenuOn(se_synthMusicMenu,
                                                "$sound_menu_synth_on_text",
                                                "$sound_menu_synth_on_help",
                                                true);
+
+// 3D fork: volume of the cycle engines
+static uMenuItemReal se_engineVolume3DMenu
+(&Sound_menu,
+ "$sound_menu_engine_text",
+ "$sound_menu_engine_help",
+ se_engineVolume3D, (REAL)0, (REAL)1, (REAL).1);
 
 void se_SoundMenu(){
     int oldUsePlaylist = usePlaylist;

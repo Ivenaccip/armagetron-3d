@@ -68,6 +68,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include <stdlib.h>
 #include <fstream>
 #include <memory>
+#include <atomic>
 
 #ifndef DEDICATED
 #define DONTDOIT
@@ -4809,12 +4810,19 @@ void gCycle::ReadVertical3D( Game::CycleSync const & sync )
 }
 
 #ifndef DEDICATED
+// 3D fork: true while the countdown runs. The engines only idle then, so the start of a
+// round is not a wall of noise. Written by sg_SynthMusicFrame every frame; read by
+// SoundMix in the audio thread
+static std::atomic< bool > sg_enginesIdle3D( false );
+
 // 3D fork: every frame, tells the synthesized music what the cycle you watch is
 // doing. Faster than the speed cycles settle at, the music gets brighter; on a
 // boost strip it opens all the way; in the air the kick and the bass drop out;
 // upside down everything sounds muffled.
 static void sg_SynthMusicFrame()
 {
+    sg_enginesIdle3D = se_GameTime() < 0;
+
     // a new song for every match, with the seed of the procedural arena when there is one.
     // The first frame composes the first song. On a client of a network game no match
     // starts here, so that song stays
@@ -6287,7 +6295,8 @@ void gCycle::SoundMix(Sint16 *dest,unsigned int len,
 
         if (engine)
         {
-            REAL const engineVolume = 0.3;
+            // 3D fork: ENGINE_VOLUME_3D, and only a third of it while the countdown runs
+            REAL const engineVolume = 0.3 * se_EngineVolume3D() * ( sg_enginesIdle3D ? .3 : 1 );
 
             REAL const dopplerPitchAdjusted = sg_speedCycleSoundMach*dopplerPitch/sg_speedCycleSound;
             REAL const dopplerFactor = dopplerPitchAdjusted > 0 ? 1 + dopplerPitchAdjusted : 1/(1 - dopplerPitchAdjusted);

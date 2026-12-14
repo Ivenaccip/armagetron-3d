@@ -196,6 +196,9 @@ void se_SynthMusicState( float intensity, bool airborne, bool inverted );
 //! thread, not from an audio callback.
 void se_SynthMusicNewSong( unsigned int seed );
 
+//! 3D fork: how loud the cycle engines are, as a share of the old volume (ENGINE_VOLUME_3D)
+REAL se_EngineVolume3D();
+
 #endif
 
 
