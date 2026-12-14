@@ -184,6 +184,11 @@ private:
     eSoundMixer();
 };
 
+//! 3D fork: tells the synthesized music (MUSIC_SYNTH_3D) what the watched cycle is doing.
+//! intensity 0..1 opens the filters and brings in the arpeggio, airborne drops the
+//! kick and the bass, inverted muffles everything. Call it every frame.
+void se_SynthMusicState( float intensity, bool airborne, bool inverted );
+
 #endif
 
 

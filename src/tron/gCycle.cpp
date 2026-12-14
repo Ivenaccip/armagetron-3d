@@ -4808,6 +4808,51 @@ void gCycle::ReadVertical3D( Game::CycleSync const & sync )
     z = z3d_ + sg_cycleCameraHeight3D;
 }
 
+#ifndef DEDICATED
+// 3D fork: every frame, tells the synthesized music what the cycle you watch is
+// doing. Faster than the speed cycles settle at, the music gets brighter; on a
+// boost strip it opens all the way; in the air the kick and the bass drop out;
+// upside down everything sounds muffled.
+static void sg_SynthMusicFrame()
+{
+    gCycle const * cycle = NULL;
+    eGrid * grid = eGrid::CurrentGrid();
+    if ( grid )
+    {
+        tList< eCamera > const & cameras = grid->Cameras();
+        for ( int i = 0; i < cameras.Len() && !cycle; ++i )
+        {
+            if ( cameras( i ) )
+            {
+                cycle = dynamic_cast< gCycle const * >( cameras( i )->Center() );
+            }
+        }
+    }
+
+    REAL intensity = 0;
+    bool airborne = false;
+    bool inverted = false;
+    if ( cycle && cycle->Alive() )
+    {
+        REAL base = gCycleMovement::BaseSpeed3D();
+        if ( base > 0 )
+        {
+            intensity = ( cycle->Speed() / base - 1 ) / .8;
+        }
+        if ( cycle->BoostAcceleration3D() > 0 )
+        {
+            intensity = 1;
+        }
+        inverted = cycle->Inverted3D();
+        airborne = cycle->Airborne3D() && !inverted;
+    }
+    intensity = intensity < 0 ? 0 : ( intensity > 1 ? 1 : intensity );
+    se_SynthMusicState( intensity, airborne, inverted );
+}
+
+static rPerFrameTask sg_synthMusicFrame( &sg_SynthMusicFrame );
+#endif
+
 // client side bugfix: network sync messages get actually used
 static nVersionFeature sg_SyncsAreUsed( 5 );
 

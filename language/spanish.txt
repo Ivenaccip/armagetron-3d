@@ -1546,6 +1546,13 @@ sound_menu_quality_medium_help La salida del sonido será de 16 bits 22050 Hz ste
 sound_menu_quality_high_text  Alta
 sound_menu_quality_high_help  La salida del sonido será de 16 bits 44100 Hz stereo.
 
+sound_menu_synth_text         Música sintetizada
+sound_menu_synth_help         En las rondas suena música propia del juego, hecha por un sintetizador. Reacciona a la moto que ves: más brillante cuando vas rápido, se corta el ritmo cuando saltas y suena ahogada cuando vas de cabeza. Apagada: la lista de canciones.
+sound_menu_synth_off_text     No
+sound_menu_synth_off_help     En las rondas suena la lista de canciones.
+sound_menu_synth_on_text      Sí
+sound_menu_synth_on_help      En las rondas suena el sintetizador del juego.
+
 sound_menu_buffer_text        Tamaño del buffer:
 sound_menu_buffer_help        Elije el tamaño del buffer.
 

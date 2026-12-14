@@ -104,6 +104,9 @@ void fill_audio_core(void *udata, Sint16 *stream, int len)
     for(i=se_globalPlayers.Len()-1;i>=0;i--)
         se_globalPlayers(i)->Mix(stream,len,0,1,1);
 
+    // 3D fork: synthesized music (defined in eSoundMixer.cpp, which includes this file)
+    se_SynthMix(stream,len);
+
     if (real_sound_sources > sound_sources)
         loudness_thresh = .5f*(next_loudness_audible + min_loudness_audible);
     else if (real_sound_sources < sound_sources)

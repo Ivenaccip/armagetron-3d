@@ -241,6 +241,87 @@ static int se_Wrap_SDL_InitSubSystem()
 
 int se_mixerFrequency = 1;
 
+// 3D fork: synthesized music (see eSynth.h). During rounds it plays instead of
+// the in-game playlist, mixed in by the same callback as the cycle engines.
+#include "eSynth.h"
+#include <vector>
+
+static bool se_synthMusic = true;
+static tConfItem< bool > se_synthMusicConf( "MUSIC_SYNTH_3D", se_synthMusic );
+static float se_synthMusicVolume = .7f;
+static tConfItem< float > se_synthMusicVolumeConf( "MUSIC_SYNTH_VOLUME_3D", se_synthMusicVolume );
+
+static eSynth & se_Synth()
+{
+    // never destroyed, so the audio callback can't meet a deleted synthesizer while the game exits
+    static eSynth * synth = new eSynth;
+    return *synth;
+}
+
+#ifdef HAVE_LIBSDL_MIXER
+static bool se_SynthMusicOn()
+{
+    return se_synthMusic && musicActive == 1;
+}
+#endif
+
+void se_SynthMusicState( float intensity, bool airborne, bool inverted )
+{
+    eSynth & synth = se_Synth();
+    synth.SetIntensity( intensity );
+    synth.SetAirborne( airborne );
+    synth.SetInverted( inverted );
+}
+
+#ifndef DEDICATED
+static int se_mixerChannels = 2;
+
+static inline Sint16 se_SynthAdd( Sint16 sample, float add )
+{
+    int sum = sample + static_cast< int >( add );
+    return static_cast< Sint16 >( sum > 32767 ? 32767 : ( sum < -32768 ? -32768 : sum ) );
+}
+
+// called from the audio callback: adds the synthesizer to the mixed sound
+static void se_SynthMix( Sint16 * stream, int len )
+{
+    int channels = se_mixerChannels > 0 ? se_mixerChannels : 2;
+    int frames = len / ( 2 * channels );
+    if ( frames <= 0 )
+    {
+        return;
+    }
+
+    eSynth & synth = se_Synth();
+    synth.SetSampleRate( se_mixerFrequency > 1 ? se_mixerFrequency : 22050 );
+
+    static std::vector< float > left, right;
+    if ( static_cast< int >( left.size() ) < frames )
+    {
+        left.resize( frames );
+        right.resize( frames );
+    }
+    if ( !synth.Render( &left[0], &right[0], frames ) )
+    {
+        return;
+    }
+
+    for ( int i = 0; i < frames; ++i )
+    {
+        Sint16 * frame = stream + i * channels;
+        if ( channels == 1 )
+        {
+            frame[0] = se_SynthAdd( frame[0], ( left[i] + right[i] ) * 16383.f );
+        }
+        else
+        {
+            frame[0] = se_SynthAdd( frame[0], left[i] * 32767.f );
+            frame[1] = se_SynthAdd( frame[1], right[i] * 32767.f );
+        }
+    }
+}
+#endif
+
 // I'm going to hell for this
 #include "eSound.cpp"
 
@@ -294,6 +375,9 @@ void eSoundMixer::Init() {
         int c;
         Uint16 b;
         Mix_QuerySpec(&se_mixerFrequency,&b,&c);
+#ifndef DEDICATED
+        se_mixerChannels = c; // 3D fork: the synthesizer writes into this many channels
+#endif
         //std::cout << "SDL_Mixer initialized with " << c << " channels.\n";
     } else {
         //std::cout << "Couldn't initialize SDL_Mixer, disabling sound.  I'm very sorry about that, I'll try to do better next time.\n";
@@ -393,6 +477,16 @@ void eSoundMixer::SetMode(MusicMode newMode) {
 #ifdef HAVE_LIBSDL_MIXER
     m_Mode = newMode;
     m_isDirty = true;
+
+    // 3D fork: the synthesizer plays while in a game (it only sets flags, safe from callbacks)
+    if ( newMode == GRID_TRACK && se_SynthMusicOn() )
+    {
+        se_Synth().Play();
+    }
+    else if ( newMode != GRID_TRACK )
+    {
+        se_Synth().Stop();
+    }
 #endif // DEDICATED
 }
 
@@ -504,6 +598,16 @@ void eSoundMixer::Update() {
     if (!m_active) return;
     // Stubbed my french fry
 
+    // 3D fork: volume of the synthesized music; switching it off stops it
+    if ( se_SynthMusicOn() )
+    {
+        se_Synth().SetVolume( se_synthMusicVolume * musicVolume / 64.f );
+    }
+    else
+    {
+        se_Synth().Stop();
+    }
+
     // First we'll update all the channels
     for(int i=0; i<eChannel::numChannels; i++) {
         if( m_Channels[i].IsDelayed() ) {
@@ -530,7 +634,14 @@ void eSoundMixer::Update() {
                 m_isDirty = false;
                 break;
             case GRID_TRACK:
-                if(m_GuiTrack->IsPlaying()) {
+                if ( se_SynthMusicOn() ) {
+                    // 3D fork: the synthesizer plays instead of the playlist
+                    if ( m_GuiTrack->IsPlaying() ) {
+                        m_GuiTrack->FadeOut();
+                    } else if ( m_TitleTrack->IsPlaying() ) {
+                        m_TitleTrack->FadeOut();
+                    }
+                } else if(m_GuiTrack->IsPlaying()) {
                     m_GuiTrack->FadeOut();
                     m_GameTrack->SetDirty();
                     m_GameTrack->Update();
@@ -666,6 +777,23 @@ static uSelectEntry<int> bb(bm_men,
 static uMenuItemString bc(&Sound_menu, "$sound_customplaylist_text",
                           "$sound_customplaylist_help",
                           customPlaylist, 255);
+
+// 3D fork: synthesized music during rounds
+static uMenuItemSelection<bool> se_synthMusicMenu
+(&Sound_menu,
+ "$sound_menu_synth_text",
+ "$sound_menu_synth_help",
+ se_synthMusic);
+
+static uSelectEntry<bool> se_synthMusicMenuOff(se_synthMusicMenu,
+                                                "$sound_menu_synth_off_text",
+                                                "$sound_menu_synth_off_help",
+                                                false);
+
+static uSelectEntry<bool> se_synthMusicMenuOn(se_synthMusicMenu,
+                                               "$sound_menu_synth_on_text",
+                                               "$sound_menu_synth_on_help",
+                                               true);
 
 void se_SoundMenu(){
     int oldUsePlaylist = usePlaylist;

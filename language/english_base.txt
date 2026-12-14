@@ -144,6 +144,8 @@ hud_3d_radar_range_help		3D: how far the radar of the cabina HUD reaches, in are
 hud_3d_radar_rotate_help	3D: 1 makes the radar of the cabina HUD turn smoothly with the player; 0 keeps it fixed like the classic map, with the player's arrow turning
 floor_alpha_3d_help		3D: how strongly the floor is drawn on arenas with platforms (1: as on flat arenas)
 terrain_fade_under_help		3D: platforms over you or your camera fade away so they don't hide what is around you (0: off)
+music_synth_3d_help		3D: 1 plays the built-in synthesizer during rounds instead of the music playlist
+music_synth_volume_3d_help	3D: volume of the built-in synthesizer, multiplied by MUSIC_VOLUME (0..1.5)
 hud3d_speed			speed
 hud3d_rubber			Rubber
 hud3d_nitro			Nitro
@@ -1024,6 +1026,13 @@ sound_playlistcustom_text Custom
 sound_playlistcustom_help Use your own playlist
 sound_customplaylist_text Custom Playlist
 sound_customplaylist_help Complete path to custom playlist
+
+sound_menu_synth_text Synthesized music
+sound_menu_synth_help During rounds the game plays its own music, made by a built-in synthesizer. It reacts to the cycle you watch: brighter when fast, a break while jumping, muffled upside down. Off: the music playlist.
+sound_menu_synth_off_text Off
+sound_menu_synth_off_help Play the music playlist during rounds.
+sound_menu_synth_on_text On
+sound_menu_synth_on_help Play the built-in synthesizer during rounds.
 
 #********************************************
 #********************************************
