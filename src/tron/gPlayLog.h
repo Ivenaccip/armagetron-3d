@@ -31,8 +31,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // 3D fork: game diary. Writes one JSON object per line to
 // <var dir>/partidas/YYYY-MM-DD.jsonl: round starts and ends, deaths, the
 // actions of the logged cycles (turns, brake, jumps) and a snapshot of each
-// logged cycle ten times a second (position, height, speed, rubber, nitro and
-// 16 rays measuring the distance to the nearest wall around it).
+// logged cycle ten times a second (position, height, speed, rubber, nitro,
+// 16 rays measuring the distance to the nearest wall around it and "obs", the
+// list of numbers a bot sees, from gObserve).
 //
 // PLAYER_LOG (default on) logs the local human players; PLAYER_LOG_BOTS also
 // logs the AI players (useful on a headless server to collect data fast).

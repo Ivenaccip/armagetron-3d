@@ -50,6 +50,7 @@ class eTempEdge;
 class gJoystick;
 class eSoundPlayer;
 struct gPredictPositionData;
+struct gPath3D;
 
 // minimum time between two cycle turns
 extern REAL sg_delayCycle;
@@ -386,6 +387,10 @@ public:
     };
     //! predicts a jump from the given position; checkWalls also looks for walls in the way (slower)
     void PredictJump3D( JumpPrediction3D & prediction, eCoord const & start, bool checkWalls ) const;
+    //! the heights the cycle would have driving straight on from where it is along dir (unit
+    //! length), up to range: it follows the terrain like the cycle does, up and down ramps and
+    //! off edges down to what is below (for what the bots see, gObserve)
+    void PathProfile3D( eCoord const & dir, REAL range, gPath3D & path ) const;
 
 #ifdef POWERPAK_DEB
     virtual void PPDisplay();
@@ -428,6 +433,7 @@ private:
     void FinishDrift3D();           //!< ends the diagonal: turns the rest of the way and boosts
     mutable REAL edgeTestZ3d_ = -1E+20; //!< height used for wall tests while predicting a jump (-1E+20: current height)
     friend class gJumpSensor3D;
+    friend class gPathSensor3D;
     void RenderJumpPreview3D( const eCamera * cam );     //!< draws the predicted jump while aiming
     void UpdateVertical3D( REAL time ); //!< moves the cycle vertically after it moved on the plane
     // 3D fork: special pieces of track

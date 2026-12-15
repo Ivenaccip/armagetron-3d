@@ -28,7 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gPlayLog.h"
 
 #include "gCycle.h"
-#include "gSensor.h"
+#include "gObserve.h"
 #include "gAIBase.h"
 #include "gGame.h"
 #include "gArena.h"
@@ -61,15 +61,11 @@ static tSettingItem< bool > sg_playerLogBotsConf( "PLAYER_LOG_BOTS", sg_playerLo
 static REAL sg_playerLogInterval = .1;
 static tSettingItem< REAL > sg_playerLogIntervalConf( "PLAYER_LOG_INTERVAL", sg_playerLogInterval );
 
-// how far the rays look
-static REAL sg_playerLogRayRange = 150;
-static tSettingItem< REAL > sg_playerLogRayRangeConf( "PLAYER_LOG_RAY_RANGE", sg_playerLogRayRange );
-
-// number of rays around the cycle (the first one points forward, then counterclockwise)
-static const int sg_playerLogRays = 16;
-
 // version of the line format, raise it when fields change meaning
-static const int sg_playerLogFormat = 2;   // 2: trampas, equipos, equipo, aliado
+// 2: trampas, equipos, equipo, aliado
+// 3: the rays come from gObserve (they follow the terrain; type v: void) and every
+//    snapshot carries "obs", the list of numbers a bot sees
+static const int sg_playerLogFormat = 3;
 
 namespace
 {
@@ -210,18 +206,6 @@ namespace
         return text;
     }
 
-    char RayType( gSensorWallType type )
-    {
-        switch ( type )
-        {
-        case gSENSOR_SELF:     return 'p'; // propia
-        case gSENSOR_TEAMMATE: return 'c'; // compañero
-        case gSENSOR_ENEMY:    return 'e'; // enemigo
-        case gSENSOR_RIM:      return 'b'; // borde de la arena
-        default:               return '-'; // nada a la vista
-        }
-    }
-
     void Snapshot( gCycle * cycle, REAL time )
     {
         std::ostringstream line;
@@ -247,21 +231,22 @@ namespace
              << ",\"aire\":" << ( cycle->Airborne3D() ? 1 : 0 )
              << ",\"derrape\":" << ( cycle->Drifting3D() ? 1 : 0 );
 
-        // rays: distance to the nearest wall the cycle could crash into
+        // what a bot would see (gObserve): the rays in map units and the whole list
+        static gObserve::Result seen;
+        gObserve::Observe( cycle, time, seen );
         std::string types;
         line << ",\"rayos\":[";
-        REAL range = sg_playerLogRayRange;
-        for ( int i = 0; i < sg_playerLogRays; ++i )
+        for ( int i = 0; i < gObserve::Rays; ++i )
         {
-            REAL angle = 2 * M_PI * i / sg_playerLogRays;
-            eCoord rayDir = dir.Turn( eCoord( cos( angle ), sin( angle ) ) );
-            gSensor sensor( cycle, pos, rayDir );
-            sensor.detect( range );
-            REAL hit = sensor.ehit ? sensor.hit : range;
-            line << ( i ? "," : "" ) << Number( hit, 2 );
-            types += sensor.ehit ? RayType( sensor.type ) : '-';
+            line << ( i ? "," : "" ) << Number( seen.rayDistance[i], 2 );
+            types += seen.rayType[i];
         }
-        line << "],\"tipos\":\"" << types << "\"}";
+        line << "],\"tipos\":\"" << types << "\",\"obs\":[";
+        for ( int i = 0; i < gObserve::Size; ++i )
+        {
+            line << ( i ? "," : "" ) << Number( seen.values[i] );
+        }
+        line << "]}";
         Write( line.str() );
     }
 }
@@ -347,9 +332,21 @@ static void sg_EnsureRound()
          << ",\"derrape\":" << ( sg_CycleDriftEnabled() ? "true" : "false" )
          << ",\"inercia\":" << ( sg_CycleSlopeEnabled() ? "true" : "false" )
          << ",\"intervalo\":" << Number( sg_playerLogInterval )
-         << ",\"rayos\":" << sg_playerLogRays
-         << ",\"alcance_rayos\":" << Number( sg_playerLogRayRange, 1 )
-         << "}";
+         << ",\"rayos\":" << gObserve::Rays
+         << ",\"alcance_rayos\":" << Number( gObserve::RayRange, 1 )
+         << ",\"obs\":" << gObserve::Size;
+    // names of the numbers in "obs" and of the bots' actions, so the diary explains itself
+    line << ",\"nombres_obs\":[";
+    for ( int i = 0; i < gObserve::Size; ++i )
+    {
+        line << ( i ? "," : "" ) << Quote( gObserve::Name( i ) );
+    }
+    line << "],\"acciones\":[";
+    for ( int i = 0; i < gObserve::ActionCount; ++i )
+    {
+        line << ( i ? "," : "" ) << Quote( gObserve::ActionName( i ) );
+    }
+    line << "]}";
     Write( line.str(), true );
 }
 

@@ -53,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gWall.h"
 #include "eTerrain.h"
 #include "gPlayLog.h"
+#include "gObserve.h"
 #include "nKrawall.h"
 #include "gAIBase.h"
 #include "eDebugLine.h"
@@ -66,6 +67,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "tMath.h"
 #include <stdlib.h>
+#include <algorithm>
 #include <fstream>
 #include <memory>
 #include <atomic>
@@ -4556,6 +4558,121 @@ void gCycle::PredictJump3D( JumpPrediction3D & p, eCoord const & start, bool che
             p.hitPos = start + dir * sensor.hit;
             p.hitZ = sensor.FlightZ( sensor.hit );
         }
+    }
+}
+
+void gCycle::PathProfile3D( eCoord const & dir, REAL range, gPath3D & path ) const
+{
+    eTerrain const & terrain = eTerrain::Current();
+    terrain.SetTime( lastTime );
+    path.Reset( pos, dir, range );
+
+    if ( terrain.IsFlat() )
+    {
+        path.Add( 0, range, 0, 0, 0 );
+        return;
+    }
+
+    if ( Inverted3D() )
+    {
+        // upside down under a deck (or falling up to one): what counts is the height it hangs at
+        path.Add( 0, range, 0, 0, z3d_ );
+        return;
+    }
+
+    REAL d = 0;
+    REAL z = z3d_;
+    int support = support3d_;
+
+    if ( vertical_.airborne )
+    {
+        // flying: follow the parabola in short pieces until it lands
+        REAL speed = Speed() > 1 ? Speed() : 1;
+        REAL const piece = 2;
+        bool landed = false;
+        while ( d < range && !landed )
+        {
+            REAL d1 = d + piece < range ? d + piece : range;
+            REAL time = lastTime + d1 / speed;
+            REAL z1 = vertical_.FlightZ( time, sg_cycleGravity3D );
+            int index;
+            REAL below = terrain.Support( pos + dir * d1, z > z1 ? z : z1, index );
+            if ( z1 <= below && vertical_.FlightVZ( time, sg_cycleGravity3D ) <= 0 )
+            {
+                z1 = below;
+                support = index;
+                landed = true;
+            }
+            path.Add( d, d1, 0, 0, REAL( .5 ) * ( z + z1 ) );
+            if ( z1 < -sg_voidDepth3D )
+            {
+                // falls through a hole into the void
+                path.voidAt = d1;
+                path.end = d1;
+                return;
+            }
+            z = z1;
+            d = d1;
+        }
+        if ( d >= range )
+        {
+            return;
+        }
+    }
+
+    // on the ground or a surface: the height only changes where the path crosses the edge
+    // of a surface; in between it follows the plane it is on (like UpdateVertical3D)
+    static std::vector< REAL > crossings;
+    crossings.clear();
+    eCoord p0 = pos + dir * d, p1 = pos + dir * range;
+    for ( int i = terrain.SurfaceCount() - 1; i >= 0; --i )
+    {
+        terrain.Surface( i ).Crossings( p0, p1, crossings );
+    }
+    std::sort( crossings.begin(), crossings.end() );
+    crossings.push_back( 1 );
+
+    REAL const d0 = d, span = range - d;
+    for ( REAL t: crossings )
+    {
+        REAL d1 = d0 + t * span;
+        if ( d1 > range )
+        {
+            d1 = range;
+        }
+        if ( d1 <= d + REAL( .001 ) && d1 < range )
+        {
+            continue; // the same edge twice, or one right at the start
+        }
+
+        REAL a = 0, b = 0, c = 0;
+        if ( support >= 0 )
+        {
+            eTerrainSurface const & surface = terrain.Surface( support );
+            a = surface.A();
+            b = surface.B();
+            c = surface.C();
+        }
+        path.Add( d, d1, a, b, c );
+        if ( d1 >= range )
+        {
+            break;
+        }
+
+        // just past the edge: does it stay on a surface, go on to another one or drive off?
+        // (driving off, it lands on whatever is below; the flight in between is left out)
+        eCoord p = pos + dir * ( d1 + REAL( .01 ) );
+        REAL follow = a * p.x + b * p.y + c;
+        int index;
+        REAL next = terrain.Support( p, follow + sg_cycleStep3D, index );
+        if ( next < -sg_voidDepth3D )
+        {
+            path.voidAt = d1;
+            path.end = d1;
+            return;
+        }
+        support = index;
+        d = d1;
     }
 }
 
