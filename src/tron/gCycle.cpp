@@ -373,6 +373,8 @@ static void sg_RenderEnemyRing3D( eCamera const & camera )
     REAL ringZ = me->Inverted3D() ? myZ + sg_CycleHeight3D() - .08f : myZ + .08f;
     REAL ringAlpha = 0;
 
+    // leave the state as it was: the HUD comes next, and some of its arcs would be culled
+    glPushAttrib( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_LINE_BIT | GL_CURRENT_BIT );
     glDisable( GL_TEXTURE_2D );
     glDisable( GL_LIGHTING );
     glDisable( GL_CULL_FACE );
@@ -441,9 +443,7 @@ static void sg_RenderEnemyRing3D( eCamera const & camera )
         glLineWidth( 1 );
     }
 
-    glEnable( GL_DEPTH_TEST );
-    glDepthMask( GL_TRUE );
-    glEnable( GL_CULL_FACE );
+    glPopAttrib();
 }
 
 static struct sg_EnemyRingRegistration3D

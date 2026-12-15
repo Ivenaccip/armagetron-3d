@@ -462,6 +462,8 @@ static void se_RenderZones3D( eCamera const * cam )
     REAL t = se_GameTime();
     REAL const pi = 3.14159265f;
 
+    // leave the state as it was for whatever is drawn next
+    glPushAttrib( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_LINE_BIT | GL_CURRENT_BIT );
     glDisable( GL_TEXTURE_2D );
     glDisable( GL_LIGHTING );
     glDisable( GL_CULL_FACE );
@@ -648,8 +650,7 @@ static void se_RenderZones3D( eCamera const * cam )
         }
     }
 
-    glDepthMask( GL_TRUE );
-    glEnable( GL_CULL_FACE );
+    glPopAttrib();
 }
 
 static void se_RenderTerrain( eCamera const * cam )
