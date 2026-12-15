@@ -463,5 +463,15 @@ bool sg_CycleSlopeEnabled();
 //! switches slope inertia on or off for the coming rounds (3D fork, game menu)
 void sg_ApplyCycleSlope( bool slope );
 
+// 3D fork: help to find the enemies. Far away, an arrow on the edge of the screen (or a mark
+// over them while they are on it) and a wedge on a ring around your cycle; closer, only the
+// wedge; very close, nothing: by then you see them.
+//! true if other is alive and on another team than me
+bool sg_IsEnemy3D( gCycle const * me, gCycle const * other );
+//! how much of the arrow or mark to show for an enemy that far away (0..1)
+REAL sg_EnemyArrowsAlpha3D( REAL distance );
+//! how much of the ring wedge to show for an enemy that far away (0..1)
+REAL sg_EnemyRingAlpha3D( REAL distance );
+
 #endif
 

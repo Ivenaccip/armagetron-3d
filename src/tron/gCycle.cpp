@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gSensor.h"
 #include "gJoystick.h"
 #include "ePlayer.h"
+#include "eCamera.h"
 
 #include "eSoundMixer.h"
 #include "eSound.h"
@@ -313,6 +314,143 @@ static nSettingItem<REAL> sg_zoneBoostMax3DConf( "ZONE_BOOST_MAX_3D", sg_zoneBoo
 static const REAL sg_rollTime3D = .3;
 // upward speed a cycle gets when gravity turns around under a deck
 static const REAL sg_invertPush3D = 3;
+
+// 3D fork: help to find the enemies (see gCycle.h). Distances in world units, in 3D.
+static bool sg_enemyHelp3D = true;
+static tSettingItem<bool> sg_enemyHelp3DConf( "HUD_ENEMY_HELP_3D", sg_enemyHelp3D );
+static REAL sg_enemyArrowsFrom3D = 40;  // arrows and marks only for enemies farther than this
+static tSettingItem<REAL> sg_enemyArrowsFrom3DConf( "ENEMY_ARROWS_FROM_3D", sg_enemyArrowsFrom3D );
+static REAL sg_enemyRingFrom3D = 12;    // ring wedges only for enemies farther than this
+static tSettingItem<REAL> sg_enemyRingFrom3DConf( "ENEMY_RING_FROM_3D", sg_enemyRingFrom3D );
+
+// 1 beyond 'from', fading to 0 over the last fifth of the way in
+static REAL sg_FadeBeyond3D( REAL distance, REAL from )
+{
+    if ( from <= 0 )
+    {
+        return 1;
+    }
+    REAL inner = from * .8f;
+    return distance >= from ? 1 : ( distance <= inner ? 0 : ( distance - inner ) / ( from - inner ) );
+}
+
+bool sg_IsEnemy3D( gCycle const * me, gCycle const * other )
+{
+    if ( !me || !other || other == me || !other->Alive() )
+    {
+        return false;
+    }
+    ePlayerNetID * a = me->Player(), * b = other->Player();
+    return a && b && a->CurrentTeam() != b->CurrentTeam();
+}
+
+REAL sg_EnemyArrowsAlpha3D( REAL distance )
+{
+    return sg_enemyHelp3D ? sg_FadeBeyond3D( distance, sg_enemyArrowsFrom3D ) : 0;
+}
+
+REAL sg_EnemyRingAlpha3D( REAL distance )
+{
+    return sg_enemyHelp3D ? sg_FadeBeyond3D( distance, sg_enemyRingFrom3D ) : 0;
+}
+
+#ifndef DEDICATED
+// the ring on the floor around the cycle a camera follows, with a wedge pointing to each
+// enemy: bigger and brighter the closer it is (until it is too close and the wedge goes),
+// with a chevron standing up when the enemy is on a floor above or below
+static void sg_RenderEnemyRing3D( eCamera const & camera )
+{
+    gCycle * me = dynamic_cast< gCycle * >( static_cast< eGameObject * >( camera.Center() ) );
+    if ( !sg_enemyHelp3D || !me || !me->Alive() || eTerrain::Current().IsFlat() )
+    {
+        return;
+    }
+
+    REAL const radius = 3.6f, pi = 3.14159265f;
+    eCoord mp = me->Position();
+    REAL myZ = me->Z3D();
+    // upside down, the ring lies against the underside of the deck
+    REAL ringZ = me->Inverted3D() ? myZ + sg_CycleHeight3D() - .08f : myZ + .08f;
+    REAL ringAlpha = 0;
+
+    glDisable( GL_TEXTURE_2D );
+    glDisable( GL_LIGHTING );
+    glDisable( GL_CULL_FACE );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    glDepthMask( GL_FALSE );
+    // a guide, not part of the world: a deck the cycle is about to go under must not hide it
+    glDisable( GL_DEPTH_TEST );
+
+    for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+    {
+        gCycle * other = dynamic_cast< gCycle * >( se_PlayerNetIDs( i )->Object() );
+        if ( !sg_IsEnemy3D( me, other ) )
+        {
+            continue;
+        }
+        eCoord to = other->Position() - mp;
+        REAL flat = to.Norm();
+        REAL dz = other->Z3D() - myZ;
+        REAL distance = sqrt( flat * flat + dz * dz );
+        REAL alpha = sg_EnemyRingAlpha3D( distance );
+        if ( alpha <= 0 || flat < .1f )
+        {
+            continue;
+        }
+        ringAlpha = alpha > ringAlpha ? alpha : ringAlpha;
+
+        eCoord u = to * ( 1 / flat ), v = u.Turn( 0, 1 );
+        REAL near = distance < 25 ? 1 : ( distance < 60 ? .65f : .35f );
+        REAL length = .9f + 1.1f * near, width = .5f + .5f * near;
+        eCoord tip = mp + u * ( radius + length ), base = mp + u * radius;
+        gRealColor const & c = other->color_;
+        glColor4f( c.r_, c.g_, c.b_, ( .4f + .55f * near ) * alpha );
+        glBegin( GL_TRIANGLES );
+        glVertex3f( tip.x, tip.y, ringZ );
+        glVertex3f( base.x + v.x * width, base.y + v.y * width, ringZ );
+        glVertex3f( base.x - v.x * width, base.y - v.y * width, ringZ );
+        glEnd();
+
+        if ( fabs( dz ) > 1.5f )
+        {
+            // on another floor: a chevron standing up over the wedge, pointing up or down
+            REAL up = dz > 0 ? 1 : -1, h = .7f, h0 = ringZ + .5f;
+            eCoord m = mp + u * ( radius + length * .4f );
+            glLineWidth( 4 );
+            glBegin( GL_LINE_STRIP );
+            glVertex3f( m.x - v.x * .45f, m.y - v.y * .45f, h0 + ( up > 0 ? 0 : h ) );
+            glVertex3f( m.x, m.y, h0 + ( up > 0 ? h : 0 ) );
+            glVertex3f( m.x + v.x * .45f, m.y + v.y * .45f, h0 + ( up > 0 ? 0 : h ) );
+            glEnd();
+            glLineWidth( 1 );
+        }
+    }
+
+    if ( ringAlpha > 0 )
+    {
+        glColor4f( 1, 1, 1, .35f * ringAlpha );
+        glLineWidth( 2 );
+        glBegin( GL_LINE_LOOP );
+        for ( int j = 0; j < 48; ++j )
+        {
+            REAL q = 2 * pi * j / 48;
+            glVertex3f( mp.x + radius * cos( q ), mp.y + radius * sin( q ), ringZ - .02f );
+        }
+        glEnd();
+        glLineWidth( 1 );
+    }
+
+    glEnable( GL_DEPTH_TEST );
+    glDepthMask( GL_TRUE );
+    glEnable( GL_CULL_FACE );
+}
+
+static struct sg_EnemyRingRegistration3D
+{
+    sg_EnemyRingRegistration3D() { eCamera::s_worldOverlay3D = sg_RenderEnemyRing3D; }
+} sg_enemyRingRegistration3D;
+#endif
 
 bool sg_CycleSlopeEnabled()
 {

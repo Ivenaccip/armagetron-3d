@@ -99,6 +99,7 @@ public:
 
     void Render(); //!< Renders the cockpit
     void RenderCabina3D(REAL top); //!< 3D fork: renders the cabina HUD
+    void RenderEnemyArrows3D(REAL top); //!< 3D fork: marks over far enemies, arrows on the edge for those off the screen
     REAL m_Top3D = .5; //!< 3D fork: top edge of the visible area
     REAL m_radarUp = 0;          //!< 3D fork: eased angle of the radar's up direction
     REAL m_radarArrow = 0;       //!< 3D fork: eased angle of the player's arrow

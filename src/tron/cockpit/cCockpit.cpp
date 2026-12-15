@@ -56,6 +56,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gWall.h"
 #include "tLocale.h"
 #include <sstream>
+#include <algorithm>
+#include <vector>
 
 #include <time.h>
 
@@ -857,6 +859,187 @@ static tString hud3d_Colored( char const * color, int value )
     return tString( s.str().c_str() );
 }
 
+
+// HUD coordinates of a window pixel, through the current (HUD) matrices
+static void hud3d_FromPixel( double px, double py, REAL & x, REAL & y )
+{
+    GLdouble model[16], proj[16], ox, oy, oz;
+    GLint vp[4];
+    glGetDoublev( GL_MODELVIEW_MATRIX, model );
+    glGetDoublev( GL_PROJECTION_MATRIX, proj );
+    glGetIntegerv( GL_VIEWPORT, vp );
+    gluUnProject( px, py, 0, model, proj, vp, &ox, &oy, &oz );
+    x = ox;
+    y = oy;
+}
+
+// a filled triangle pointing along angle
+static void hud3d_Triangle( REAL x, REAL y, REAL size, REAL angle )
+{
+    glDisable( GL_TEXTURE_2D );
+    REAL c = cos( angle ), s = sin( angle );
+    glBegin( GL_TRIANGLES );
+    glVertex2f( x + size * c, y + size * s );
+    glVertex2f( x - size * .6 * c - size * .7 * s, y - size * .6 * s + size * .7 * c );
+    glVertex2f( x - size * .6 * c + size * .7 * s, y - size * .6 * s - size * .7 * c );
+    glEnd();
+}
+
+void cCockpit::RenderEnemyArrows3D( REAL top )
+{
+    gCycle * cycle = m_FocusCycle;
+    if ( !cycle || !cycle->Alive() || !m_Player || !m_Player->cam || eTerrain::Current().IsFlat() )
+    {
+        return;
+    }
+    eCamera * cam = m_Player->cam;
+    REAL const bottom = -1, cy = ( top + bottom ) / 2;
+    // on the screen: everything inside this box gets a mark over it
+    REAL const boxX = .9, boxY = ( top - bottom ) / 2 * .82;
+    // off it: arrows ride an oval that keeps clear of the radar and the dial
+    REAL const ovalX = .8, ovalUp = ( top - cy ) * .62, ovalDown = ( cy - bottom ) * .5;
+
+    struct Arrow { REAL a, alpha, dist, dz; gRealColor color; int count; };
+    std::vector< Arrow > arrows;
+    struct Mark { REAL x, y, alpha, dist; gRealColor color; int count; };
+    std::vector< Mark > marks;
+
+    for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+    {
+        gCycle * other = dynamic_cast< gCycle * >( se_PlayerNetIDs( i )->Object() );
+        if ( !sg_IsEnemy3D( cycle, other ) )
+        {
+            continue;
+        }
+        eCoord p = other->Position();
+        REAL dz = other->Z3D() - cycle->Z3D();
+        REAL flat = ( p - cycle->Position() ).Norm();
+        REAL dist = sqrt( flat * flat + dz * dz );
+        REAL alpha = sg_EnemyArrowsAlpha3D( dist );
+        if ( alpha <= 0 )
+        {
+            continue;
+        }
+
+        double px, py;
+        bool front = cam->ProjectToScreen3D( p.x, p.y, other->Z3D() + 1.6, px, py );
+        REAL x, y;
+        hud3d_FromPixel( px, py, x, y );
+        if ( front && fabs( x ) < boxX && fabs( y - cy ) < boxY )
+        {
+            // on the screen, maybe behind something: a mark over it with the distance;
+            // enemies close together on the screen share one
+            bool merged = false;
+            for ( auto & m: marks )
+            {
+                if ( fabs( m.x - x ) < .09 && fabs( m.y - y ) < .06 )
+                {
+                    m.count++;
+                    m.alpha = alpha > m.alpha ? alpha : m.alpha;
+                    if ( dist < m.dist )
+                    {
+                        m.x = x; m.y = y; m.dist = dist; m.color = other->color_;
+                    }
+                    merged = true;
+                    break;
+                }
+            }
+            if ( !merged )
+            {
+                Mark mark = { x, y, alpha, dist, other->color_, 1 };
+                marks.push_back( mark );
+            }
+            continue;
+        }
+
+        // off the screen: which way, as seen from the middle; behind you, low on that side
+        REAL dx = x, dy = y - cy;
+        if ( !front )
+        {
+            dy = -fabs( dy ) - fabs( dx ) * .3;
+        }
+        REAL oy = dy > 0 ? ovalUp : ovalDown;
+        Arrow arrow = { REAL( atan2( dy / oy, dx / ovalX ) ), alpha, dist, dz, other->color_, 1 };
+        arrows.push_back( arrow );
+    }
+
+    for ( auto const & m: marks )
+    {
+        hud3d_Color( m.color, .95 * m.alpha );
+        hud3d_Triangle( m.x, m.y + .035, .035, -sg_hudPi / 2 );
+        if ( m.alpha > .5 )
+        {
+            tString text( "0xffffff" );
+            if ( m.count > 1 )
+            {
+                text << "(" << m.count << ") ";
+            }
+            text << static_cast< int >( m.dist + .5 ) << " m";
+            DisplayText( m.x, m.y + .1, .04, text.c_str(), sr_fontCockpit, 0 );
+        }
+    }
+
+    // enemies in nearly the same direction share one arrow, labelled with the nearest
+    std::sort( arrows.begin(), arrows.end(), []( Arrow const & a, Arrow const & b ) { return a.a < b.a; } );
+    std::vector< Arrow > groups;
+    for ( auto const & arrow: arrows )
+    {
+        if ( !groups.empty() && arrow.a - groups.back().a < .14 )
+        {
+            Arrow & g = groups.back();
+            g.count += arrow.count;
+            g.alpha = arrow.alpha > g.alpha ? arrow.alpha : g.alpha;
+            if ( arrow.dist < g.dist )
+            {
+                g.dist = arrow.dist; g.dz = arrow.dz; g.color = arrow.color;
+            }
+            continue;
+        }
+        groups.push_back( arrow );
+    }
+    if ( groups.size() > 1 && groups.front().a + 2 * sg_hudPi - groups.back().a < .14 )
+    {
+        // (the angle wraps around on the left)
+        Arrow & g = groups.front(), & h = groups.back();
+        g.count += h.count;
+        g.alpha = h.alpha > g.alpha ? h.alpha : g.alpha;
+        if ( h.dist < g.dist )
+        {
+            g.dist = h.dist; g.dz = h.dz; g.color = h.color;
+        }
+        groups.pop_back();
+    }
+
+    for ( auto const & g: groups )
+    {
+        REAL oy = sin( g.a ) > 0 ? ovalUp : ovalDown;
+        REAL ax = ovalX * cos( g.a ), ay = cy + oy * sin( g.a );
+        REAL ang = atan2( oy * sin( g.a ), ovalX * cos( g.a ) );
+        glColor4f( 0, 0, 0, .7 * g.alpha );
+        hud3d_Triangle( ax, ay, .07, ang );
+        hud3d_Color( g.color, .95 * g.alpha );
+        hud3d_Triangle( ax, ay, .055, ang );
+
+        REAL tx = ax - cos( ang ) * .11, ty = ay - sin( ang ) * .09 - .015;
+        if ( g.alpha > .5 )
+        {
+            tString text( "0xffffff" );
+            if ( g.count > 1 )
+            {
+                text << "(" << g.count << ") ";
+            }
+            text << static_cast< int >( g.dist + .5 ) << " m";
+            DisplayText( tx, ty, .04, text.c_str(), sr_fontCockpit, 0 );
+        }
+        if ( fabs( g.dz ) > 1.5 )
+        {
+            // on another floor
+            hud3d_Color( g.color, .95 * g.alpha );
+            hud3d_Triangle( tx, ty + ( g.dz > 0 ? .055 : -.04 ), .022, g.dz > 0 ? sg_hudPi / 2 : -sg_hudPi / 2 );
+        }
+    }
+}
+
 void cCockpit::RenderCabina3D( REAL top )
 {
     gCycle * cycle = m_FocusCycle;
@@ -1328,6 +1511,7 @@ void cCockpit::Render() {
                     // 3D fork: the cabina HUD replaces the widgets
                     if (sg_hud3D) {
                         RenderCabina3D(m_Top3D);
+                        RenderEnemyArrows3D(m_Top3D);
                     } else
                     for(widget_list_t::const_iterator i=m_Widgets.begin(); i!=m_Widgets.end(); ++i)
                     {

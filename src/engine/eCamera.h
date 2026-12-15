@@ -105,7 +105,18 @@ public:
     //! 3D fork: where the eye really is and where it looks, once turned over with an upside down cycle
     void View3D( REAL & zView, REAL & riseView, eCoord & upXY, REAL & upZ ) const;
     REAL ViewZ3D() const; //!< 3D fork: height of the eye, once turned over
+
+    //! 3D fork: where a point of the world appeared on the screen (window pixels) in the last
+    //! picture this camera drew; false if it lies behind the camera. A point behind comes out
+    //! on its own side (left stays left), so arrows can point to it.
+    bool ProjectToScreen3D( REAL x, REAL y, REAL z, double & px, double & py ) const;
+
+    //! 3D fork: the game draws its own things into the world with this, for every camera,
+    //! right after the world (the ring that points to the enemies)
+    static void (*s_worldOverlay3D)( eCamera const & camera );
 private:
+    double viewModel3D_[16] = {}, viewProj3D_[16] = {}; //!< 3D fork: matrices of the last picture
+    int viewport3D_[4] = {};                            //!< 3D fork: and where on the window it went
     eCoord centerDirSmooth;
     eCoord centerDirLast;
     eCoord centerPos;

@@ -1756,6 +1756,16 @@ void eCamera::Render(){
         }
         grid->Render( this, id, zNear );
 
+        // 3D fork: remember how this picture maps the world onto the screen, and let the
+        // game draw its own things into the world
+        glGetDoublev( GL_MODELVIEW_MATRIX, viewModel3D_ );
+        glGetDoublev( GL_PROJECTION_MATRIX, viewProj3D_ );
+        glGetIntegerv( GL_VIEWPORT, viewport3D_ );
+        if ( s_worldOverlay3D )
+        {
+            s_worldOverlay3D( *this );
+        }
+
         zNear *= .3f;
         if ( zNear < 0.0001f )
         {
@@ -2792,6 +2802,26 @@ void eCamera::View3D( REAL & zView, REAL & riseView, eCoord & upXY, REAL & upZ )
         upXY = top * cos( angle ) + side * sin( angle );
         upZ = cos( angle );
     }
+}
+
+void (*eCamera::s_worldOverlay3D)( eCamera const & camera ) = 0;
+
+bool eCamera::ProjectToScreen3D( REAL x, REAL y, REAL z, double & px, double & py ) const
+{
+    double v[4] = { x, y, z, 1 }, eye[4], clip[4];
+    for ( int i = 0; i < 4; ++i )
+    {
+        eye[i] = viewModel3D_[i] * v[0] + viewModel3D_[4 + i] * v[1] + viewModel3D_[8 + i] * v[2] + viewModel3D_[12 + i] * v[3];
+    }
+    for ( int i = 0; i < 4; ++i )
+    {
+        clip[i] = viewProj3D_[i] * eye[0] + viewProj3D_[4 + i] * eye[1] + viewProj3D_[8 + i] * eye[2] + viewProj3D_[12 + i] * eye[3];
+    }
+    // dividing by |w| instead of w keeps points behind on their own side
+    double w = fabs( clip[3] ) > 1E-6 ? fabs( clip[3] ) : 1E-6;
+    px = viewport3D_[0] + viewport3D_[2] * ( clip[0] / w + 1 ) / 2;
+    py = viewport3D_[1] + viewport3D_[3] * ( clip[1] / w + 1 ) / 2;
+    return clip[3] > 1E-6;
 }
 
 REAL eCamera::ViewZ3D() const
