@@ -418,36 +418,10 @@ namespace
         return 0;
     }
 
-    //! makes a cycle do what Python asked
+    //! makes a cycle do what Python asked (the same code drives the trained bots in the game)
     void sg_Apply( gCycle * cycle, int action )
     {
-        if ( !cycle || !cycle->Alive() )
-        {
-            return;
-        }
-        cycle->Act( &gCycle::s_brake, action == gObserve::Brake ? 1 : 0 );
-        switch ( action )
-        {
-        case gObserve::Left:
-            cycle->Turn( -1 );
-            break;
-        case gObserve::Right:
-            cycle->Turn( 1 );
-            break;
-        case gObserve::Jump:
-            // press and release, as a player would (it also lets go of a deck upside down)
-            cycle->Act( &gCycle::s_jump, 1 );
-            cycle->Act( &gCycle::s_jump, 0 );
-            break;
-        case gObserve::DriftLeft:
-        case gObserve::DriftRight:
-            cycle->Act( &gCycle::s_drift, 1 );
-            cycle->Turn( action == gObserve::DriftLeft ? -1 : 1 );
-            cycle->Act( &gCycle::s_drift, 0 );
-            break;
-        default:
-            break;
-        }
+        gObserve::Apply( cycle, action );
     }
 
     void sg_PutInt( std::vector< char > & buffer, int32_t value )

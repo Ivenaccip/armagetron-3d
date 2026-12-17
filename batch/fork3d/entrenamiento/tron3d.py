@@ -70,6 +70,11 @@ WIN_ZONE_MIN_LAST_DEATH 1000000
 # acelera el juego hasta 16x cuando no hay humanos vivos (o sea, siempre en el entrenamiento), y
 # entonces las motos de Python decidían cada 0.8 s de juego en vez de cada 0.1 s
 FINISH_TYPE 3
+# sin límite de tiempo por partida (30 min en el servidor dedicado): con rondas largas cortaba
+# rondas a la mitad
+LIMIT_TIME 100000
+# los rivales con la IA de siempre, no con la red entrenada de la fase 5 (bots/bot3d.bin)
+AI_BRAIN_3D 0
 # una decisión cada 0.1 s de juego; rondas cortadas a los 120 s
 TRAIN_STEP 0.1
 TRAIN_FRAME 0.05

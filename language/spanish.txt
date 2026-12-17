@@ -806,6 +806,11 @@ train_step_help               Bots 3D: segundos de juego entre dos decisiones de
 train_frame_help              Bots 3D: paso más largo del reloj virtual entre dos cuadros del servidor en modo entrenamiento
 train_frame_idle_help         Bots 3D: paso más largo del reloj virtual entre rondas y durante la cuenta regresiva, en modo entrenamiento
 train_max_time_help           Bots 3D: en modo entrenamiento, las rondas se cortan después de estos segundos de juego (0: nunca)
+ai_brain_3d_help              Bots 3D: 1 para que la red entrenada con PPO (AI_BRAIN_FILE_3D) maneje a los bots, 0 para la IA de siempre
+ai_brain_file_3d_help         Bots 3D: archivo de la red entrenada; un nombre se busca en tu carpeta var y luego en los datos del juego
+ai_brain_temperature_3d_help  Bots 3D: dificultad de los bots entrenados: 1 juega como entrenó, más alta es más descuidado, 0 siempre toma la mejor acción
+ai_brain_error_3d_help        Bots 3D: dificultad de los bots entrenados: probabilidad de una acción al azar en cada decisión (0 a 1)
+ai_brain_step_3d_help         Bots 3D: segundos de juego entre dos decisiones de los bots entrenados (aprendieron con 0.1)
 hud_3d_help                   3D: pantalla tipo cabina (tablero de velocidad con arcos de goma, nitro y freno, marcador arriba, radar); 0 regresa la pantalla clásica
 hud_3d_info_help              3D: con la cabina, mostrar también una línea con la hora, los cuadros por segundo, el ping y el más rápido
 hud_3d_radar_range_help       3D: hasta dónde llega el radar de la cabina, en unidades de la arena

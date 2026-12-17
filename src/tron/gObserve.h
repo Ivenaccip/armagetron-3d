@@ -149,6 +149,11 @@ namespace gObserve
     //! measures what the cycle sees at the given game time; only reads the game state
     void Observe( gCycle * cycle, REAL time, Result & result );
 
+    //! makes the cycle do one action, the same way for the training (phase 3) and the trained
+    //! bots in the game (phase 5): braking is held until the next action, a jump is a press
+    //! and release, a drift is a turn with the drift key held
+    void Apply( gCycle * cycle, int action );
+
     //! writes a readable report of what the cycle sees (console command OBSERVE_3D)
     void Describe( gCycle * cycle, REAL time, std::ostream & out );
 }

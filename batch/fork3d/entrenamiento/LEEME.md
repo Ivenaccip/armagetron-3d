@@ -12,6 +12,7 @@ números) y lo que pasó; Python contesta con una acción por bot.
 | `medir_pasos.py` | Mide cuántos pasos por segundo logra tu máquina. |
 | `entrenar.py` | Entrena a los bots con PPO (fase 4); sigue solo si se corta. |
 | `evaluar.py` | Pone a jugar versiones guardadas sin aprender y compara cómo juegan. |
+| `exportar_cerebro.py` | Convierte un modelo entrenado en el archivo que lee el juego (fase 5). |
 | `entrenar_colab.ipynb` | Cuaderno de Colab que compila, entrena y grafica, guardando todo en tu Drive. |
 
 ## 1. Compilar el servidor
@@ -128,3 +129,25 @@ python3 evaluar.py --build ~/build-ded --src ~/armagetronad --rondas 500 \
 
 Cada versión juega 500 rondas contra la IA normal sin aprender, y se imprime una tabla lado
 a lado. En Colab es la sección 8 del cuaderno; el resultado queda en `tron3d/evaluaciones/`.
+
+## 4. Llevar el bot al juego (fase 5)
+
+El juego trae la red en `bots/bot3d.bin` y con `AI_BRAIN_3D 1` (lo normal) los bots la usan en
+lugar de la IA de siempre. Para poner otra versión:
+
+```
+python3 exportar_cerebro.py ~/tron3d/combate3/mejor.zip --salida ~/.armagetronad/var/bots/bot3d.bin
+```
+
+La de `~/.armagetronad/var/bots/` tiene prioridad sobre la que trae el juego. Ajustes en la
+consola del juego:
+
+| Ajuste | Qué hace |
+|---|---|
+| `AI_BRAIN_3D 0` / `1` | La IA de siempre / la red entrenada. |
+| `AI_BRAIN_TEMPERATURE_3D` | 1 juega como entrenó; más alta, más descuidado; 0, siempre la mejor acción. |
+| `AI_BRAIN_ERROR_3D` | Probabilidad de una acción al azar en cada decisión (0.01 = 1 %). |
+| `AI_BRAIN_FILE_3D` | Otro archivo de red. |
+
+En el entrenamiento los rivales siempre usan la IA de siempre (`AI_BRAIN_3D 0` en los ajustes
+del servidor).

@@ -248,6 +248,37 @@ char const * gObserve::Name( int i )
 
 // ------------------------------------------------------------------ observe
 
+void gObserve::Apply( gCycle * cycle, int action )
+{
+    if ( !cycle || !cycle->Alive() )
+    {
+        return;
+    }
+    cycle->Act( &gCycle::s_brake, action == Brake ? 1 : 0 );
+    switch ( action )
+    {
+    case Left:
+        cycle->Turn( -1 );
+        break;
+    case Right:
+        cycle->Turn( 1 );
+        break;
+    case Jump:
+        // press and release, as a player would (it also lets go of a deck upside down)
+        cycle->Act( &gCycle::s_jump, 1 );
+        cycle->Act( &gCycle::s_jump, 0 );
+        break;
+    case DriftLeft:
+    case DriftRight:
+        cycle->Act( &gCycle::s_drift, 1 );
+        cycle->Turn( action == DriftLeft ? -1 : 1 );
+        cycle->Act( &gCycle::s_drift, 0 );
+        break;
+    default:
+        break;
+    }
+}
+
 void gObserve::Observe( gCycle * cycle, REAL time, Result & result )
 {
     int n = 0;

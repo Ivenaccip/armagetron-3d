@@ -129,6 +129,9 @@ protected:
     // 3D fork: driven from outside (the training mode of the server): no thinking, no dodging
     bool external3d_ = false;
 
+    // 3D fork, phase 5: game time of the next decision of the trained network
+    REAL brainNext3d_ = -1E10;
+
     // log
     gAILog* log;
 
@@ -250,7 +253,13 @@ public:
     // jumps on its own
     void SetExternal3D( bool external ) { external3d_ = external; }
     bool External3D() const { return external3d_; }
-    static bool IsExternal3D( ePlayerNetID const * player ); //!< true for an AI player driven from outside
+    //! true for an AI player the classic AI does not drive: from outside (training) or by the
+    //! trained network (AI_BRAIN_3D, phase 5). Its cycle then neither drifts nor jumps on its own.
+    static bool IsExternal3D( ePlayerNetID const * player );
+
+    // 3D fork, phase 5: one step of the trained network driving this player's cycle; it
+    // decides every AI_BRAIN_STEP_3D game seconds, like the training
+    void BrainTimestep3D( REAL time );
 
     virtual void NewObject();                     // called when we control a new object
     virtual void RightBeforeDeath(int triesLeft); // is called right before the vehicle gets destroyed.

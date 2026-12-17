@@ -22,6 +22,12 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gAIBase.h             # AI base class header
 ├── gAICharacter.cpp       # AI character implementation
 ├── gAICharacter.h        # AI character implementation header
+├── gBrain3D.cpp           # 3D fork, phase 5: the PPO-trained network that drives the AI bots (AI_BRAIN_3D), read from bots/bot3d.bin
+├── gBrain3D.h            # 3D fork: gBrainNet3D (the network, no game ties) and the gBrain3D settings
+├── gObserve.cpp           # 3D fork: what a bot sees (92 numbers) and gObserve::Apply, the 7 actions, shared by training and the game
+├── gObserve.h            # 3D fork: observation layout and actions
+├── gTrain3D.cpp           # 3D fork: training mode of the dedicated server (Unix socket to Python, virtual clock)
+├── gTrain3D.h            # 3D fork: training mode header
 ├── gArena.cpp             # Arena/level management (3D fork: procedural arenas, their seed, and a match counter that gives every match new music)
 ├── gArena.h              # Arena/level management header
 ├── gArmagetron.cpp        # Main game entry point

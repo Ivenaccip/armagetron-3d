@@ -8,6 +8,7 @@ sounddir=${armadatadir}
 languagedir=${armadatadir}
 modeldir=${armadatadir}
 musicdir=${armadatadir}
+botsdir=${armadatadir}
 
 # include $(top_srcdir)/Makefile.paths
 include $(top_srcdir)/Makefile.manual
@@ -15,7 +16,7 @@ include $(top_srcdir)/Makefile.manual
 # what goes into the distribution
 EXTRA_DIST = README.md README-DEVELOPER README-Subversion README-SDL \
 armagetron.kdevelop armagetron.kdevelop.pcs armagetron.kdevses tron.ico \
-models sound textures bootstrap.sh music \
+models sound textures bootstrap.sh music bots \
 acinclude.d/accustomdir.m4 acinclude.d/ax_boost_base.m4 acinclude.d/ax_boost_system.m4 acinclude.d/ax_boost_thread.m4\
 acinclude.d/ax_cxx_have_align.m4\
 fingerprint \
@@ -119,6 +120,9 @@ nobase_music_DATA=music/titletrack.ogg  music/when.ogg music/doIknowyou.ogg\
 
 
 nobase_model_DATA=models/cycle_body.mod models/cycle_front.mod models/cycle_rear.mod
+
+# 3D fork, phase 5: the network of the trained bots
+nobase_bots_DATA=bots/bot3d.bin
 endif
 
 doxy:

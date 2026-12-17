@@ -27,6 +27,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "gAIBase.h"
 #include "gArena.h"
+#include "gBrain3D.h"
+#include "gObserve.h"
 #include "eGrid.h"
 #include "ePath.h"
 #include "eGameObject.h"
@@ -2721,8 +2723,8 @@ void gAIPlayer::RightBeforeDeath(int triesLeft) // is called right before the ve
     if ( nCLIENT == sn_GetNetState() )
         return;
 
-    // 3D fork: driven from outside (training mode): no last moment dodging
-    if ( external3d_ )
+    // 3D fork: driven from outside (training mode) or by the trained network: no last moment dodging
+    if ( external3d_ || gBrain3D::Drives() )
         return;
 
     if ( simpleAI_ )
@@ -3119,7 +3121,36 @@ void gAIPlayer::ActOnData( ThinkDataBase & data )
 bool gAIPlayer::IsExternal3D( ePlayerNetID const * player )
 {
     gAIPlayer const * ai = dynamic_cast< gAIPlayer const * >( player );
-    return ai && ai->external3d_;
+    return ai && ( ai->external3d_ || gBrain3D::Drives() );
+}
+
+void gAIPlayer::BrainTimestep3D( REAL time )
+{
+    lastTime = nextTime = time;
+
+    gCycle * cycle = Object();
+    if ( !cycle || !cycle->Alive() || time < 0 )
+        return;
+
+    // don't decide if the cycle is not up to date (as the classic AI)
+    if ( cycle->LastTime() < time - EPS )
+        return;
+
+    REAL step = gBrain3D::Step();
+    if ( brainNext3d_ - time > 2 * step )
+    {
+        // the clock went back: a new round
+        brainNext3d_ = time;
+    }
+    if ( time + 1E-4 < brainNext3d_ )
+        return;
+
+    gObserve::Apply( cycle, gBrain3D::Decide( cycle, time, Random(), Random(), Random() ) );
+
+    // keep the decisions on a grid of step seconds, as in the training
+    brainNext3d_ += step;
+    if ( brainNext3d_ < time )
+        brainNext3d_ = time + step;
 }
 
 const REAL relax=25;
@@ -3135,6 +3166,13 @@ void gAIPlayer::Timestep(REAL time){
     if ( external3d_ )
     {
         lastTime = nextTime = time;
+        return;
+    }
+
+    // 3D fork, phase 5: driven by the trained network
+    if ( gBrain3D::Drives() )
+    {
+        BrainTimestep3D( time );
         return;
     }
 
