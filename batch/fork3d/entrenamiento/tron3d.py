@@ -35,7 +35,7 @@ _CABECERA = struct.Struct("<Iiiiiiiif")
 
 RAZONES = {
     0: "sigue",
-    1: "el juego terminó la ronda",
+    1: "el juego terminó la ronda por su cuenta",
     2: "ningún agente vivo",
     3: "queda un solo equipo",
     4: "límite de tiempo",
@@ -447,12 +447,17 @@ class TronVecEnv(_BaseVecEnv):
                      "kills": int(ahora.kills[k])} for k in range(a)]
             if ahora.terminada:
                 hecho[:] = True
+                # cortada por tiempo (4) o porque el juego terminó la ronda por su cuenta (1): no es
+                # un final de verdad para los que seguían vivos
+                cortada = ahora.razon in (1, 4)
                 for k in range(a):
-                    info[k]["terminal_observation"] = ahora.obs[k].astype(np.float32)
+                    sigue = bool(cortada and antes.vivo[k] and not ahora.murio[k])
+                    ultima = ahora.obs[k] if ahora.vivo[k] else antes.obs[k]
+                    info[k]["terminal_observation"] = (ultima if sigue else ahora.obs[k]).astype(np.float32)
                     info[k]["razon"] = RAZONES.get(ahora.razon, str(ahora.razon))
                     info[k]["gano"] = bool(ahora.ganador >= 0 and ahora.equipo[k] == ahora.ganador)
-                    # cortada por tiempo: no es un final de verdad para los que seguían vivos
-                    info[k]["TimeLimit.truncated"] = bool(ahora.razon == 4 and ahora.vivo[k])
+                    info[k]["TimeLimit.truncated"] = sigue
+                    info[k]["vivo"] = bool(ahora.vivo[k]) or sigue
                 siguiente = self._primer_estado_tras(i)
                 obs.append(siguiente.obs)
             else:

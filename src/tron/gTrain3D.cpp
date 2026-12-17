@@ -38,7 +38,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 //     int32  agents       number of bots driven from Python (TRAIN_AGENTS)
 //     int32  values       numbers per observation (gObserve::Size, 92)
 //     int32  flags        bit 0: first step of a new round; bit 1: the round is over
-//     int32  reason       why the round is over: 0 it is not, 1 the game ended it,
+//     int32  reason       why the round is over: 0 it is not, 1 the game ended it on its
+//                         own (a cut, like 4; if it had already started the next round,
+//                         the agents come as not alive and without a death),
 //                         2 none of the agents is alive, 3 only one team is left,
 //                         4 time limit (TRAIN_MAX_TIME; a cut, not a real end)
 //     int32  round        rounds started so far (1 for the first)
@@ -128,6 +130,7 @@ namespace
     struct Slot
     {
         ePlayerNetID * player = nullptr;
+        void const * cycle = nullptr;  // the cycle it drove when the round started (only compared, never used)
         eCoord lastPos;
         bool wasAlive = false;
     };
@@ -145,6 +148,7 @@ namespace
     bool sg_firstStep = false;         // the next STATE is the first one of the round
     int sg_round = 0;                  // rounds started
     REAL sg_nextDecision = 0;          // game time of the next decision
+    REAL sg_lastTime = 0;              // game time of the last frame of the round
     double sg_advance = .05;           // how far the virtual clock moves before the next frame
     std::vector< Slot > sg_slots;
     std::vector< DeathRecord > sg_deaths;
@@ -347,6 +351,7 @@ namespace
         {
             Slot & slot = sg_slots[i];
             slot.player = bots[i];
+            slot.cycle = sg_Cycle( bots[i] );
             bots[i]->SetExternal3D( true );
             slot.lastPos = bots[i]->Object()->Position();
             slot.wasAlive = true;
@@ -366,6 +371,24 @@ namespace
             }
         }
         sg_deaths.clear();
+    }
+
+    //! the game finished the round and started the next one between two frames, so we
+    //! never saw it end: the clock went back (a new countdown) or the cycles are new ones
+    bool sg_RoundChanged( REAL time )
+    {
+        if ( time + .01 < sg_lastTime )
+        {
+            return true;
+        }
+        for ( Slot const & slot : sg_slots )
+        {
+            if ( slot.player && slot.cycle && static_cast< void const * >( sg_Cycle( slot.player ) ) != slot.cycle )
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     //! why the round should end now for Python (0: it goes on)
@@ -441,10 +464,16 @@ namespace
         buffer.insert( buffer.end(), bytes, bytes + 4 );
     }
 
-    //! sends the STATE message and reads the ACTIONS answer; applies them unless the round is over
-    void sg_Exchange( REAL time, int reason )
+    //! sends the STATE message and reads the ACTIONS answer; applies them unless the round is over.
+    //! gone: the round already changed under us; the cycles of the slots are gone, so every
+    //! agent is reported as not alive, without a death (the round was cut, like at the time limit)
+    void sg_Exchange( REAL time, int reason, bool gone = false )
     {
         int agents = static_cast< int >( sg_slots.size() );
+        if ( gone )
+        {
+            sg_deaths.clear();
+        }
 
         // what happened since the last step
         std::vector< int > died( agents, 0 ), killedBy( agents, -1 ), kills( agents, 0 ), teamKills( agents, 0 );
@@ -479,7 +508,7 @@ namespace
         sg_deaths.clear();
 
         int winner = -1;
-        if ( reason )
+        if ( reason && !gone )
         {
             std::vector< int > teams = sg_TeamsAlive();
             if ( teams.size() == 1 && teams[0] >= 0 )
@@ -505,9 +534,9 @@ namespace
         for ( int i = 0; i < agents; ++i )
         {
             Slot & slot = sg_slots[i];
-            gCycle * cycle = sg_Cycle( slot.player );
+            gCycle * cycle = gone ? nullptr : sg_Cycle( slot.player );
             bool alive = cycle && cycle->Alive();
-            if ( slot.wasAlive && !alive )
+            if ( slot.wasAlive && !alive && !gone )
             {
                 died[i] = 1;
             }
@@ -629,17 +658,28 @@ void gTrain3D::AfterFrame( bool playing, REAL time )
         sg_firstStep = true;
         ++sg_round;
         sg_nextDecision = time;
+        sg_lastTime = time;
     }
 
     int reason = 0;
+    bool gone = false;
     if ( !playing )
     {
         // the game ended the round on its own between two decisions
         reason = 1;
     }
+    else if ( sg_RoundChanged( time ) )
+    {
+        // the game ended the round on its own and already started the next one (it can go
+        // through all the states between rounds in a single frame): close the old round for
+        // Python and wait for the new one, without touching its cycles
+        reason = 1;
+        gone = true;
+    }
     else if ( time + 1E-4 < sg_nextDecision )
     {
         // not yet: land the next frame right on the decision
+        sg_lastTime = time;
         sg_advance = std::min( frame, std::max( REAL( .001 ), sg_nextDecision - time ) );
         return;
     }
@@ -648,13 +688,22 @@ void gTrain3D::AfterFrame( bool playing, REAL time )
         reason = sg_EndReason( time );
     }
 
-    sg_Exchange( time, reason );
+    sg_Exchange( gone ? sg_lastTime : time, reason, gone );
+    if ( !gone )
+    {
+        sg_lastTime = time;
+    }
 
     if ( reason )
     {
-        if ( playing )
+        if ( playing && !gone )
         {
             sg_EndRound();
+        }
+        if ( gone )
+        {
+            // the new round may already be past its countdown: take it as soon as it plays
+            sg_break = true;
         }
         sg_inRound = false;
         return;
