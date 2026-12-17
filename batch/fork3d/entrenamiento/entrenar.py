@@ -19,6 +19,8 @@ correrlo con la misma carpeta. Lo que queda en la carpeta:
     mejor.zip             la versión que más rondas ganó (promedio de las últimas --ventana
     mejor_politica.npz    tandas); así una mala racha al final no se lleva lo mejor
     mejor.json            cuándo fue y cómo jugaba
+    detalle.csv           cada 10 tandas, cómo juega: de qué mueren sus motos y los rivales,
+                          cómo terminan las rondas, acciones, velocidad y pisos
 
 La tasa de aprendizaje baja en línea recta hasta 0 al llegar a la meta (--pasos), para que
 los cambios sean cada vez más finos y el bot no se desacomode al final.
@@ -26,6 +28,10 @@ los cambios sean cada vez más finos y el bot no se desacomode al final.
 Recompensa (--recompensa): "combate" premia eliminar enemigos y ganar la ronda; "basica",
 la primera, premiaba sobre todo sobrevivir. Un entrenamiento que sigue usa la que tenía.
 Con --desde, un entrenamiento nuevo arranca de un modelo guardado (por ejemplo una copia).
+
+Los entrenamientos nuevos (también con --desde) usan lambda 0.98 (el crédito de un premio llega
+unos 5 s atrás), tandas de 12,288 pasos, lotes de 1,024 y 5 pasadas por tanda; uno que sigue
+conserva los suyos. --lambda, --tanda, --lote y --epocas los cambian.
 
 Un "paso" es una decisión de una moto (cada 0.1 s de juego). Las motos muertas siguen
 contando pasos hasta que acaba la ronda (reciben ceros), así que hay más pasos que
@@ -211,6 +217,7 @@ def hacer_progreso(base):
             self.tandas += 1
             if self.tandas % 10 == 0:
                 self._quiza_mejor(pasos)
+                self._detalle(pasos)
 
             if pasos - self.ultimo_guardado >= self.guardar_cada:
                 guardar(self.model, self.carpeta)
@@ -221,6 +228,24 @@ def hacer_progreso(base):
                 destino = self.carpeta / "copias" / f"pasos_{pasos}.zip"
                 guardar_atomico(destino, lambda tmp: self.model.save(tmp))
                 print(f"    copia guardada: {destino.name}", flush=True)
+
+        def _detalle(self, pasos):
+            """Cada 10 tandas: cómo juega (detalle.csv y una línea en pantalla)."""
+            medidor = getattr(self.training_env, "medidor", None)
+            if medidor is None or medidor.rondas == 0:
+                return
+            r = medidor.resumen()
+            medidor.limpiar()
+            archivo = self.carpeta / "detalle.csv"
+            claves = ["pasos"] + list(r)
+            anterior = archivo.read_text() if archivo.exists() else ",".join(claves) + "\n"
+            linea = ",".join(str(pasos if c == "pasos" else r[c]) for c in claves) + "\n"
+            guardar_atomico(archivo, lambda tmp: tmp.write_text(anterior + linea))
+            derrapa = r["accion_derrape_izq_pct"] + r["accion_derrape_der_pct"]
+            print(f"    cómo juega (10 tandas): sus motos mueren solas {r['muere_sola_pct']:.0f} %, por rival "
+                  f"{r['muere_por_enemigo_pct']:.0f} % | rivales caídos por ronda {r['rivales_caidos_por_ronda']:.1f} "
+                  f"(por nosotros {r['rivales_que_eliminamos_por_ronda']:.1f}) | frena {r['accion_frenar_pct']:.0f} %, "
+                  f"salta {r['accion_saltar_pct']:.0f} %, derrapa {derrapa:.0f} %", flush=True)
 
         def _quiza_mejor(self, pasos):
             """Si las últimas `ventana` tandas ganaron más rondas que la mejor versión hasta ahora,
@@ -272,6 +297,11 @@ def main(argv=None):
     p.add_argument("--gamma", type=float,
                    help="cuánto pesa el futuro; por defecto la del modelo, o 0.995 (unos 20 s) si es nuevo")
     p.add_argument("--desde", help="modelo .zip del que arranca un entrenamiento nuevo (una copia, mejor.zip...)")
+    p.add_argument("--lambda", dest="lam", type=float,
+                   help="lambda de GAE (hasta dónde llega el crédito; nuevos: 0.98)")
+    p.add_argument("--tanda", type=int, help="pasos por tanda, sumando todas las motos (nuevos: 12288)")
+    p.add_argument("--lote", type=int, help="pasos por lote al aprender (nuevos: 1024)")
+    p.add_argument("--epocas", type=int, help="pasadas sobre cada tanda (nuevos: 5)")
     args = p.parse_args(argv)
 
     import torch
@@ -304,29 +334,36 @@ def main(argv=None):
     modelo = None
     try:
         tasa = tasa_lineal(args.tasa)
+        nuevo = not reanuda  # entrenamiento nuevo (de cero o --desde): toma los valores nuevos por defecto
+        ppo = {
+            "gamma": args.gamma or (0.995 if nuevo else None),
+            "gae_lambda": args.lam or (0.98 if nuevo else None),
+            "n_steps": max(64, (args.tanda or (12288 if nuevo else 0)) // env.num_envs) if (args.tanda or nuevo) else None,
+            "batch_size": args.lote or (1024 if nuevo else None),
+            "n_epochs": args.epocas or (5 if nuevo else None),
+        }
+        ppo = {k: v for k, v in ppo.items() if v is not None}
         if reanuda or desde is not None:
-            cambios = {"learning_rate": tasa, "lr_schedule": tasa}
-            gamma = args.gamma if args.gamma else (0.995 if desde is not None else None)
-            if gamma:
-                cambios["gamma"] = gamma
+            cambios = {"learning_rate": tasa, "lr_schedule": tasa, **ppo}
             modelo = PPO.load(ultimo if reanuda else desde, env=env, device="cpu", custom_objects=cambios)
             if reanuda:
                 print(f"Sigo el entrenamiento de {carpeta} desde {modelo.num_timesteps:,} pasos.", flush=True)
             else:
                 print(f"Entrenamiento nuevo en {carpeta}, arrancando de {desde.name} "
                       f"({modelo.num_timesteps:,} pasos).", flush=True)
-            if not reanuda or args.recompensa or args.gamma:
+            if not reanuda or args.recompensa or ppo:
                 registro = dict(registro_previo, recompensa=nombre_recompensa, gamma=modelo.gamma,
+                                gae_lambda=modelo.gae_lambda, n_steps=modelo.n_steps, batch_size=modelo.batch_size,
+                                n_epochs=modelo.n_epochs, servidores=args.servidores, agentes=args.agentes,
                                 learning_rate=f"{args.tasa} bajando en línea recta hasta 0 en la meta")
                 if desde is not None:
                     registro["desde"] = str(desde)
                 (carpeta / "ajustes.json").write_text(json.dumps(registro, indent=2, ensure_ascii=False))
         else:
-            # unos 6,000 pasos por tanda, sin importar cuántos servidores haya
-            n_steps = max(64, 6144 // env.num_envs)
             ajustes = dict(
-                learning_rate=tasa, n_steps=n_steps, batch_size=512, n_epochs=10, gamma=args.gamma or 0.995,
-                gae_lambda=0.95, clip_range=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5,
+                learning_rate=tasa, n_steps=ppo["n_steps"], batch_size=ppo["batch_size"], n_epochs=ppo["n_epochs"],
+                gamma=ppo["gamma"], gae_lambda=ppo["gae_lambda"], clip_range=0.2, ent_coef=0.01, vf_coef=0.5,
+                max_grad_norm=0.5,
                 policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), activation_fn=torch.nn.Tanh),
             )
             modelo = PPO("MlpPolicy", env, seed=args.semilla, device="cpu", verbose=0, **ajustes)
@@ -337,6 +374,8 @@ def main(argv=None):
             (carpeta / "ajustes.json").write_text(json.dumps(registro, indent=2, ensure_ascii=False))
             print(f"Entrenamiento nuevo en {carpeta}.", flush=True)
 
+        print(f"PPO: gamma {modelo.gamma}, lambda {modelo.gae_lambda}, tanda de {modelo.n_steps * env.num_envs:,} "
+              f"pasos, lotes de {modelo.batch_size}, {modelo.n_epochs} pasadas.", flush=True)
         faltan = args.pasos - modelo.num_timesteps
         if faltan <= 0:
             print(f"Ya llegó a {modelo.num_timesteps:,} pasos (la meta era {args.pasos:,}). "

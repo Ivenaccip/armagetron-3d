@@ -11,6 +11,7 @@ números) y lo que pasó; Python contesta con una acción por bot.
 | `tron3d.py` | La conexión: `ServidorTron`, la recompensa por defecto y `TronVecEnv` para Stable-Baselines3. |
 | `medir_pasos.py` | Mide cuántos pasos por segundo logra tu máquina. |
 | `entrenar.py` | Entrena a los bots con PPO (fase 4); sigue solo si se corta. |
+| `evaluar.py` | Pone a jugar versiones guardadas sin aprender y compara cómo juegan. |
 | `entrenar_colab.ipynb` | Cuaderno de Colab que compila, entrena y grafica, guardando todo en tu Drive. |
 
 ## 1. Compilar el servidor
@@ -101,6 +102,7 @@ python3 entrenar.py --build ~/build-ded --src ~/armagetronad --carpeta ~/tron3d/
 | `copias/` | Una copia del modelo cada millón de pasos. |
 | `mejor.zip`, `mejor_politica.npz` | La versión que más rondas ganó (promedio de las últimas 50 tandas, unos 300,000 pasos). |
 | `mejor.json` | En qué paso fue la mejor versión y cómo jugaba. |
+| `detalle.csv` | Cada 10 tandas, cómo juega: de qué mueren sus motos y los rivales, cómo terminan las rondas, acciones, velocidad y pisos. |
 
 La tasa de aprendizaje baja en línea recta hasta 0 al llegar a la meta (`--pasos`): al
 principio el bot cambia rápido y al final solo afina. Si después subes la meta, la tasa
@@ -116,3 +118,13 @@ contando pasos hasta que termina la ronda, así que hay más pasos que experienc
 - **rondas ganadas:** rondas en que el equipo de Python es el que queda vivo.
 - **entropía:** qué tan al azar elige. Con 7 acciones, 1.95 es totalmente al azar; baja
   a medida que el bot se decide. Si baja muy rápido y la vida media no sube, se atoró.
+
+### Comparar versiones
+
+```
+python3 evaluar.py --build ~/build-ded --src ~/armagetronad --rondas 500 \
+    --modelo ~/tron3d/combate1/mejor.zip --modelo ~/tron3d/combate1/ultimo.zip
+```
+
+Cada versión juega 500 rondas contra la IA normal sin aprender, y se imprime una tabla lado
+a lado. En Colab es la sección 8 del cuaderno; el resultado queda en `tron3d/evaluaciones/`.

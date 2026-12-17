@@ -18,6 +18,7 @@ El formato de los mensajes está descrito en src/tron/gTrain3D.cpp.
 import os
 import shutil
 import socket
+from collections import Counter
 import struct
 import subprocess
 import tempfile
@@ -29,6 +30,10 @@ import numpy as np
 
 ACCIONES = ["seguir", "izquierda", "derecha", "frenar", "saltar", "derrape_izq", "derrape_der"]
 NUM_ACCIONES = len(ACCIONES)
+
+# lugares en las 92 observaciones (ver src/tron/gObserve.h)
+OBS_ALTURA = 57         # altura / 10 (pisos a 0, 3 y 6)
+OBS_RIVALES_VIVOS = 91  # rivales vivos / 8
 
 MAGIA = 0x31443354
 _CABECERA = struct.Struct("<Iiiiiiiif")
@@ -354,6 +359,101 @@ def recompensa_combate(antes, ahora):
 RECOMPENSAS = {"basica": recompensa_basica, "combate": recompensa_combate}
 
 
+class Medidor:
+    """Cuenta cómo juegan las motos de Python, para ver qué hacen y no solo cuánto ganan:
+    de qué mueren, cómo terminan las rondas, de qué mueren los rivales, qué acciones usan,
+    a qué velocidad van y en qué piso andan. TronVecEnv lo llena en cada paso."""
+
+    PISOS = ("valle", "piso 0", "piso 1", "piso 2")
+
+    def __init__(self):
+        self.limpiar()
+
+    def limpiar(self):
+        self.pasos_vivos = 0
+        self.acciones = np.zeros(NUM_ACCIONES, dtype=np.int64)
+        self.suma_velocidad = 0.0
+        self.pisos = Counter()
+        self.muertes = Counter()      # sola, enemigo, compañero
+        self.kills = 0
+        self.teamkills = 0
+        self.rondas = 0
+        self.ganadas = 0
+        self.razones = Counter()
+        self.segundos_ronda = 0.0
+        self.rivales_caidos = 0       # rivales que murieron mientras alguna moto nuestra los veía
+        self._rondas_en_curso = {}    # servidor -> [rivales al empezar, menos rivales vistos]
+
+    def paso(self, servidor, antes, ahora, acciones):
+        vivo = antes.vivo.astype(bool)
+        for k in np.flatnonzero(vivo):
+            self.pasos_vivos += 1
+            self.acciones[int(acciones[k])] += 1
+            self.suma_velocidad += float(antes.velocidad[k])
+            z = 10.0 * float(antes.obs[k][OBS_ALTURA])
+            self.pisos["valle" if z < -1.5 else f"piso {min(2, max(0, int(round(z / 3))))}"] += 1
+        for k in np.flatnonzero(ahora.murio):
+            quien = int(ahora.matado_por[k])
+            self.muertes["enemigo" if quien == -2 else ("sola" if quien < 0 else "compañero")] += 1
+        self.kills += int(ahora.kills.sum())
+        self.teamkills += int(ahora.teamkills.sum())
+
+        # rivales vivos, según lo que ven las motos vivas (antes del paso y después)
+        vistos = [round(8 * float(e.obs[k][OBS_RIVALES_VIVOS]))
+                  for e in (antes, ahora) for k in np.flatnonzero(e.vivo)]
+        ronda = self._rondas_en_curso.get(servidor)
+        if ronda is None and vistos:
+            ronda = self._rondas_en_curso[servidor] = [max(vistos), max(vistos)]
+        if ronda is not None and vistos:
+            ronda[1] = min(ronda[1], min(vistos))
+
+        if ahora.terminada:
+            self.rondas += 1
+            self.razones[int(ahora.razon)] += 1
+            self.segundos_ronda += float(ahora.tiempo)
+            gano = ahora.ganador >= 0 and bool((ahora.equipo == ahora.ganador).any())
+            self.ganadas += int(gano)
+            if ronda is not None:
+                self.rivales_caidos += ronda[0] - (0 if gano else ronda[1])
+            self._rondas_en_curso.pop(servidor, None)
+
+    def ronda_cortada(self, servidor):
+        """Un servidor se reinició a media ronda: esa ronda no cuenta."""
+        self._rondas_en_curso.pop(servidor, None)
+
+    def resumen(self):
+        """Porcentajes y promedios de lo contado (claves en español, listas para una tabla)."""
+        def pct(x, total):
+            return round(100.0 * x / total, 1) if total else float("nan")
+
+        muertes = sum(self.muertes.values())
+        pisos = sum(self.pisos.values())
+        r = {
+            "rondas": self.rondas,
+            "rondas_ganadas_pct": pct(self.ganadas, self.rondas),
+            "ronda_media_s": round(self.segundos_ronda / self.rondas, 1) if self.rondas else float("nan"),
+            "fin_sin_motos_nuestras_pct": pct(self.razones[2], self.rondas),
+            "fin_queda_un_equipo_pct": pct(self.razones[3], self.rondas),
+            "fin_por_tiempo_pct": pct(self.razones[4], self.rondas),
+            "fin_por_el_juego_pct": pct(self.razones[1], self.rondas),
+            "muertes": muertes,
+            "muere_sola_pct": pct(self.muertes["sola"], muertes),
+            "muere_por_enemigo_pct": pct(self.muertes["enemigo"], muertes),
+            "muere_por_companero_pct": pct(self.muertes["compañero"], muertes),
+            "rivales_caidos_por_ronda": round(self.rivales_caidos / self.rondas, 2) if self.rondas else float("nan"),
+            "rivales_que_eliminamos_por_ronda": round(self.kills / self.rondas, 2) if self.rondas else float("nan"),
+            "rivales_caidos_solos_por_ronda": (round(max(0, self.rivales_caidos - self.kills) / self.rondas, 2)
+                                               if self.rondas else float("nan")),
+            "companeros_eliminados_por_ronda": round(self.teamkills / self.rondas, 2) if self.rondas else float("nan"),
+            "velocidad_media": round(self.suma_velocidad / self.pasos_vivos, 2) if self.pasos_vivos else float("nan"),
+        }
+        for nombre, n in zip(ACCIONES, self.acciones):
+            r[f"accion_{nombre}_pct"] = pct(int(n), self.pasos_vivos)
+        for piso in self.PISOS:
+            r[f"{piso.replace(' ', '')}_pct"] = pct(self.pisos[piso], pisos)
+        return r
+
+
 try:
     from stable_baselines3.common.vec_env.base_vec_env import VecEnv as _BaseVecEnv
 except ImportError:  # el script de velocidad no necesita Stable-Baselines3
@@ -388,6 +488,7 @@ class TronVecEnv(_BaseVecEnv):
                                                     espera_respuesta=espera_respuesta)
         self.carpeta_diagnosticos = Path(carpeta_diagnosticos) if carpeta_diagnosticos else None
         self.reinicios = 0
+        self.medidor = Medidor()
         self._seguidos = [0] * servidores  # reinicios seguidos sin un paso bueno en medio
         self.servidores = [self._nuevo_servidor() for _ in range(servidores)]
         self._pendiente = [None] * servidores
@@ -460,6 +561,7 @@ class TronVecEnv(_BaseVecEnv):
                 ahora = s.recibir()
             except ServidorCaido as error:
                 # la ronda se corta como si fuera por tiempo: los vivos no "murieron"
+                self.medidor.ronda_cortada(i)
                 siguiente = self._reiniciar(i, error)
                 info = [{"ronda": antes.ronda, "tiempo": antes.tiempo, "vivo": bool(antes.vivo[k]), "kills": 0,
                          "terminal_observation": antes.obs[k].astype(np.float32), "razon": "servidor reiniciado",
@@ -470,6 +572,7 @@ class TronVecEnv(_BaseVecEnv):
                 infos.extend(info)
                 continue
             self._seguidos[i] = 0
+            self.medidor.paso(i, antes, ahora, self._acciones[i])
             r = self.recompensa(antes, ahora)
             hecho = np.zeros(a, dtype=bool)
             info = [{"ronda": ahora.ronda, "tiempo": ahora.tiempo, "vivo": bool(ahora.vivo[k]),
