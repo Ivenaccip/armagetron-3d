@@ -242,6 +242,9 @@ def hacer_progreso(base):
             linea = ",".join(str(pasos if c == "pasos" else r[c]) for c in claves) + "\n"
             guardar_atomico(archivo, lambda tmp: tmp.write_text(anterior + linea))
             derrapa = r["accion_derrape_izq_pct"] + r["accion_derrape_der_pct"]
+            if r["segundos_por_decision"] > 0.12:
+                print(f"    ¡Ojo! El reloj del juego va rápido: {r['segundos_por_decision']:.2f} s de juego por decisión "
+                      f"(deberían ser 0.10; el mayor salto fue de {r['mayor_salto_s']:.2f} s).", flush=True)
             print(f"    cómo juega (10 tandas): sus motos mueren solas {r['muere_sola_pct']:.0f} %, por rival "
                   f"{r['muere_por_enemigo_pct']:.0f} % | rivales caídos por ronda {r['rivales_caidos_por_ronda']:.1f} "
                   f"(por nosotros {r['rivales_que_eliminamos_por_ronda']:.1f}) | frena {r['accion_frenar_pct']:.0f} %, "

@@ -66,6 +66,10 @@ PLAYER_LOG 0
 # su cuenta (en el juego de un jugador ya viene apagada)
 WIN_ZONE_MIN_ROUND_TIME 1000000
 WIN_ZONE_MIN_LAST_DEATH 1000000
+# el reloj del juego siempre a velocidad normal: el servidor dedicado trae FINISH_TYPE 2, que
+# acelera el juego hasta 16x cuando no hay humanos vivos (o sea, siempre en el entrenamiento), y
+# entonces las motos de Python decidían cada 0.8 s de juego en vez de cada 0.1 s
+FINISH_TYPE 3
 # una decisión cada 0.1 s de juego; rondas cortadas a los 120 s
 TRAIN_STEP 0.1
 TRAIN_FRAME 0.05
@@ -382,9 +386,18 @@ class Medidor:
         self.razones = Counter()
         self.segundos_ronda = 0.0
         self.rivales_caidos = 0       # rivales que murieron mientras alguna moto nuestra los veía
+        self.decisiones = 0           # pasos dentro de una ronda, para medir el reloj del juego
+        self.segundos_decisiones = 0.0
+        self.mayor_salto = 0.0
         self._rondas_en_curso = {}    # servidor -> [rivales al empezar, menos rivales vistos]
 
     def paso(self, servidor, antes, ahora, acciones):
+        # segundos de juego entre dos decisiones (deberían ser TRAIN_STEP, 0.1)
+        dt = float(ahora.tiempo) - float(antes.tiempo)
+        if not ahora.terminada and not ahora.nueva and 0 < dt < 30:
+            self.decisiones += 1
+            self.segundos_decisiones += dt
+            self.mayor_salto = max(self.mayor_salto, dt)
         vivo = antes.vivo.astype(bool)
         for k in np.flatnonzero(vivo):
             self.pasos_vivos += 1
@@ -446,6 +459,9 @@ class Medidor:
                                                if self.rondas else float("nan")),
             "companeros_eliminados_por_ronda": round(self.teamkills / self.rondas, 2) if self.rondas else float("nan"),
             "velocidad_media": round(self.suma_velocidad / self.pasos_vivos, 2) if self.pasos_vivos else float("nan"),
+            "segundos_por_decision": (round(self.segundos_decisiones / self.decisiones, 3)
+                                      if self.decisiones else float("nan")),
+            "mayor_salto_s": round(self.mayor_salto, 2),
         }
         for nombre, n in zip(ACCIONES, self.acciones):
             r[f"accion_{nombre}_pct"] = pct(int(n), self.pasos_vivos)
