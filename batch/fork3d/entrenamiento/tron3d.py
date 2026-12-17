@@ -386,6 +386,9 @@ class Medidor:
         self.razones = Counter()
         self.segundos_ronda = 0.0
         self.rivales_caidos = 0       # rivales que murieron mientras alguna moto nuestra los veía
+        self.cortes = Counter()       # rondas cortadas por tiempo: ventaja, empate, desventaja
+        self.vivas_al_corte = 0       # motos nuestras vivas al cortar por tiempo (suma)
+        self.rivales_al_corte = 0     # rivales vivos al cortar por tiempo (suma)
         self.decisiones = 0           # pasos dentro de una ronda, para medir el reloj del juego
         self.segundos_decisiones = 0.0
         self.mayor_salto = 0.0
@@ -428,6 +431,12 @@ class Medidor:
             self.ganadas += int(gano)
             if ronda is not None:
                 self.rivales_caidos += ronda[0] - (0 if gano else ronda[1])
+                if ahora.razon == 4:  # cortada por tiempo: quién iba ganando
+                    nuestras = int(ahora.vivo.sum())
+                    self.vivas_al_corte += nuestras
+                    self.rivales_al_corte += ronda[1]
+                    self.cortes["ventaja" if nuestras > ronda[1] else
+                                ("empate" if nuestras == ronda[1] else "desventaja")] += 1
             self._rondas_en_curso.pop(servidor, None)
 
     def ronda_cortada(self, servidor):
@@ -444,11 +453,19 @@ class Medidor:
         r = {
             "rondas": self.rondas,
             "rondas_ganadas_pct": pct(self.ganadas, self.rondas),
+            "rondas_perdidas_pct": pct(self.razones[2], self.rondas),
             "ronda_media_s": round(self.segundos_ronda / self.rondas, 1) if self.rondas else float("nan"),
             "fin_sin_motos_nuestras_pct": pct(self.razones[2], self.rondas),
             "fin_queda_un_equipo_pct": pct(self.razones[3], self.rondas),
             "fin_por_tiempo_pct": pct(self.razones[4], self.rondas),
             "fin_por_el_juego_pct": pct(self.razones[1], self.rondas),
+            "corte_con_ventaja_pct": pct(self.cortes["ventaja"], sum(self.cortes.values())),
+            "corte_empatado_pct": pct(self.cortes["empate"], sum(self.cortes.values())),
+            "corte_con_desventaja_pct": pct(self.cortes["desventaja"], sum(self.cortes.values())),
+            "nuestras_vivas_al_corte": (round(self.vivas_al_corte / sum(self.cortes.values()), 2)
+                                        if self.cortes else float("nan")),
+            "rivales_vivos_al_corte": (round(self.rivales_al_corte / sum(self.cortes.values()), 2)
+                                       if self.cortes else float("nan")),
             "muertes": muertes,
             "muere_sola_pct": pct(self.muertes["sola"], muertes),
             "muere_por_enemigo_pct": pct(self.muertes["enemigo"], muertes),
