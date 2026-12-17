@@ -118,7 +118,10 @@ int sn_defaultDelay=10000;
 //! pause a bit, abort pause on network activity
 void sn_Delay()
 {
-    sn_BasicNetworkSystem.Select( sn_defaultDelay / 1000000.0 );
+    // 3D fork: on the virtual clock (training mode) nothing waits, the network is only polled.
+    // Between rounds the server calls this dozens of times; waiting 10 ms each made the
+    // pause between two rounds take most of a second of real time.
+    sn_BasicNetworkSystem.Select( tVirtualTime() ? 0 : sn_defaultDelay / 1000000.0 );
     tAdvanceFrame();
 }
 

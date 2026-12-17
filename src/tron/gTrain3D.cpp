@@ -110,6 +110,10 @@ namespace
     // rounds are cut after this many game seconds (0: never)
     REAL sg_trainMaxTime = 120;
     tSettingItem< REAL > sg_trainMaxTimeConf( "TRAIN_MAX_TIME", sg_trainMaxTime );
+
+    // longest step of the virtual clock between rounds and during the countdown
+    REAL sg_trainFrameIdle = .25;
+    tSettingItem< REAL > sg_trainFrameIdleConf( "TRAIN_FRAME_IDLE", sg_trainFrameIdle );
 }
 
 #ifdef TRAIN3D_SOCKETS
@@ -611,9 +615,12 @@ void gTrain3D::AfterFrame( bool playing, REAL time )
 
     if ( !sg_inRound )
     {
-        // wait for the next round to really start
+        // wait for the next round to really start, in bigger steps; the countdown ends
+        // right on game time 0, so the first decision comes before anything moves
         if ( !playing || time < 0 || !sg_break )
         {
+            REAL idle = sg_trainFrameIdle > frame ? sg_trainFrameIdle : frame;
+            sg_advance = playing && time < 0 ? std::min( idle, std::max( REAL( .001 ), -time ) ) : idle;
             return;
         }
         sg_SetupRound();

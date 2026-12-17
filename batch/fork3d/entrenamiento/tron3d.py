@@ -59,6 +59,7 @@ PLAYER_LOG 0
 # una decisión cada 0.1 s de juego; rondas cortadas a los 120 s
 TRAIN_STEP 0.1
 TRAIN_FRAME 0.05
+TRAIN_FRAME_IDLE 0.25
 TRAIN_MAX_TIME 120
 """
 

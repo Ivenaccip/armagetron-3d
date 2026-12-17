@@ -804,6 +804,7 @@ train_socket_help             Bots 3D: solo servidor dedicado. Ruta de un socket
 train_agents_help             Bots 3D: cuántos bots maneja el programa de entrenamiento, tomados equipo por equipo; los demás siguen con su IA de siempre
 train_step_help               Bots 3D: segundos de juego entre dos decisiones de los bots que maneja el programa de entrenamiento
 train_frame_help              Bots 3D: paso más largo del reloj virtual entre dos cuadros del servidor en modo entrenamiento
+train_frame_idle_help         Bots 3D: paso más largo del reloj virtual entre rondas y durante la cuenta regresiva, en modo entrenamiento
 train_max_time_help           Bots 3D: en modo entrenamiento, las rondas se cortan después de estos segundos de juego (0: nunca)
 hud_3d_help                   3D: pantalla tipo cabina (tablero de velocidad con arcos de goma, nitro y freno, marcador arriba, radar); 0 regresa la pantalla clásica
 hud_3d_info_help              3D: con la cabina, mostrar también una línea con la hora, los cuadros por segundo, el ping y el más rápido

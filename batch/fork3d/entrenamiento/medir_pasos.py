@@ -43,8 +43,11 @@ def main():
         tiempo_juego = 0.0
         rondas, duraciones, razones = 0, [], {}
         muertes = kills = 0
+        entre_rondas = 0.0
         inicio = time.perf_counter()
         for _ in range(args.pasos):
+            t0 = time.perf_counter()
+            cambio_de_ronda = any(e.terminada for e in estados)
             for s, e in zip(servidores, estados):
                 if e.terminada:
                     s.enviar(np.zeros(args.agentes, dtype=np.uint8))
@@ -65,6 +68,8 @@ def main():
                     duraciones.append(e.tiempo)
                     razones[e.razon] = razones.get(e.razon, 0) + 1
                 estados[i] = e
+            if cambio_de_ronda:
+                entre_rondas += time.perf_counter() - t0
         segundos = time.perf_counter() - inicio
     finally:
         for s in servidores:
@@ -75,6 +80,7 @@ def main():
     print(f"Tiempo real:            {segundos:.1f} s")
     print(f"Pasos de decisión:      {pasos}  ->  {pasos_s:.0f} por segundo")
     print(f"Experiencias (bots vivos x pasos): {experiencias}  ->  {exp_s:.0f} por segundo")
+    print(f"Esperando entre rondas: {entre_rondas:.1f} s ({100 * entre_rondas / segundos:.0f} % del tiempo real)")
     print(f"Juego simulado:         {tiempo_juego:.0f} s  ->  {tiempo_juego / segundos:.1f} veces más rápido que el tiempo real")
     if rondas:
         print(f"Rondas terminadas:      {rondas}, duración media {np.mean(duraciones):.1f} s de juego")
