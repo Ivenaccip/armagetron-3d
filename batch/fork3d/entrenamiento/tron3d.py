@@ -57,6 +57,10 @@ LIMIT_ROUNDS 10
 LIMIT_SCORE 100000000
 # sin diario de partidas
 PLAYER_LOG 0
+# sin zona de victoria: en un servidor dedicado aparece a los 60 s de ronda y la termina por
+# su cuenta (en el juego de un jugador ya viene apagada)
+WIN_ZONE_MIN_ROUND_TIME 1000000
+WIN_ZONE_MIN_LAST_DEATH 1000000
 # una decisión cada 0.1 s de juego; rondas cortadas a los 120 s
 TRAIN_STEP 0.1
 TRAIN_FRAME 0.05
