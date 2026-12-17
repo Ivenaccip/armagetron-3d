@@ -16,6 +16,12 @@ correrlo con la misma carpeta. Lo que queda en la carpeta:
     progreso.csv          una fila por ronda de aprendizaje (cómo va mejorando)
     ajustes.json          con qué se entrenó
     copias/pasos_N.zip    una copia cada --copia-cada pasos, para comparar versiones
+    mejor.zip             la versión que más rondas ganó (promedio de las últimas --ventana
+    mejor_politica.npz    tandas); así una mala racha al final no se lleva lo mejor
+    mejor.json            cuándo fue y cómo jugaba
+
+La tasa de aprendizaje baja en línea recta hasta 0 al llegar a la meta (--pasos), para que
+los cambios sean cada vez más finos y el bot no se desacomode al final.
 
 Un "paso" es una decisión de una moto (cada 0.1 s de juego). Las motos muertas siguen
 contando pasos hasta que acaba la ronda (reciben ceros), así que hay más pasos que
@@ -30,6 +36,7 @@ import re
 import sys
 import time
 import traceback
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -81,16 +88,25 @@ def guardar(modelo, carpeta):
     exportar_politica(modelo, carpeta / "politica.npz")
 
 
+def tasa_lineal(inicial):
+    """Tasa de aprendizaje que baja en línea recta: Stable-Baselines3 llama a la función con lo
+    que falta para la meta (1 al empezar de cero, 0 al llegar)."""
+    def tasa(falta):
+        return inicial * max(0.0, falta)
+    return tasa
+
+
 def hacer_progreso(base):
     """Callback de Stable-Baselines3 que mide cómo juegan las motos y guarda el modelo."""
 
     class Progreso(base):
-        def __init__(self, carpeta, agentes, guardar_cada, copia_cada):
+        def __init__(self, carpeta, agentes, guardar_cada, copia_cada, ventana=50):
             super().__init__()
             self.carpeta = carpeta
             self.agentes = agentes
             self.guardar_cada = guardar_cada
             self.copia_cada = copia_cada
+            self.ventana = ventana
 
         def _on_training_start(self):
             n = self.training_env.num_envs
@@ -108,6 +124,14 @@ def hacer_progreso(base):
             if not self.csv.exists():
                 with open(self.csv, "w", newline="") as f:
                     csv.writer(f).writerow(COLUMNAS)
+            # la mejor versión: rondas ganadas en las últimas `ventana` tandas
+            self.historial = deque(maxlen=self.ventana)
+            self.tandas = 0
+            self.mejor = -1.0
+            try:
+                self.mejor = float(json.loads((self.carpeta / "mejor.json").read_text())["gano_pct"])
+            except (OSError, ValueError, KeyError):
+                pass
 
         def _limpiar(self):
             self.vidas_dur, self.vidas_r, self.vidas_k, self.vidas_murio = [], [], [], []
@@ -175,7 +199,12 @@ def hacer_progreso(base):
                   f"vida media {fila['vida_media_s']:5.1f} s | kills/vida {fila['kills_por_vida']:.2f} | "
                   f"rondas ganadas {fila['gano_pct']:5.1f} % de {fila['rondas']} | entropía {entropia}",
                   flush=True)
+            self.historial.append((self.rondas, self.ganadas, len(self.vidas_dur), sum(self.vidas_k),
+                                   sum(self.vidas_dur)))
             self._limpiar()
+            self.tandas += 1
+            if self.tandas % 10 == 0:
+                self._quiza_mejor(pasos)
 
             if pasos - self.ultimo_guardado >= self.guardar_cada:
                 guardar(self.model, self.carpeta)
@@ -186,6 +215,29 @@ def hacer_progreso(base):
                 destino = self.carpeta / "copias" / f"pasos_{pasos}.zip"
                 guardar_atomico(destino, lambda tmp: self.model.save(tmp))
                 print(f"    copia guardada: {destino.name}", flush=True)
+
+        def _quiza_mejor(self, pasos):
+            """Si las últimas `ventana` tandas ganaron más rondas que la mejor versión hasta ahora,
+            guarda esta como la mejor."""
+            if len(self.historial) < self.ventana:
+                return
+            rondas = sum(h[0] for h in self.historial)
+            if rondas == 0:
+                return
+            gano = 100.0 * sum(h[1] for h in self.historial) / rondas
+            if gano <= self.mejor:
+                return
+            self.mejor = gano
+            vidas = sum(h[2] for h in self.historial)
+            datos = {"pasos": pasos, "gano_pct": round(gano, 2), "rondas": rondas,
+                     "kills_por_vida": round(sum(h[3] for h in self.historial) / max(1, vidas), 3),
+                     "vida_media_s": round(sum(h[4] for h in self.historial) / max(1, vidas), 2),
+                     "tandas": self.ventana}
+            guardar_atomico(self.carpeta / "mejor.zip", lambda tmp: self.model.save(tmp))
+            exportar_politica(self.model, self.carpeta / "mejor_politica.npz")
+            guardar_atomico(self.carpeta / "mejor.json",
+                            lambda tmp: tmp.write_text(json.dumps(datos, indent=2)))
+            print(f"    nueva mejor versión: gana {gano:.1f} % de {rondas} rondas (mejor.zip)", flush=True)
 
     return Progreso
 
@@ -204,6 +256,10 @@ def main(argv=None):
     p.add_argument("--hilos", type=int, default=1, help="hilos de PyTorch (1 deja el otro núcleo a los servidores)")
     p.add_argument("--espera", type=float, default=60,
                    help="segundos sin respuesta para dar un servidor por colgado y reiniciarlo")
+    p.add_argument("--tasa", type=float, default=3e-4,
+                   help="tasa de aprendizaje al empezar; baja en línea recta hasta 0 en la meta")
+    p.add_argument("--ventana", type=int, default=50,
+                   help="tandas que se promedian para elegir la mejor versión")
     args = p.parse_args(argv)
 
     import torch
@@ -221,19 +277,22 @@ def main(argv=None):
     modelo = None
     reanuda = ultimo.exists()
     try:
+        tasa = tasa_lineal(args.tasa)
         if reanuda:
-            modelo = PPO.load(ultimo, env=env, device="cpu")
+            modelo = PPO.load(ultimo, env=env, device="cpu",
+                              custom_objects={"learning_rate": tasa, "lr_schedule": tasa})
             print(f"Sigo el entrenamiento de {carpeta} desde {modelo.num_timesteps:,} pasos.", flush=True)
         else:
             # unos 6,000 pasos por tanda, sin importar cuántos servidores haya
             n_steps = max(64, 6144 // env.num_envs)
             ajustes = dict(
-                learning_rate=3e-4, n_steps=n_steps, batch_size=512, n_epochs=10, gamma=0.99,
+                learning_rate=tasa, n_steps=n_steps, batch_size=512, n_epochs=10, gamma=0.99,
                 gae_lambda=0.95, clip_range=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5,
                 policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), activation_fn=torch.nn.Tanh),
             )
             modelo = PPO("MlpPolicy", env, seed=args.semilla, device="cpu", verbose=0, **ajustes)
             registro = dict(ajustes, policy_kwargs="pi=[128,128] vf=[128,128] tanh",
+                            learning_rate=f"{args.tasa} bajando en línea recta hasta 0 en la meta",
                             servidores=args.servidores, agentes=args.agentes, semilla=args.semilla,
                             ajustes_servidor=AJUSTES_BASE, paso_seg=PASO_SEG)
             (carpeta / "ajustes.json").write_text(json.dumps(registro, indent=2, ensure_ascii=False))
@@ -244,9 +303,11 @@ def main(argv=None):
             print(f"Ya llegó a {modelo.num_timesteps:,} pasos (la meta era {args.pasos:,}). "
                   "Sube --pasos para seguir.", flush=True)
             return modelo
-        print(f"Meta: {args.pasos:,} pasos (faltan {faltan:,}). Una línea por tanda de aprendizaje.\n",
+        print(f"Meta: {args.pasos:,} pasos (faltan {faltan:,}). Tasa de aprendizaje ahora "
+              f"{tasa(faltan / args.pasos):.2e}, baja hasta 0 en la meta. Una línea por tanda de aprendizaje.\n",
               flush=True)
-        progreso = hacer_progreso(BaseCallback)(carpeta, args.agentes, args.guardar_cada, args.copia_cada)
+        progreso = hacer_progreso(BaseCallback)(carpeta, args.agentes, args.guardar_cada, args.copia_cada,
+                                                args.ventana)
         modelo.learn(faltan, callback=progreso, reset_num_timesteps=not reanuda)
         print("\nLlegó a la meta.", flush=True)
     except KeyboardInterrupt as e:

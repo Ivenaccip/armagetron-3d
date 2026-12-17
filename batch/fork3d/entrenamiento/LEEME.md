@@ -88,6 +88,12 @@ python3 entrenar.py --build ~/build-ded --src ~/armagetronad --carpeta ~/tron3d/
 | `progreso.csv` | Una fila por tanda de aprendizaje. |
 | `ajustes.json` | Con qué ajustes se entrenó. |
 | `copias/` | Una copia del modelo cada millón de pasos. |
+| `mejor.zip`, `mejor_politica.npz` | La versión que más rondas ganó (promedio de las últimas 50 tandas, unos 300,000 pasos). |
+| `mejor.json` | En qué paso fue la mejor versión y cómo jugaba. |
+
+La tasa de aprendizaje baja en línea recta hasta 0 al llegar a la meta (`--pasos`): al
+principio el bot cambia rápido y al final solo afina. Si después subes la meta, la tasa
+vuelve a subir un poco (es la proporción que falta para la nueva meta).
 
 ### Cómo leer el progreso
 
