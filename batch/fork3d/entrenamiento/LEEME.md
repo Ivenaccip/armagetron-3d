@@ -10,6 +10,8 @@ números) y lo que pasó; Python contesta con una acción por bot.
 | `compilar_servidor.sh` | Compila el servidor dedicado en `~/build-ded` (aparte del juego con gráficos de `~/build-3d`). |
 | `tron3d.py` | La conexión: `ServidorTron`, la recompensa por defecto y `TronVecEnv` para Stable-Baselines3. |
 | `medir_pasos.py` | Mide cuántos pasos por segundo logra tu máquina. |
+| `entrenar.py` | Entrena a los bots con PPO (fase 4); sigue solo si se corta. |
+| `entrenar_colab.ipynb` | Cuaderno de Colab que compila, entrena y grafica, guardando todo en tu Drive. |
 
 ## 1. Compilar el servidor
 
@@ -54,3 +56,46 @@ recompilar el juego. La de ahora es un punto de partida:
 - −1 al morir
 - +1 por enemigo eliminado, −1 por compañero eliminado
 - +1 si la ronda termina y su equipo es el que quedó vivo
+
+## 3. Entrenar (fase 4)
+
+### En Colab
+
+Abre el cuaderno directo desde GitHub:
+
+https://colab.research.google.com/github/Ivenaccip/armagetron-3d/blob/fork3d/batch/fork3d/entrenamiento/entrenar_colab.ipynb
+
+Usa un entorno de CPU y corre las celdas en orden. Todo queda en tu Drive, en `tron3d/`:
+el servidor ya compilado (para no compilarlo en cada sesión) y cada entrenamiento en
+`tron3d/entrenamientos/NOMBRE/`. Si la sesión se corta, vuelve a correr todo y el
+entrenamiento sigue desde el último punto guardado.
+
+### En tu máquina
+
+Necesita `stable-baselines3` (que instala PyTorch):
+
+```
+cd ~/armagetronad/batch/fork3d/entrenamiento
+python3 entrenar.py --build ~/build-ded --src ~/armagetronad --carpeta ~/tron3d/prueba1 --pasos 2000000
+```
+
+### Qué queda en la carpeta
+
+| Archivo | Qué es |
+|---|---|
+| `ultimo.zip` | El modelo completo, para seguir entrenando. |
+| `politica.npz` | Solo la red que decide (92 → 128 → 128 → 7, tanh), para el juego en la fase 5. |
+| `progreso.csv` | Una fila por tanda de aprendizaje. |
+| `ajustes.json` | Con qué ajustes se entrenó. |
+| `copias/` | Una copia del modelo cada millón de pasos. |
+
+### Cómo leer el progreso
+
+Un **paso** es una decisión de una moto (cada 0.1 s de juego). Las motos muertas siguen
+contando pasos hasta que termina la ronda, así que hay más pasos que experiencias.
+
+- **vida media:** cuántos segundos dura viva una moto. Es lo primero que debe subir.
+- **kills/vida:** enemigos que elimina cada moto antes de morir.
+- **rondas ganadas:** rondas en que el equipo de Python es el que queda vivo.
+- **entropía:** qué tan al azar elige. Con 7 acciones, 1.95 es totalmente al azar; baja
+  a medida que el bot se decide. Si baja muy rápido y la vida media no sube, se atoró.

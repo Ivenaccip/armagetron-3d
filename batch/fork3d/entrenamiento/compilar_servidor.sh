@@ -15,6 +15,7 @@ if [ "$(id -u)" != 0 ]; then
 fi
 
 echo "== Instalando lo necesario para compilar =="
+$SUDO apt-get update -qq
 $SUDO apt-get install -y build-essential autoconf automake pkg-config bison \
     libxml2-dev protobuf-compiler libprotobuf-dev libboost-dev libboost-thread-dev
 
