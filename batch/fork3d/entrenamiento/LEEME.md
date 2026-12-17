@@ -49,8 +49,19 @@ Los ajustes están en `AJUSTES_BASE` dentro de `tron3d.py`.
 
 ## La recompensa
 
-Se calcula en Python (`recompensa_basica` en `tron3d.py`), así se puede cambiar sin
-recompilar el juego. La de ahora es un punto de partida:
+Se calcula en Python (en `tron3d.py`), así se puede cambiar sin recompilar el juego. Hay dos
+(`--recompensa` en `entrenar.py`):
+
+**combate** (la de los entrenamientos nuevos): premia pelear y ganar la ronda.
+
+- +0.002 por cada paso vivo (unos +0.02 por segundo)
+- −1 al morir
+- +1.5 por enemigo eliminado, −1.5 por compañero eliminado
+- +2 si la ronda termina y su equipo es el que quedó vivo
+
+**basica** (la primera): con ella, sobrevivir era casi toda la recompensa (una vida de 20 s
+valía +2) y los bots aprendieron a durar, pero dejaron de eliminar enemigos, que es lo que
+gana las rondas.
 
 - +0.01 por cada paso vivo (unos +0.1 por segundo)
 - −1 al morir

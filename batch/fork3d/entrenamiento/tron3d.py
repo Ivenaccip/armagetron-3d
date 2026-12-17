@@ -329,6 +329,31 @@ def recompensa_basica(antes, ahora):
     return r.astype(np.float32)
 
 
+def recompensa_combate(antes, ahora):
+    """Recompensa que premia pelear y ganar la ronda, no solo sobrevivir.
+
+    +0.002 por cada paso que sigue vivo (≈ +0.02 por segundo: vivir sirve, pero ya no es casi
+           toda la recompensa como en recompensa_basica, donde una vida de 20 s valía +2)
+    -1     al morir
+    +1.5   por cada enemigo que elimina; -1.5 por cada compañero
+    +2     si la ronda termina y su equipo es el que quedó vivo
+    Los agentes que ya estaban muertos reciben 0.
+    """
+    vivo_antes = antes.vivo.astype(bool)
+    vivo_ahora = ahora.vivo.astype(bool)
+    murio = ahora.murio.astype(bool)
+    r = 0.002 * (vivo_antes & vivo_ahora)
+    r = r - 1.0 * murio
+    r = r + 1.5 * ahora.kills - 1.5 * ahora.teamkills
+    if ahora.terminada and ahora.ganador >= 0:
+        r = r + 2.0 * ((ahora.equipo == ahora.ganador) & vivo_antes)
+    r[~vivo_antes & ~murio] = 0.0
+    return r.astype(np.float32)
+
+
+RECOMPENSAS = {"basica": recompensa_basica, "combate": recompensa_combate}
+
+
 try:
     from stable_baselines3.common.vec_env.base_vec_env import VecEnv as _BaseVecEnv
 except ImportError:  # el script de velocidad no necesita Stable-Baselines3

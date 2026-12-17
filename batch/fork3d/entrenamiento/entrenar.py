@@ -23,6 +23,10 @@ correrlo con la misma carpeta. Lo que queda en la carpeta:
 La tasa de aprendizaje baja en línea recta hasta 0 al llegar a la meta (--pasos), para que
 los cambios sean cada vez más finos y el bot no se desacomode al final.
 
+Recompensa (--recompensa): "combate" premia eliminar enemigos y ganar la ronda; "basica",
+la primera, premiaba sobre todo sobrevivir. Un entrenamiento que sigue usa la que tenía.
+Con --desde, un entrenamiento nuevo arranca de un modelo guardado (por ejemplo una copia).
+
 Un "paso" es una decisión de una moto (cada 0.1 s de juego). Las motos muertas siguen
 contando pasos hasta que acaba la ronda (reciben ceros), así que hay más pasos que
 experiencias de motos vivas.
@@ -43,7 +47,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.modules.pop("tron3d", None)  # en Colab, otro %run debe tomar la versión nueva de tron3d.py
-from tron3d import AJUSTES_BASE, NUM_ACCIONES, TronVecEnv  # noqa: E402
+from tron3d import AJUSTES_BASE, NUM_ACCIONES, RECOMPENSAS, TronVecEnv  # noqa: E402
 
 PASO_SEG = float(re.search(r"TRAIN_STEP ([\d.]+)", AJUSTES_BASE).group(1))
 
@@ -191,8 +195,10 @@ def hacer_progreso(base):
                 "recorte": round(v["train/clip_fraction"], 4) if "train/clip_fraction" in v else "",
                 "var_explicada": round(v["train/explained_variance"], 4) if "train/explained_variance" in v else "",
             }
-            with open(self.csv, "a", newline="") as f:
-                csv.writer(f).writerow([fila[c] for c in COLUMNAS])
+            # el archivo completo de nuevo (y no un append): así Google Drive lo sube cada vez
+            anterior = self.csv.read_text() if self.csv.exists() else ""
+            linea = ",".join(str(fila[c]) for c in COLUMNAS) + "\n"
+            guardar_atomico(self.csv, lambda tmp: tmp.write_text(anterior + linea))
 
             entropia = f"{fila['entropia']:.2f}" if fila["entropia"] != "" else "  - "
             print(f"{pasos:>11,} pasos | {fila['minutos']:6.1f} min | {pps:5.0f}/s | "
@@ -260,6 +266,12 @@ def main(argv=None):
                    help="tasa de aprendizaje al empezar; baja en línea recta hasta 0 en la meta")
     p.add_argument("--ventana", type=int, default=50,
                    help="tandas que se promedian para elegir la mejor versión")
+    p.add_argument("--recompensa", choices=sorted(RECOMPENSAS),
+                   help="combate (premia pelear y ganar) o basica (sobre todo sobrevivir); "
+                        "por defecto, la que ya usaba la carpeta o combate si es nueva")
+    p.add_argument("--gamma", type=float,
+                   help="cuánto pesa el futuro; por defecto la del modelo, o 0.995 (unos 20 s) si es nuevo")
+    p.add_argument("--desde", help="modelo .zip del que arranca un entrenamiento nuevo (una copia, mejor.zip...)")
     args = p.parse_args(argv)
 
     import torch
@@ -270,30 +282,57 @@ def main(argv=None):
     carpeta = Path(args.carpeta).expanduser()
     carpeta.mkdir(parents=True, exist_ok=True)
     ultimo = carpeta / "ultimo.zip"
+    reanuda = ultimo.exists()
+    registro_previo = {}
+    try:
+        registro_previo = json.loads((carpeta / "ajustes.json").read_text())
+    except (OSError, ValueError):
+        pass
+    if args.desde and reanuda:
+        print(f"La carpeta ya tiene un entrenamiento; sigo ese e ignoro --desde {args.desde}.", flush=True)
+    desde = Path(args.desde).expanduser() if args.desde and not reanuda else None
+    if desde is not None and not desde.exists():
+        raise FileNotFoundError(f"No encuentro {desde}")
+    # la recompensa: la pedida, o la que ya usaba esta carpeta (las primeras no lo anotaban: basica)
+    nombre_recompensa = args.recompensa or (registro_previo.get("recompensa", "basica") if reanuda else "combate")
+    recompensa = RECOMPENSAS[nombre_recompensa]
 
-    print(f"Arrancando {args.servidores} servidor(es), {args.agentes} motos de Python en cada uno...", flush=True)
-    env = TronVecEnv(args.build, args.src, servidores=args.servidores, agentes=args.agentes,
+    print(f"Arrancando {args.servidores} servidor(es), {args.agentes} motos de Python en cada uno; "
+          f"recompensa '{nombre_recompensa}'...", flush=True)
+    env = TronVecEnv(args.build, args.src, servidores=args.servidores, agentes=args.agentes, recompensa=recompensa,
                      espera_respuesta=args.espera, carpeta_diagnosticos=carpeta)
     modelo = None
-    reanuda = ultimo.exists()
     try:
         tasa = tasa_lineal(args.tasa)
-        if reanuda:
-            modelo = PPO.load(ultimo, env=env, device="cpu",
-                              custom_objects={"learning_rate": tasa, "lr_schedule": tasa})
-            print(f"Sigo el entrenamiento de {carpeta} desde {modelo.num_timesteps:,} pasos.", flush=True)
+        if reanuda or desde is not None:
+            cambios = {"learning_rate": tasa, "lr_schedule": tasa}
+            gamma = args.gamma if args.gamma else (0.995 if desde is not None else None)
+            if gamma:
+                cambios["gamma"] = gamma
+            modelo = PPO.load(ultimo if reanuda else desde, env=env, device="cpu", custom_objects=cambios)
+            if reanuda:
+                print(f"Sigo el entrenamiento de {carpeta} desde {modelo.num_timesteps:,} pasos.", flush=True)
+            else:
+                print(f"Entrenamiento nuevo en {carpeta}, arrancando de {desde.name} "
+                      f"({modelo.num_timesteps:,} pasos).", flush=True)
+            if not reanuda or args.recompensa or args.gamma:
+                registro = dict(registro_previo, recompensa=nombre_recompensa, gamma=modelo.gamma,
+                                learning_rate=f"{args.tasa} bajando en línea recta hasta 0 en la meta")
+                if desde is not None:
+                    registro["desde"] = str(desde)
+                (carpeta / "ajustes.json").write_text(json.dumps(registro, indent=2, ensure_ascii=False))
         else:
             # unos 6,000 pasos por tanda, sin importar cuántos servidores haya
             n_steps = max(64, 6144 // env.num_envs)
             ajustes = dict(
-                learning_rate=tasa, n_steps=n_steps, batch_size=512, n_epochs=10, gamma=0.99,
+                learning_rate=tasa, n_steps=n_steps, batch_size=512, n_epochs=10, gamma=args.gamma or 0.995,
                 gae_lambda=0.95, clip_range=0.2, ent_coef=0.01, vf_coef=0.5, max_grad_norm=0.5,
                 policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), activation_fn=torch.nn.Tanh),
             )
             modelo = PPO("MlpPolicy", env, seed=args.semilla, device="cpu", verbose=0, **ajustes)
             registro = dict(ajustes, policy_kwargs="pi=[128,128] vf=[128,128] tanh",
                             learning_rate=f"{args.tasa} bajando en línea recta hasta 0 en la meta",
-                            servidores=args.servidores, agentes=args.agentes, semilla=args.semilla,
+                            recompensa=nombre_recompensa, servidores=args.servidores, agentes=args.agentes, semilla=args.semilla,
                             ajustes_servidor=AJUSTES_BASE, paso_seg=PASO_SEG)
             (carpeta / "ajustes.json").write_text(json.dumps(registro, indent=2, ensure_ascii=False))
             print(f"Entrenamiento nuevo en {carpeta}.", flush=True)
@@ -308,7 +347,7 @@ def main(argv=None):
               flush=True)
         progreso = hacer_progreso(BaseCallback)(carpeta, args.agentes, args.guardar_cada, args.copia_cada,
                                                 args.ventana)
-        modelo.learn(faltan, callback=progreso, reset_num_timesteps=not reanuda)
+        modelo.learn(faltan, callback=progreso, reset_num_timesteps=not (reanuda or desde is not None))
         print("\nLlegó a la meta.", flush=True)
     except KeyboardInterrupt as e:
         donde = traceback.extract_tb(e.__traceback__)[-1]
