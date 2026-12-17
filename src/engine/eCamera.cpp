@@ -270,6 +270,46 @@ static tSettingItem<REAL> s_iZoom("CAMERA_CUSTOM_ZOOM", s_customZoom);
 static REAL se_cameraJumpRise3D = 10, se_cameraJumpSpeed3D = 3;
 static tSettingItem<REAL> se_cameraJumpRise3DConf("CAMERA_JUMP_RISE_3D", se_cameraJumpRise3D);
 static tSettingItem<REAL> se_cameraJumpSpeed3DConf("CAMERA_JUMP_SPEED_3D", se_cameraJumpSpeed3D);
+
+// 3D fork: automatic chase camera. The camera behind the cycle moves in close when a
+// wall at your height is coming up ahead, so you can dodge, and pulls back out to the
+// usual high view in open space, so you can find your way. How close it gets depends on
+// the time left until you would reach that wall, so it also works at boosted speeds.
+static bool se_cameraAuto3D = true;
+static tSettingItem<bool> se_cameraAuto3DConf( "CAMERA_AUTO_3D", se_cameraAuto3D );
+static REAL se_cameraAutoNearBack3D = 5, se_cameraAutoNearRise3D = 2, se_cameraAutoNearPitch3D = -.06;
+static tSettingItem<REAL> se_cameraAutoNearBack3DConf( "CAMERA_AUTO_NEAR_BACK_3D", se_cameraAutoNearBack3D );
+static tSettingItem<REAL> se_cameraAutoNearRise3DConf( "CAMERA_AUTO_NEAR_RISE_3D", se_cameraAutoNearRise3D );
+static tSettingItem<REAL> se_cameraAutoNearPitch3DConf( "CAMERA_AUTO_NEAR_PITCH_3D", se_cameraAutoNearPitch3D );
+static REAL se_cameraAutoClose3D = .7, se_cameraAutoOpen3D = 2.25;
+static tSettingItem<REAL> se_cameraAutoClose3DConf( "CAMERA_AUTO_CLOSE_3D", se_cameraAutoClose3D );
+static tSettingItem<REAL> se_cameraAutoOpen3DConf( "CAMERA_AUTO_OPEN_3D", se_cameraAutoOpen3D );
+static REAL se_cameraAutoInTime3D = .3, se_cameraAutoOutTime3D = .9, se_cameraAutoHold3D = .6;
+static tSettingItem<REAL> se_cameraAutoInTime3DConf( "CAMERA_AUTO_IN_TIME_3D", se_cameraAutoInTime3D );
+static tSettingItem<REAL> se_cameraAutoOutTime3DConf( "CAMERA_AUTO_OUT_TIME_3D", se_cameraAutoOutTime3D );
+static tSettingItem<REAL> se_cameraAutoHold3DConf( "CAMERA_AUTO_HOLD_3D", se_cameraAutoHold3D );
+
+// 3D fork: smooth camera turns. The cycle still turns at once; only the chase and in-cycle
+// cameras swing round, easing in and out like on a drift. About how long the swing takes;
+// 0 brings back the old quick catch-up (CAMERA_CUSTOM_TURN_SPEED, CAMERA_IN_TURN_SPEED).
+static REAL se_cameraTurnTime3D = .25;
+static tSettingItem<REAL> se_cameraTurnTime3DConf( "CAMERA_TURN_TIME_3D", se_cameraTurnTime3D );
+
+// 3D fork: moves value towards target like a critically damped spring that takes about
+// smoothTime; velocity keeps the state between calls
+static REAL se_SmoothDamp3D( REAL value, REAL target, REAL & velocity, REAL smoothTime, REAL dt )
+{
+    if ( smoothTime < .001 )
+    {
+        velocity = 0;
+        return target;
+    }
+    REAL omega = 2 / smoothTime, x = omega * dt;
+    REAL e = 1 / ( 1 + x + .48 * x * x + .235 * x * x * x );
+    REAL change = value - target, temp = ( velocity + omega * change ) * dt;
+    velocity = ( velocity - omega * temp ) * e;
+    return target + ( change + temp ) * e;
+}
 static tSettingItem<REAL> s_iCustomTurnSpeed("CAMERA_CUSTOM_TURN_SPEED", s_customTurnSpeed);
 static tSettingItem<REAL> s_iCustomTurnSpeed180("CAMERA_CUSTOM_TURN_SPEED_180", s_customTurnSpeed180);
 
@@ -1920,6 +1960,74 @@ void eCamera::Timestep(REAL ts){
         }
     }
 
+    // 3D fork: automatic chase camera: how much free way is there ahead, at the height of the cycle?
+    {
+        eGameObject * c = Center();
+        REAL dt = fabs( ts );
+        if ( !se_cameraAuto3D )
+        {
+            auto3d_ = 1;
+            auto3dVel_ = auto3dHold_ = 0;
+        }
+        else if ( c && c->Alive() && dt > 0 )
+        {
+            REAL speed = CenterSpeed();
+            if ( speed < 1 )
+            {
+                speed = 1;
+            }
+            REAL range = se_cameraAutoOpen3D * speed * 1.3 + 1;
+            REAL free = range;
+
+            // straight ahead, and a little to each side (those count a bit less)
+            eCoord ahead = CenterDir();
+            static const REAL sideCos = cos( .35 ), sideSin = sin( .35 );
+            for ( int i = -1; i <= 1; ++i )
+            {
+                eSensor s( c, CenterPos(), i == 0 ? ahead : ahead.Turn( sideCos, sideSin * i ) );
+                s.detect( range );
+                REAL hit = s.hit * ( i == 0 ? 1 : 1.25 );
+                if ( hit < free )
+                {
+                    free = hit;
+                }
+            }
+
+            REAL span = se_cameraAutoOpen3D - se_cameraAutoClose3D;
+            REAL target = span > 0 ? ( free / speed - se_cameraAutoClose3D ) / span : 1;
+            if ( target < 0 )
+            {
+                target = 0;
+            }
+            if ( target > 1 )
+            {
+                target = 1;
+            }
+
+            // in fast when something comes up; out slowly, and only after a moment of calm
+            if ( target < auto3d_ - .02 )
+            {
+                auto3dHold_ = se_cameraAutoHold3D;
+            }
+            else
+            {
+                auto3dHold_ = auto3dHold_ > dt ? auto3dHold_ - dt : 0;
+            }
+            if ( target < auto3d_ )
+            {
+                auto3d_ = se_SmoothDamp3D( auto3d_, target, auto3dVel_, se_cameraAutoInTime3D, dt );
+            }
+            else if ( auto3dHold_ <= 0 )
+            {
+                auto3d_ = se_SmoothDamp3D( auto3d_, target, auto3dVel_, se_cameraAutoOutTime3D, dt );
+            }
+            else
+            {
+                auto3dVel_ = 0;
+            }
+        }
+    }
+
     // adjust total sound volume; try yo do so smoothly
     {
         auto bestTotalContinuousSoundNormalizer = 1.0f/std::max(1.0f, sqrtf(_totalContinuousSoundVolume));
@@ -1980,6 +2088,15 @@ void eCamera::Timestep(REAL ts){
             customBack = s_customBack + speed * s_customBackSpeed;
             customRise = s_customRise + speed * s_customRiseSpeed;
             customPitch = s_customPitch;
+
+            // 3D fork: the automatic camera blends from close behind the cycle to the usual view
+            if ( se_cameraAuto3D && newmode == CAMERA_CUSTOM )
+            {
+                REAL e = auto3d_ * auto3d_ * ( 3 - 2 * auto3d_ );
+                customBack  = se_cameraAutoNearBack3D  + ( customBack  - se_cameraAutoNearBack3D  ) * e;
+                customRise  = se_cameraAutoNearRise3D  + ( customRise  - se_cameraAutoNearRise3D  ) * e;
+                customPitch = se_cameraAutoNearPitch3D + ( customPitch - se_cameraAutoNearPitch3D ) * e;
+            }
         }
     }
 
@@ -2162,25 +2279,54 @@ void eCamera::Timestep(REAL ts){
             REAL turnSpeed = ( newmode == CAMERA_IN || newmode == CAMERA_SMART_IN ) ? s_inTurnSpeed : customTurnSpeed;
 
             eCoord cycleDir = CenterCamDir();
-            newdir=dir+cycleDir*(turnSpeed*ts);
-
-            // test if we're looking against the current driving direction
-            REAL wrongDirection = -eCoord::F( cycleDir, newdir );
-            if ( Center() &&  wrongDirection > 0 )
+            if ( se_cameraTurnTime3D > 0 && ( newmode == CAMERA_IN || newmode == CAMERA_CUSTOM ) )
             {
-                // if so, turn to the side using the last driving direction
-                eCoord normedLastDir = Center()->LastDirection();
-                REAL wrongWrongDirection = -eCoord::F(cycleDir, normedLastDir);
-                if( wrongWrongDirection > 0)
+                // 3D fork: swing round like a critically damped spring, in small steps so
+                // it stays smooth at low framerates, and never past the cycle's direction
+                eCoord from = dir, to = cycleDir;
+                from.Normalize();
+                to.Normalize();
+                REAL omega = 3.9 / se_cameraTurnTime3D;
+                REAL left = fabs( ts );
+                while ( left > 0 )
                 {
-                    normedLastDir = normedLastDir + cycleDir * (wrongWrongDirection/cycleDir.NormSquared());
-                    REAL n = normedLastDir.NormSquared();
-                    if(n > 0)
+                    REAL h = left > .02 ? .02 : left;
+                    left -= h;
+                    REAL diff = atan2( from.x * to.y - from.y * to.x, eCoord::F( from, to ) );
+                    turn3dVel_ += ( omega * omega * diff - 2 * omega * turn3dVel_ ) * h;
+                    REAL a = turn3dVel_ * h;
+                    if ( ( diff > 0 && a > diff ) || ( diff < 0 && a < diff ) )
                     {
-                        normedLastDir *= 1/sqrt(n);
+                        a = diff;
+                        turn3dVel_ = 0;
                     }
+                    from = from.Turn( cos( a ), sin( a ) );
                 }
-                newdir = newdir + normedLastDir*(wrongDirection*ts*turnSpeed*customTurnSpeed180);
+                newdir = from;
+            }
+            else
+            {
+                turn3dVel_ = 0;
+                newdir=dir+cycleDir*(turnSpeed*ts);
+
+                // test if we're looking against the current driving direction
+                REAL wrongDirection = -eCoord::F( cycleDir, newdir );
+                if ( Center() &&  wrongDirection > 0 )
+                {
+                    // if so, turn to the side using the last driving direction
+                    eCoord normedLastDir = Center()->LastDirection();
+                    REAL wrongWrongDirection = -eCoord::F(cycleDir, normedLastDir);
+                    if( wrongWrongDirection > 0)
+                    {
+                        normedLastDir = normedLastDir + cycleDir * (wrongWrongDirection/cycleDir.NormSquared());
+                        REAL n = normedLastDir.NormSquared();
+                        if(n > 0)
+                        {
+                            normedLastDir *= 1/sqrt(n);
+                        }
+                    }
+                    newdir = newdir + normedLastDir*(wrongDirection*ts*turnSpeed*customTurnSpeed180);
+                }
             }
         }
         else

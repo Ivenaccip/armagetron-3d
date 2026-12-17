@@ -163,6 +163,16 @@ pref_hud3d_info_help		With the cabina HUD, also show a line with the clock, fram
 pref_hud3d_radar_rotate_text	Rotating radar
 pref_hud3d_radar_rotate_help	With the cabina HUD, the radar turns smoothly with you. Off: the radar stays fixed and your arrow turns.
 camera_jump_speed_3d_help	3D: how fast the camera rises and comes back down for jumps
+camera_auto_3d_help		3D: the camera behind the cycle moves in close when a wall at your height is coming up ahead and pulls back out to the usual view in open space (0: always the usual view)
+camera_auto_near_back_3d_help	3D: how far behind the cycle the automatic camera sits when it is closest
+camera_auto_near_rise_3d_help	3D: how high above the cycle the automatic camera sits when it is closest
+camera_auto_near_pitch_3d_help	3D: how much the automatic camera looks down when it is closest, as a slope (negative: down)
+camera_auto_close_3d_help	3D: seconds left until the next wall ahead at which the automatic camera is all the way in
+camera_auto_open_3d_help	3D: seconds left until the next wall ahead at which the automatic camera is all the way out
+camera_auto_in_time_3d_help	3D: about how many seconds the automatic camera takes to move in
+camera_auto_out_time_3d_help	3D: about how many seconds the automatic camera takes to pull back out
+camera_auto_hold_3d_help	3D: seconds the automatic camera waits in calm before it pulls back out
+camera_turn_time_3d_help	3D: about how many seconds the chase and in-cycle cameras take to swing round after a turn, easing in and out like on a drift; the cycle itself still turns at once (0: the old quick catch-up)
 arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
 headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)
 headless_trace_help		Print a line with exact data for every death (for regression tests)

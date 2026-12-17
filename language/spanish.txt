@@ -790,6 +790,16 @@ cycle_drift_bots_help         3D: porcentaje de sus giros en que derrapan los bo
 drift_help                    3D: derrape permitido en partidas en red (menú del juego)
 sp_drift_help                 3D: derrape permitido en partidas locales (menú del juego)
 camera_jump_rise_3d_help      3D: cuánto sube la cámara de persecución mientras apuntas o vuelas un salto
+camera_auto_3d_help           3D: la cámara de atrás se acerca a la moto cuando viene un muro a tu altura y se aleja a la vista de siempre en espacio abierto (0: siempre la vista de siempre)
+camera_auto_near_back_3d_help 3D: qué tan atrás de la moto queda la cámara automática cuando está más cerca
+camera_auto_near_rise_3d_help 3D: qué tan arriba de la moto queda la cámara automática cuando está más cerca
+camera_auto_near_pitch_3d_help 3D: cuánto mira hacia abajo la cámara automática cuando está más cerca, como pendiente (negativo: abajo)
+camera_auto_close_3d_help     3D: segundos que faltan para el siguiente muro con los que la cámara automática queda totalmente cerca
+camera_auto_open_3d_help      3D: segundos que faltan para el siguiente muro con los que la cámara automática queda totalmente lejos
+camera_auto_in_time_3d_help   3D: más o menos cuántos segundos tarda la cámara automática en acercarse
+camera_auto_out_time_3d_help  3D: más o menos cuántos segundos tarda la cámara automática en alejarse
+camera_auto_hold_3d_help      3D: segundos de calma que espera la cámara automática antes de alejarse
+camera_turn_time_3d_help      3D: más o menos cuántos segundos tardan la cámara de atrás y la de la moto en girar tras una vuelta, suave al empezar y al terminar como en el derrape; la moto gira igual de golpe (0: el giro rápido de antes)
 hud_3d_help                   3D: pantalla tipo cabina (tablero de velocidad con arcos de goma, nitro y freno, marcador arriba, radar); 0 regresa la pantalla clásica
 hud_3d_info_help              3D: con la cabina, mostrar también una línea con la hora, los cuadros por segundo, el ping y el más rápido
 hud_3d_radar_range_help       3D: hasta dónde llega el radar de la cabina, en unidades de la arena
