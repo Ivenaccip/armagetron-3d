@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "tConsole.h"
 #include "tConfiguration.h"
 #include "tLocale.h"
+#include <cmath>
 
 #if HAVE_UNISTD_H
 #include <unistd.h>
@@ -399,11 +400,42 @@ void tAdvanceFrameSys( tTime & start, tTime & relative )
 #endif
 }
 
+// 3D fork: virtual frame clock (training), see tSetVirtualTime()
+static bool st_virtualTime = false;
+static tTime st_virtualRelative;
+
+void tSetVirtualTime( bool on )
+{
+    if ( on && !st_virtualTime )
+    {
+        st_virtualRelative = timeRelative;
+    }
+    st_virtualTime = on;
+}
+
+bool tVirtualTime()
+{
+    return st_virtualTime;
+}
+
+void tAdvanceVirtualTime( double seconds )
+{
+    if ( seconds <= 0 )
+    {
+        return;
+    }
+    tTime step;
+    step.seconds = static_cast< int >( floor( seconds ) );
+    step.microseconds = static_cast< int >( ( seconds - floor( seconds ) ) * 1E6 + .5 );
+    step.Normalize();
+    st_virtualRelative = st_virtualRelative + step;
+}
+
 static bool s_delayedInPlayback = false;
 void tDelay( int usecdelay )
 {
-    // delay a bit if we're not playing back
-    if ( ! tRecorder::IsPlayingBack() )
+    // delay a bit if we're not playing back (3D fork: and not on the virtual clock)
+    if ( ! tRecorder::IsPlayingBack() && !st_virtualTime )
         usleep( usecdelay );
     else
         s_delayedInPlayback = true;
@@ -412,7 +444,11 @@ void tDelay( int usecdelay )
 void tDelayForce( int usecdelay )
 {
     // delay a bit
-    if ( !s_delayedInPlayback )
+    if ( st_virtualTime )
+    {
+        // 3D fork: on the virtual clock nothing waits
+    }
+    else if ( !s_delayedInPlayback )
         usleep( usecdelay );
     else
     {
@@ -444,6 +480,14 @@ void tMockAdvanceFrame(double seconds)
 
 void tAdvanceFrame( int usecdelay )
 {
+    // 3D fork: on the virtual clock, the frame time is whatever the clock says
+    if ( st_virtualTime )
+    {
+        timeRelative = st_virtualRelative;
+        TimeArchiver< tRecordingBlock >::Archive( timeRelative );
+        return;
+    }
+
     // delay a bit if we're not playing back
     if ( usecdelay > 0 )
         tDelay( usecdelay );

@@ -2721,6 +2721,10 @@ void gAIPlayer::RightBeforeDeath(int triesLeft) // is called right before the ve
     if ( nCLIENT == sn_GetNetState() )
         return;
 
+    // 3D fork: driven from outside (training mode): no last moment dodging
+    if ( external3d_ )
+        return;
+
     if ( simpleAI_ )
         return;
 
@@ -3112,12 +3116,25 @@ void gAIPlayer::ActOnData( ThinkDataBase & data )
     }
 }
 
+bool gAIPlayer::IsExternal3D( ePlayerNetID const * player )
+{
+    gAIPlayer const * ai = dynamic_cast< gAIPlayer const * >( player );
+    return ai && ai->external3d_;
+}
+
 const REAL relax=25;
 
 void gAIPlayer::Timestep(REAL time){
     if (!character)
     {
         st_Breakpoint();
+        return;
+    }
+
+    // 3D fork: driven from outside (training mode)
+    if ( external3d_ )
+    {
+        lastTime = nextTime = time;
         return;
     }
 

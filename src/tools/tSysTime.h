@@ -36,4 +36,11 @@ void tDelay( int usecdelay );                 //! delays for the specified numbe
 void tDelayForce( int usecdelay );            //! delays for the specified number of microseconds, even when playing back
 void tMockAdvanceFrame(double seconds);       //! for automated tests: pretend the given number of seconds passed
 
+// 3D fork: virtual frame clock for training. While it is on, the frame time only moves
+// when tAdvanceVirtualTime() is called and nothing sleeps, so the dedicated server
+// simulates as fast as the computer allows, in step with whoever drives the clock.
+void tSetVirtualTime( bool on );              //! turns the virtual clock on (starting at the current frame time) or off
+bool tVirtualTime();                          //! true while the virtual clock is on
+void tAdvanceVirtualTime( double seconds );   //! moves the virtual clock forward; the next tAdvanceFrame() picks it up
+
 #endif

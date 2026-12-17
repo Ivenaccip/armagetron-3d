@@ -1,0 +1,369 @@
+"""Conexión entre Python y el servidor de Armagetron 3D en modo entrenamiento.
+
+El servidor dedicado (sin gráficos) abre un socket Unix, espera a Python y corre con
+un reloj virtual: no espera al tiempo real, simula tan rápido como puede la
+computadora, al paso de Python. Cada TRAIN_STEP segundos de juego (0.1) manda lo que
+ve cada bot que maneja Python (92 números de gObserve) y lo que pasó desde el paso
+anterior; Python contesta con una acción por bot.
+
+Piezas:
+    ServidorTron      arranca un servidor, se conecta y habla con él paso a paso
+    Estado            lo que el servidor manda en cada paso
+    recompensa_basica la recompensa por defecto, calculada aquí y no en el juego
+    TronVecEnv        entorno vectorizado para Stable-Baselines3 (cada bot es un env)
+
+El formato de los mensajes está descrito en src/tron/gTrain3D.cpp.
+"""
+
+import os
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+ACCIONES = ["seguir", "izquierda", "derecha", "frenar", "saltar", "derrape_izq", "derrape_der"]
+NUM_ACCIONES = len(ACCIONES)
+
+MAGIA = 0x31443354
+_CABECERA = struct.Struct("<Iiiiiiiif")
+
+RAZONES = {
+    0: "sigue",
+    1: "el juego terminó la ronda",
+    2: "ningún agente vivo",
+    3: "queda un solo equipo",
+    4: "límite de tiempo",
+}
+
+# ajustes del servidor en modo entrenamiento; TRAIN_SOCKET y TRAIN_AGENTS se agregan solos
+AJUSTES_BASE = """\
+# rondas solo con bots, azul contra rojo, 3 contra 3
+HEADLESS_AI_ONLY 1
+TWO_TEAMS 1
+NUM_AIS 6
+MIN_PLAYERS 6
+AI_IQ 80
+# arena procedural (una nueva en cada partida), con derrape y saltos
+ARENA_3D 7
+DRIFT 1
+# una partida = 10 rondas; luego arena nueva
+LIMIT_ROUNDS 10
+LIMIT_SCORE 100000000
+# sin diario de partidas
+PLAYER_LOG 0
+# una decisión cada 0.1 s de juego; rondas cortadas a los 120 s
+TRAIN_STEP 0.1
+TRAIN_FRAME 0.05
+TRAIN_MAX_TIME 120
+"""
+
+
+@dataclass
+class Estado:
+    """Lo que manda el servidor en un paso. Los arreglos tienen una fila por agente."""
+
+    nueva: bool          # primer paso de una ronda nueva
+    terminada: bool      # la ronda se acabó (ya no hay que decidir nada en ella)
+    razon: int           # por qué se acabó (ver RAZONES)
+    ronda: int           # rondas empezadas hasta ahora
+    ganador: int         # equipo que quedó vivo al final, -1 si ninguno
+    tiempo: float        # segundos de juego de la ronda
+    equipo: np.ndarray   # equipo de cada agente (-1: no hay bot en ese lugar)
+    vivo: np.ndarray     # 1 si su moto está viva
+    murio: np.ndarray    # 1 si murió desde el paso anterior
+    matado_por: np.ndarray  # lugar del agente que se llevó el crédito; -1 nadie, -2 un bot normal
+    kills: np.ndarray       # enemigos que eliminó desde el paso anterior
+    teamkills: np.ndarray   # compañeros que eliminó desde el paso anterior
+    velocidad: np.ndarray
+    distancia: np.ndarray   # cuánto avanzó desde el paso anterior
+    obs: np.ndarray         # (agentes, 92) lo que ve; ceros si está muerto
+
+
+def preparar_carpetas(build, src, trabajo):
+    """Arma las carpetas de datos y configuración que necesita el servidor (como regression.sh)."""
+    build, src, trabajo = Path(build), Path(src), Path(trabajo)
+    datos = trabajo / "data"
+    (datos / "language").mkdir(parents=True, exist_ok=True)
+    for nombre in ("config", "userconfig", "var", "userdata"):
+        (trabajo / nombre).mkdir(parents=True, exist_ok=True)
+    for entrada in src.iterdir():
+        if entrada.name == "language":
+            continue
+        enlace = datos / entrada.name
+        if not enlace.exists() and not enlace.is_symlink():
+            enlace.symlink_to(entrada.resolve())
+    for archivo in (src / "language").glob("*.txt"):
+        (datos / "language" / archivo.name).write_bytes(archivo.read_bytes())
+    (datos / "language" / "languages.txt").write_bytes((build / "language" / "languages.txt").read_bytes())
+    for archivo in (src / "config").glob("*.cfg"):
+        (trabajo / "config" / archivo.name).write_bytes(archivo.read_bytes())
+    for nombre in ("aiplayers.cfg", "rc.config"):
+        (trabajo / "config" / nombre).write_bytes((build / "config" / nombre).read_bytes())
+
+
+class ServidorTron:
+    """Un servidor en modo entrenamiento y la conexión con él.
+
+    build:   carpeta de compilación del servidor dedicado (configure --enable-dedicated)
+    src:     carpeta del código (la de git)
+    agentes: cuántos bots maneja Python (se toman equipo por equipo; 3 = un equipo entero)
+    ajustes: texto con ajustes extra para el servidor (se agregan al final)
+    """
+
+    _contador = 0
+
+    def __init__(self, build, src, agentes=3, ajustes="", carpeta=None, espera=60):
+        self.build = Path(build).expanduser().resolve()
+        self.src = Path(src).expanduser().resolve()
+        self.agentes = agentes
+        programa = self.build / "src" / "armagetronad_main"
+        if not programa.exists():
+            raise FileNotFoundError(
+                f"No encuentro {programa}. Compila el servidor con compilar_servidor.sh primero.")
+
+        ServidorTron._contador += 1
+        self.trabajo = Path(carpeta) if carpeta else Path(tempfile.mkdtemp(prefix="tron3d_"))
+        preparar_carpetas(self.build, self.src, self.trabajo)
+        self.ruta_socket = f"/tmp/tron3d_{os.getpid()}_{ServidorTron._contador}.sock"
+        if os.path.exists(self.ruta_socket):
+            os.unlink(self.ruta_socket)
+        (self.trabajo / "config" / "autoexec.cfg").write_text(
+            AJUSTES_BASE + f"TRAIN_AGENTS {agentes}\nTRAIN_SOCKET {self.ruta_socket}\n" + ajustes + "\n")
+
+        self.log = open(self.trabajo / "servidor.log", "w")
+        t = self.trabajo
+        self.proc = subprocess.Popen(
+            [str(programa), "--datadir", str(t / "data"), "--configdir", str(t / "config"),
+             "--userconfigdir", str(t / "userconfig"), "--vardir", str(t / "var"),
+             "--userdatadir", str(t / "userdata")],
+            cwd=str(self.build), stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT)
+
+        self.sock = None
+        limite = time.time() + espera
+        while self.sock is None:
+            if self.proc.poll() is not None:
+                raise RuntimeError("El servidor se cerró al arrancar. Últimas líneas de "
+                                   f"{self.trabajo / 'servidor.log'}:\n{self.ultimas_lineas()}")
+            if time.time() > limite:
+                self.cerrar()
+                raise TimeoutError("El servidor no abrió el socket a tiempo. Revisa "
+                                   f"{self.trabajo / 'servidor.log'}:\n{self.ultimas_lineas()}")
+            if os.path.exists(self.ruta_socket):
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                try:
+                    s.connect(self.ruta_socket)
+                    self.sock = s
+                except OSError:
+                    s.close()
+            if self.sock is None:
+                time.sleep(0.05)
+
+        self._dtype = np.dtype([("i", "<i4", 6), ("f", "<f4", 2), ("obs", "<f4", 92)])
+
+    def ultimas_lineas(self, n=15):
+        try:
+            self.log.flush()
+            lineas = (self.trabajo / "servidor.log").read_text(errors="replace").splitlines()
+            return "\n".join(lineas[-n:])
+        except OSError:
+            return ""
+
+    def _leer(self, n):
+        datos = bytearray(n)
+        vista = memoryview(datos)
+        leidos = 0
+        while leidos < n:
+            r = self.sock.recv_into(vista[leidos:], n - leidos)
+            if r == 0:
+                raise ConnectionError("El servidor cerró la conexión. Últimas líneas del log:\n"
+                                      + self.ultimas_lineas())
+            leidos += r
+        return bytes(datos)
+
+    def recibir(self):
+        """Espera el siguiente mensaje del servidor y lo devuelve como Estado."""
+        magia, version, agentes, valores, flags, razon, ronda, ganador, tiempo = \
+            _CABECERA.unpack(self._leer(_CABECERA.size))
+        if magia != MAGIA:
+            raise ConnectionError("El servidor mandó algo que no entiendo (¿versiones distintas?).")
+        if valores != 92:
+            raise ConnectionError(f"El servidor manda {valores} números por bot y aquí se esperan 92.")
+        self._dtype = np.dtype([("i", "<i4", 6), ("f", "<f4", 2), ("obs", "<f4", valores)])
+        datos = np.frombuffer(self._leer(self._dtype.itemsize * agentes), dtype=self._dtype, count=agentes)
+        i, f = datos["i"], datos["f"]
+        return Estado(
+            nueva=bool(flags & 1), terminada=bool(flags & 2), razon=razon, ronda=ronda,
+            ganador=ganador, tiempo=tiempo,
+            equipo=i[:, 0].copy(), vivo=i[:, 1].copy(), murio=i[:, 2].copy(),
+            matado_por=i[:, 3].copy(), kills=i[:, 4].copy(), teamkills=i[:, 5].copy(),
+            velocidad=f[:, 0].copy(), distancia=f[:, 1].copy(), obs=datos["obs"].copy())
+
+    def enviar(self, acciones, parar=False):
+        """Manda una acción por agente (números de 0 a 6, ver ACCIONES)."""
+        acciones = np.asarray(acciones, dtype=np.uint8).reshape(-1)
+        if len(acciones) != self.agentes:
+            raise ValueError(f"Se esperaban {self.agentes} acciones y llegaron {len(acciones)}.")
+        self.sock.sendall(struct.pack("<i", 1 if parar else 0) + acciones.tobytes())
+
+    def cerrar(self):
+        """Pide al servidor que se detenga y espera a que termine."""
+        if self.sock is not None:
+            try:
+                self.sock.sendall(struct.pack("<i", 1) + bytes(self.agentes))
+            except OSError:
+                pass
+            self.sock.close()
+            self.sock = None
+        if self.proc.poll() is None:
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.log.close()
+        if os.path.exists(self.ruta_socket):
+            os.unlink(self.ruta_socket)
+
+
+def recompensa_basica(antes, ahora):
+    """Recompensa por defecto para cada agente en un paso (de 'antes' a 'ahora').
+
+    +0.01  por cada paso que sigue vivo (≈ +0.1 por segundo)
+    -1     al morir
+    +1     por cada enemigo que elimina; -1 por cada compañero
+    +1     si la ronda termina y su equipo es el que quedó vivo
+    Los agentes que ya estaban muertos reciben 0.
+    Es solo un punto de partida: se puede cambiar sin recompilar el juego.
+    """
+    vivo_antes = antes.vivo.astype(bool)
+    vivo_ahora = ahora.vivo.astype(bool)
+    murio = ahora.murio.astype(bool)
+    r = 0.01 * (vivo_antes & vivo_ahora)
+    r = r - 1.0 * murio
+    r = r + 1.0 * ahora.kills - 1.0 * ahora.teamkills
+    if ahora.terminada and ahora.ganador >= 0:
+        r = r + 1.0 * ((ahora.equipo == ahora.ganador) & vivo_antes)
+    r[~vivo_antes & ~murio] = 0.0
+    return r.astype(np.float32)
+
+
+try:
+    from stable_baselines3.common.vec_env.base_vec_env import VecEnv as _BaseVecEnv
+except ImportError:  # el script de velocidad no necesita Stable-Baselines3
+    _BaseVecEnv = object
+
+
+class TronVecEnv(_BaseVecEnv):
+    """Entorno vectorizado para Stable-Baselines3: cada bot que maneja Python es un env.
+
+    Todos comparten el mismo cerebro (la misma política). Con varios servidores, los
+    bots de todos se juntan: servidores=2, agentes=3 da 6 envs, y los dos servidores
+    simulan al mismo tiempo (en los dos núcleos de Colab).
+
+    Un bot que muere termina su episodio; hasta que acaba la ronda sigue recibiendo
+    ceros y recompensa 0 (lo que en multiagente se llama "black death"). Al terminar la
+    ronda, todos los bots de ese servidor terminan su episodio y empieza la siguiente.
+    """
+
+    def __init__(self, build, src, servidores=1, agentes=3, recompensa=recompensa_basica, ajustes=""):
+        if _BaseVecEnv is object:
+            raise ImportError("TronVecEnv necesita stable-baselines3 (pip install stable-baselines3).")
+        import gymnasium as gym
+
+        self.agentes = agentes
+        self.recompensa = recompensa
+        self.servidores = [ServidorTron(build, src, agentes=agentes, ajustes=ajustes) for _ in range(servidores)]
+        self._pendiente = [None] * servidores
+        self._acciones = None
+        espacio_obs = gym.spaces.Box(low=-np.inf, high=np.inf, shape=(92,), dtype=np.float32)
+        espacio_acc = gym.spaces.Discrete(NUM_ACCIONES)
+        super().__init__(servidores * agentes, espacio_obs, espacio_acc)
+
+    def _primer_estado(self, i):
+        """Lleva al servidor i hasta el primer paso de una ronda."""
+        s = self.servidores[i]
+        e = self._pendiente[i]
+        if e is None:
+            e = s.recibir()
+        while e.terminada:
+            s.enviar(np.zeros(self.agentes, dtype=np.uint8))
+            e = s.recibir()
+        self._pendiente[i] = e
+        return e
+
+    def reset(self):
+        obs = [self._primer_estado(i).obs for i in range(len(self.servidores))]
+        self.reset_infos = [{} for _ in range(self.num_envs)]
+        return np.concatenate(obs).astype(np.float32)
+
+    def step_async(self, actions):
+        self._acciones = np.asarray(actions).reshape(len(self.servidores), self.agentes)
+
+    def step_wait(self):
+        a = self.agentes
+        # primero se manda a todos, para que simulen al mismo tiempo
+        for i, s in enumerate(self.servidores):
+            s.enviar(self._acciones[i])
+        obs, recompensas, dones, infos = [], [], [], []
+        for i, s in enumerate(self.servidores):
+            antes = self._pendiente[i]
+            ahora = s.recibir()
+            r = self.recompensa(antes, ahora)
+            hecho = np.zeros(a, dtype=bool)
+            info = [{"ronda": ahora.ronda, "tiempo": ahora.tiempo, "vivo": bool(ahora.vivo[k]),
+                     "kills": int(ahora.kills[k])} for k in range(a)]
+            if ahora.terminada:
+                hecho[:] = True
+                for k in range(a):
+                    info[k]["terminal_observation"] = ahora.obs[k].astype(np.float32)
+                    info[k]["razon"] = RAZONES.get(ahora.razon, str(ahora.razon))
+                    info[k]["gano"] = bool(ahora.ganador >= 0 and ahora.equipo[k] == ahora.ganador)
+                    # cortada por tiempo: no es un final de verdad para los que seguían vivos
+                    info[k]["TimeLimit.truncated"] = bool(ahora.razon == 4 and ahora.vivo[k])
+                siguiente = self._primer_estado_tras(i)
+                obs.append(siguiente.obs)
+            else:
+                murio = ahora.murio.astype(bool)
+                hecho[murio] = True
+                for k in np.flatnonzero(murio):
+                    info[k]["terminal_observation"] = ahora.obs[k].astype(np.float32)
+                    info[k]["TimeLimit.truncated"] = False
+                self._pendiente[i] = ahora
+                obs.append(ahora.obs)
+            recompensas.append(r)
+            dones.append(hecho)
+            infos.extend(info)
+        return (np.concatenate(obs).astype(np.float32), np.concatenate(recompensas).astype(np.float32),
+                np.concatenate(dones), infos)
+
+    def _primer_estado_tras(self, i):
+        """Después de una ronda terminada: deja seguir al servidor y espera la ronda nueva."""
+        s = self.servidores[i]
+        s.enviar(np.zeros(self.agentes, dtype=np.uint8))
+        e = s.recibir()
+        while e.terminada:
+            s.enviar(np.zeros(self.agentes, dtype=np.uint8))
+            e = s.recibir()
+        self._pendiente[i] = e
+        return e
+
+    def close(self):
+        for s in self.servidores:
+            s.cerrar()
+
+    def get_attr(self, attr_name, indices=None):
+        return [getattr(self, attr_name, None) for _ in self._get_indices(indices)]
+
+    def set_attr(self, attr_name, value, indices=None):
+        pass
+
+    def env_method(self, method_name, *method_args, indices=None, **method_kwargs):
+        return [None for _ in self._get_indices(indices)]
+
+    def env_is_wrapped(self, wrapper_class, indices=None):
+        return [False for _ in self._get_indices(indices)]

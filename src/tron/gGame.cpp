@@ -99,6 +99,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "gArena.h"
 #include "gPlayLog.h"
+#include "gTrain3D.h"
 gArena Arena;
 
 static gTutorialBase * sg_tutorial = NULL;
@@ -5024,7 +5025,12 @@ void sg_EnterGameCore( nNetState enter_state ){
 #ifdef DEDICATED // read input
         sr_Read_stdin();
 
-        if ( sn_BasicNetworkSystem.Select( 1.0 / ( sg_dedicatedFPSIdleFactor * sg_dedicatedFPS )  ) )
+        // 3D fork: training mode: run on the virtual clock instead of waiting for the network
+        if ( gTrain3D::Active() )
+        {
+            gTrain3D::BeforeFrame();
+        }
+        else if ( sn_BasicNetworkSystem.Select( 1.0 / ( sg_dedicatedFPSIdleFactor * sg_dedicatedFPS )  ) )
         {
             // new network data arrived, do the most urgent work now
             tAdvanceFrame();
@@ -5049,6 +5055,14 @@ void sg_EnterGameCore( nNetState enter_state ){
         tAdvanceFrame();
 
         goon=GameLoop() && sn_GetNetState() == enter_state;
+
+#ifdef DEDICATED
+        // 3D fork: training mode: talk to Python when a decision is due
+        if ( goon && sg_currentGame && gTrain3D::Active() )
+        {
+            gTrain3D::AfterFrame( sg_currentGame->GetState() == GS_PLAY, se_GameTime() );
+        }
+#endif
 
         st_DoToDo();
     }

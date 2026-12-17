@@ -54,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eTerrain.h"
 #include "gPlayLog.h"
 #include "gObserve.h"
+#include "gTrain3D.h"
 #include "nKrawall.h"
 #include "gAIBase.h"
 #include "eDebugLine.h"
@@ -3690,6 +3691,9 @@ void gCycle::KillAt( const eCoord& deathPos){
     // 3D fork: game diary
     gPlayLog::Death( this, lastTime, hunter );
 
+    // 3D fork: training mode, who got whom
+    gTrain3D::Death( Player(), hunter );
+
     // 3D fork: what happened to you, in the middle of the screen
     sg_AnnounceDeath3D( Player(), hunter, diedInVoid3d_ );
     diedInVoid3d_ = false;
@@ -5109,7 +5113,7 @@ bool gCycle::DoTurn(int d)
         if ( sg_cycleDrift && sn_GetNetState() != nCLIENT && brakingReservoir >= sg_cycleDriftCost )
         {
             ePlayerNetID * player = Player();
-            if ( player && !player->IsHuman() )
+            if ( player && !player->IsHuman() && !gAIPlayer::IsExternal3D( player ) )
             {
                 unsigned int roll = ( static_cast< unsigned int >( turns ) * 2654435761u ) >> 16;
                 drift = static_cast< int >( roll % 100 ) < sg_cycleDriftBots;
@@ -7666,7 +7670,7 @@ void gCycle::RightBeforeDeath( int numTries )
     }
 
     // 3D fork: bots try to jump over what is in their way
-    if ( sg_aiJump3D && sn_GetNetState() != nCLIENT && player && !player->IsHuman() )
+    if ( sg_aiJump3D && sn_GetNetState() != nCLIENT && player && !player->IsHuman() && !gAIPlayer::IsExternal3D( player ) )
     {
         Jump3D();
     }

@@ -126,6 +126,9 @@ protected:
 
     REAL concentration;
 
+    // 3D fork: driven from outside (the training mode of the server): no thinking, no dodging
+    bool external3d_ = false;
+
     // log
     gAILog* log;
 
@@ -241,6 +244,13 @@ public:
     }
 
     void Timestep(REAL time);
+
+    // 3D fork: the training mode of the server drives this player's cycle; the AI then
+    // neither thinks nor dodges at the last moment, and the cycle neither drifts nor
+    // jumps on its own
+    void SetExternal3D( bool external ) { external3d_ = external; }
+    bool External3D() const { return external3d_; }
+    static bool IsExternal3D( ePlayerNetID const * player ); //!< true for an AI player driven from outside
 
     virtual void NewObject();                     // called when we control a new object
     virtual void RightBeforeDeath(int triesLeft); // is called right before the vehicle gets destroyed.

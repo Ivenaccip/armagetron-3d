@@ -173,6 +173,11 @@ camera_auto_in_time_3d_help	3D: about how many seconds the automatic camera take
 camera_auto_out_time_3d_help	3D: about how many seconds the automatic camera takes to pull back out
 camera_auto_hold_3d_help	3D: seconds the automatic camera waits in calm before it pulls back out
 camera_turn_time_3d_help	3D: about how many seconds the chase and in-cycle cameras take to swing round after a turn, easing in and out like on a drift; the cycle itself still turns at once (0: the old quick catch-up)
+train_socket_help		3D bots: dedicated server only. Path of a Unix socket; when set, the server waits there for the training program and runs on a virtual clock in step with it (empty: off)
+train_agents_help		3D bots: how many bots the training program drives, taken team by team; the others keep their usual AI
+train_step_help		3D bots: game seconds between two decisions of the bots driven by the training program
+train_frame_help		3D bots: longest step of the virtual clock between two frames of the server in training mode
+train_max_time_help		3D bots: in training mode, rounds are cut after this many game seconds (0: never)
 arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
 headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)
 headless_trace_help		Print a line with exact data for every death (for regression tests)

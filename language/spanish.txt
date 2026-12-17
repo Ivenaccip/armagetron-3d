@@ -800,6 +800,11 @@ camera_auto_in_time_3d_help   3D: más o menos cuántos segundos tarda la cámara a
 camera_auto_out_time_3d_help  3D: más o menos cuántos segundos tarda la cámara automática en alejarse
 camera_auto_hold_3d_help      3D: segundos de calma que espera la cámara automática antes de alejarse
 camera_turn_time_3d_help      3D: más o menos cuántos segundos tardan la cámara de atrás y la de la moto en girar tras una vuelta, suave al empezar y al terminar como en el derrape; la moto gira igual de golpe (0: el giro rápido de antes)
+train_socket_help             Bots 3D: solo servidor dedicado. Ruta de un socket Unix; si tiene valor, el servidor espera ahí al programa de entrenamiento y corre con un reloj virtual al paso de él (vacío: apagado)
+train_agents_help             Bots 3D: cuántos bots maneja el programa de entrenamiento, tomados equipo por equipo; los demás siguen con su IA de siempre
+train_step_help               Bots 3D: segundos de juego entre dos decisiones de los bots que maneja el programa de entrenamiento
+train_frame_help              Bots 3D: paso más largo del reloj virtual entre dos cuadros del servidor en modo entrenamiento
+train_max_time_help           Bots 3D: en modo entrenamiento, las rondas se cortan después de estos segundos de juego (0: nunca)
 hud_3d_help                   3D: pantalla tipo cabina (tablero de velocidad con arcos de goma, nitro y freno, marcador arriba, radar); 0 regresa la pantalla clásica
 hud_3d_info_help              3D: con la cabina, mostrar también una línea con la hora, los cuadros por segundo, el ping y el más rápido
 hud_3d_radar_range_help       3D: hasta dónde llega el radar de la cabina, en unidades de la arena
