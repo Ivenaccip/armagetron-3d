@@ -16,6 +16,7 @@ El formato de los mensajes está descrito en src/tron/gTrain3D.cpp.
 """
 
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -62,6 +63,14 @@ TRAIN_FRAME 0.05
 TRAIN_FRAME_IDLE 0.25
 TRAIN_MAX_TIME 120
 """
+
+
+class ServidorCaido(ConnectionError):
+    """El servidor dejó de contestar (colgado) o se cerró (se cayó)."""
+
+    def __init__(self, mensaje, colgado):
+        super().__init__(mensaje)
+        self.colgado = colgado
 
 
 @dataclass
@@ -114,11 +123,13 @@ class ServidorTron:
     src:     carpeta del código (la de git)
     agentes: cuántos bots maneja Python (se toman equipo por equipo; 3 = un equipo entero)
     ajustes: texto con ajustes extra para el servidor (se agregan al final)
+    espera_respuesta: segundos de tiempo real sin respuesta para dar al servidor por colgado
+        (un paso normal tarda milisegundos)
     """
 
     _contador = 0
 
-    def __init__(self, build, src, agentes=3, ajustes="", carpeta=None, espera=60):
+    def __init__(self, build, src, agentes=3, ajustes="", carpeta=None, espera=60, espera_respuesta=60):
         self.build = Path(build).expanduser().resolve()
         self.src = Path(src).expanduser().resolve()
         self.agentes = agentes
@@ -163,6 +174,8 @@ class ServidorTron:
                     s.close()
             if self.sock is None:
                 time.sleep(0.05)
+        self.sock.settimeout(espera_respuesta)
+        self.espera_respuesta = espera_respuesta
 
         self._dtype = np.dtype([("i", "<i4", 6), ("f", "<f4", 2), ("obs", "<f4", 92)])
 
@@ -179,10 +192,15 @@ class ServidorTron:
         vista = memoryview(datos)
         leidos = 0
         while leidos < n:
-            r = self.sock.recv_into(vista[leidos:], n - leidos)
+            try:
+                r = self.sock.recv_into(vista[leidos:], n - leidos)
+            except socket.timeout:
+                raise ServidorCaido(f"dejó de contestar ({self.espera_respuesta:.0f} s sin respuesta)",
+                                    colgado=True) from None
+            except OSError as e:
+                raise ServidorCaido(f"se cerró ({e})", colgado=False) from None
             if r == 0:
-                raise ConnectionError("El servidor cerró la conexión. Últimas líneas del log:\n"
-                                      + self.ultimas_lineas())
+                raise ServidorCaido("se cerró", colgado=False)
             leidos += r
         return bytes(datos)
 
@@ -209,7 +227,60 @@ class ServidorTron:
         acciones = np.asarray(acciones, dtype=np.uint8).reshape(-1)
         if len(acciones) != self.agentes:
             raise ValueError(f"Se esperaban {self.agentes} acciones y llegaron {len(acciones)}.")
-        self.sock.sendall(struct.pack("<i", 1 if parar else 0) + acciones.tobytes())
+        try:
+            self.sock.sendall(struct.pack("<i", 1 if parar else 0) + acciones.tobytes())
+        except OSError:
+            pass  # si se cayó, se nota al leer la respuesta
+
+    def diagnostico(self, que_paso, contexto=""):
+        """Junta lo que sirve para encontrar por qué se colgó o se cayó: si usa CPU (un
+        ciclo infinito) o no (esperando algo), en qué función está (con gdb, si está
+        instalado) y las últimas líneas de su log."""
+        partes = [f"El servidor {que_paso}.", f"Proceso {self.proc.pid}, carpeta {self.trabajo}"]
+        if contexto:
+            partes.append(contexto)
+        vivo = self.proc.poll() is None
+        if not vivo:
+            partes.append(f"El proceso ya terminó (código {self.proc.returncode}; negativo = señal, -11 = segfault).")
+        else:
+            def cpu():
+                with open(f"/proc/{self.proc.pid}/stat") as f:
+                    campos = f.read().rsplit(")", 1)[1].split()
+                return int(campos[11]) + int(campos[12])
+            try:
+                antes = cpu()
+                time.sleep(2)
+                uso = 100 * (cpu() - antes) / (2 * os.sysconf("SC_CLK_TCK"))
+                partes.append(f"Uso de CPU en 2 s: {uso:.0f} % "
+                              + ("(está girando: probablemente un ciclo infinito)" if uso > 50
+                                 else "(está quieto: esperando algo)"))
+            except (OSError, ValueError, IndexError) as e:
+                partes.append(f"No pude medir su CPU: {e}")
+            if shutil.which("gdb"):
+                try:
+                    r = subprocess.run(["gdb", "-p", str(self.proc.pid), "-batch", "-ex", "set pagination off",
+                                        "-ex", "thread apply all bt 40"],
+                                       capture_output=True, text=True, timeout=90)
+                    pila = [l for l in r.stdout.splitlines() if l.startswith(("#", "Thread"))]
+                    partes.append("Dónde está (gdb):\n" + ("\n".join(pila) if pila else r.stdout[-3000:] + r.stderr[-1000:]))
+                except (OSError, subprocess.TimeoutExpired) as e:
+                    partes.append(f"gdb no pudo: {e}")
+            else:
+                partes.append("Sin gdb no puedo ver en qué función está (apt-get install gdb).")
+        partes.append("Últimas líneas del log:\n" + self.ultimas_lineas(40))
+        return "\n\n".join(partes)
+
+    def matar(self):
+        """Termina el servidor de golpe (para uno colgado)."""
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+        if self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+        self.log.close()
+        if os.path.exists(self.ruta_socket):
+            os.unlink(self.ruta_socket)
 
     def cerrar(self):
         """Pide al servidor que se detenga y espera a que termine."""
@@ -226,7 +297,8 @@ class ServidorTron:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
-        self.log.close()
+        if not self.log.closed:
+            self.log.close()
         if os.path.exists(self.ruta_socket):
             os.unlink(self.ruta_socket)
 
@@ -269,16 +341,26 @@ class TronVecEnv(_BaseVecEnv):
     Un bot que muere termina su episodio; hasta que acaba la ronda sigue recibiendo
     ceros y recompensa 0 (lo que en multiagente se llama "black death"). Al terminar la
     ronda, todos los bots de ese servidor terminan su episodio y empieza la siguiente.
+
+    Si un servidor se cuelga o se cae, guarda un diagnóstico (en carpeta_diagnosticos,
+    archivos colgado_N.txt), arranca otro en su lugar y sigue; la ronda que iba se corta
+    como si fuera por tiempo.
     """
 
-    def __init__(self, build, src, servidores=1, agentes=3, recompensa=recompensa_basica, ajustes=""):
+    def __init__(self, build, src, servidores=1, agentes=3, recompensa=recompensa_basica, ajustes="",
+                 espera_respuesta=60, carpeta_diagnosticos=None):
         if _BaseVecEnv is object:
             raise ImportError("TronVecEnv necesita stable-baselines3 (pip install stable-baselines3).")
         import gymnasium as gym
 
         self.agentes = agentes
         self.recompensa = recompensa
-        self.servidores = [ServidorTron(build, src, agentes=agentes, ajustes=ajustes) for _ in range(servidores)]
+        self._nuevo_servidor = lambda: ServidorTron(build, src, agentes=agentes, ajustes=ajustes,
+                                                    espera_respuesta=espera_respuesta)
+        self.carpeta_diagnosticos = Path(carpeta_diagnosticos) if carpeta_diagnosticos else None
+        self.reinicios = 0
+        self._seguidos = [0] * servidores  # reinicios seguidos sin un paso bueno en medio
+        self.servidores = [self._nuevo_servidor() for _ in range(servidores)]
         self._pendiente = [None] * servidores
         self._acciones = None
         espacio_obs = gym.spaces.Box(low=-np.inf, high=np.inf, shape=(92,), dtype=np.float32)
@@ -287,15 +369,47 @@ class TronVecEnv(_BaseVecEnv):
 
     def _primer_estado(self, i):
         """Lleva al servidor i hasta el primer paso de una ronda."""
-        s = self.servidores[i]
-        e = self._pendiente[i]
-        if e is None:
-            e = s.recibir()
-        while e.terminada:
-            s.enviar(np.zeros(self.agentes, dtype=np.uint8))
-            e = s.recibir()
+        try:
+            s = self.servidores[i]
+            e = self._pendiente[i]
+            if e is None:
+                e = s.recibir()
+            while e.terminada:
+                s.enviar(np.zeros(self.agentes, dtype=np.uint8))
+                e = s.recibir()
+        except ServidorCaido as error:
+            return self._reiniciar(i, error)
         self._pendiente[i] = e
         return e
+
+    def _reiniciar(self, i, error):
+        """El servidor i se colgó o se cayó: guarda por qué, arranca otro y devuelve su primer estado."""
+        s = self.servidores[i]
+        self.reinicios += 1
+        self._seguidos[i] += 1
+        antes = self._pendiente[i]
+        contexto = ""
+        if antes is not None:
+            contexto = (f"Último paso que mandó: ronda {antes.ronda}, {antes.tiempo:.1f} s de juego, "
+                        f"motos de Python vivas {antes.vivo.tolist()}, acciones que le mandé "
+                        f"{[ACCIONES[a] for a in self._acciones[i]] if self._acciones is not None else '-'}.")
+        texto = s.diagnostico(str(error), contexto)
+        donde = ""
+        if self.carpeta_diagnosticos is not None:
+            self.carpeta_diagnosticos.mkdir(parents=True, exist_ok=True)
+            archivo = self.carpeta_diagnosticos / f"colgado_{time.strftime('%Y%m%d_%H%M%S')}_{self.reinicios}.txt"
+            archivo.write_text(texto + "\n")
+            donde = f" Detalles en {archivo}."
+        else:
+            print(texto, flush=True)
+        print(f"    ¡Ojo! El servidor {i + 1} {error}; lo reinicio y sigo (reinicio número {self.reinicios}).{donde}",
+              flush=True)
+        s.matar()
+        if self._seguidos[i] > 3:
+            raise RuntimeError(f"El servidor {i + 1} se cuelga una y otra vez; paro para no girar en vano.")
+        self.servidores[i] = self._nuevo_servidor()
+        self._pendiente[i] = None
+        return self._primer_estado(i)
 
     def reset(self):
         obs = [self._primer_estado(i).obs for i in range(len(self.servidores))]
@@ -313,7 +427,20 @@ class TronVecEnv(_BaseVecEnv):
         obs, recompensas, dones, infos = [], [], [], []
         for i, s in enumerate(self.servidores):
             antes = self._pendiente[i]
-            ahora = s.recibir()
+            try:
+                ahora = s.recibir()
+            except ServidorCaido as error:
+                # la ronda se corta como si fuera por tiempo: los vivos no "murieron"
+                siguiente = self._reiniciar(i, error)
+                info = [{"ronda": antes.ronda, "tiempo": antes.tiempo, "vivo": bool(antes.vivo[k]), "kills": 0,
+                         "terminal_observation": antes.obs[k].astype(np.float32), "razon": "servidor reiniciado",
+                         "gano": False, "TimeLimit.truncated": bool(antes.vivo[k])} for k in range(a)]
+                obs.append(siguiente.obs)
+                recompensas.append(np.zeros(a, dtype=np.float32))
+                dones.append(np.ones(a, dtype=bool))
+                infos.extend(info)
+                continue
+            self._seguidos[i] = 0
             r = self.recompensa(antes, ahora)
             hecho = np.zeros(a, dtype=bool)
             info = [{"ronda": ahora.ronda, "tiempo": ahora.tiempo, "vivo": bool(ahora.vivo[k]),
@@ -345,11 +472,14 @@ class TronVecEnv(_BaseVecEnv):
     def _primer_estado_tras(self, i):
         """Después de una ronda terminada: deja seguir al servidor y espera la ronda nueva."""
         s = self.servidores[i]
-        s.enviar(np.zeros(self.agentes, dtype=np.uint8))
-        e = s.recibir()
-        while e.terminada:
+        try:
             s.enviar(np.zeros(self.agentes, dtype=np.uint8))
             e = s.recibir()
+            while e.terminada:
+                s.enviar(np.zeros(self.agentes, dtype=np.uint8))
+                e = s.recibir()
+        except ServidorCaido as error:
+            return self._reiniciar(i, error)
         self._pendiente[i] = e
         return e
 

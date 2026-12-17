@@ -29,11 +29,13 @@ import os
 import re
 import sys
 import time
+import traceback
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.modules.pop("tron3d", None)  # en Colab, otro %run debe tomar la versión nueva de tron3d.py
 from tron3d import AJUSTES_BASE, NUM_ACCIONES, TronVecEnv  # noqa: E402
 
 PASO_SEG = float(re.search(r"TRAIN_STEP ([\d.]+)", AJUSTES_BASE).group(1))
@@ -200,6 +202,8 @@ def main(argv=None):
     p.add_argument("--copia-cada", type=int, default=1_000_000, help="pasos entre copias que no se borran")
     p.add_argument("--semilla", type=int, default=1)
     p.add_argument("--hilos", type=int, default=1, help="hilos de PyTorch (1 deja el otro núcleo a los servidores)")
+    p.add_argument("--espera", type=float, default=60,
+                   help="segundos sin respuesta para dar un servidor por colgado y reiniciarlo")
     args = p.parse_args(argv)
 
     import torch
@@ -212,7 +216,8 @@ def main(argv=None):
     ultimo = carpeta / "ultimo.zip"
 
     print(f"Arrancando {args.servidores} servidor(es), {args.agentes} motos de Python en cada uno...", flush=True)
-    env = TronVecEnv(args.build, args.src, servidores=args.servidores, agentes=args.agentes)
+    env = TronVecEnv(args.build, args.src, servidores=args.servidores, agentes=args.agentes,
+                     espera_respuesta=args.espera, carpeta_diagnosticos=carpeta)
     modelo = None
     reanuda = ultimo.exists()
     try:
@@ -244,12 +249,16 @@ def main(argv=None):
         progreso = hacer_progreso(BaseCallback)(carpeta, args.agentes, args.guardar_cada, args.copia_cada)
         modelo.learn(faltan, callback=progreso, reset_num_timesteps=not reanuda)
         print("\nLlegó a la meta.", flush=True)
-    except KeyboardInterrupt:
-        print("\nDetenido a mano.", flush=True)
+    except KeyboardInterrupt as e:
+        donde = traceback.extract_tb(e.__traceback__)[-1]
+        print(f"\nDetenido a mano (estaba en {Path(donde.filename).name}:{donde.lineno}, {donde.name}).", flush=True)
     finally:
         if modelo is not None:
             guardar(modelo, carpeta)
             print(f"Guardado en {carpeta} ({modelo.num_timesteps:,} pasos).", flush=True)
+        if env.reinicios:
+            print(f"Servidores reiniciados por colgarse o caerse: {env.reinicios} "
+                  f"(los diagnósticos están en {carpeta}, colgado_*.txt).", flush=True)
         env.close()
     return modelo
 
