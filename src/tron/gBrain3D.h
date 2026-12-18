@@ -67,9 +67,10 @@ public:
 
     //! the action for one observation. random1..3 are uniform numbers in [0, 1): the first
     //! decides on an error, the second picks the action of the error, the third draws from
-    //! the probabilities.
+    //! the probabilities. allowed (Actions() flags, or null for all) limits the choice to some
+    //! actions, as if the others did not exist; with none allowed, all are.
     int Decide( float const * observation, float temperature, float error,
-                float random1, float random2, float random3 ) const;
+                float random1, float random2, float random3, bool const * allowed = nullptr ) const;
 
 private:
     struct Layer
@@ -90,18 +91,37 @@ private:
 
 class gCycle;
 
+namespace gObserve
+{
+    struct Result;
+}
+
 namespace gBrain3D
 {
-    //! true when the AI bots should be driven by the trained network (AI_BRAIN_3D on and the
-    //! network loaded; it loads on first use and again when AI_BRAIN_FILE_3D changes)
+    //! true when the AI bots should be driven by the trained network, always (AI_BRAIN_3D 1) or
+    //! in tight spots (AI_BRAIN_3D 2), and the network is loaded; it loads on first use and
+    //! again when AI_BRAIN_FILE_3D changes
     bool Drives();
+
+    //! true for AI_BRAIN_3D 2: the classic AI drives and the network takes the cycle when the
+    //! way ahead or an enemy gets close (see Danger)
+    bool Hybrid();
 
     //! game seconds between two decisions (AI_BRAIN_STEP_3D, as TRAIN_STEP when training)
     REAL Step();
 
-    //! looks at the cycle and picks an action with the difficulty knobs; random1..3 as in
-    //! gBrainNet3D::Decide
-    int Decide( gCycle * cycle, REAL time, REAL random1, REAL random2, REAL random3 );
+    //! game seconds the network keeps the cycle after the danger is over (AI_BRAIN_HOLD_3D)
+    REAL Hold();
+
+    //! the hybrid trigger: true when the wall or void straight ahead, or the nearest enemy on
+    //! about the same deck, is less than factor * AI_BRAIN_TRIGGER_3D seconds away at the
+    //! cycle's speed (never less than the base speed, so a braking cycle still sees it coming)
+    bool Danger( gCycle * cycle, gObserve::Result const & observed, REAL factor );
+
+    //! picks an action for what the cycle sees, with the difficulty knobs and the shield
+    //! (AI_BRAIN_SHIELD_3D: no turning or going on into a wall closer than that many seconds);
+    //! random1..3 as in gBrainNet3D::Decide
+    int Decide( gCycle * cycle, gObserve::Result const & observed, REAL random1, REAL random2, REAL random3 );
 }
 
 #endif

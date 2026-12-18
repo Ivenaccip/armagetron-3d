@@ -18,13 +18,13 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ```
 .
 ├── README.md             # Doxygen @defgroup Game definition
-├── gAIBase.cpp            # AI base class
+├── gAIBase.cpp            # AI base class (3D fork: hands the cycle to the trained network, always or in tight spots, and back)
 ├── gAIBase.h             # AI base class header
 ├── gAICharacter.cpp       # AI character implementation
 ├── gAICharacter.h        # AI character implementation header
-├── gBrain3D.cpp           # 3D fork, phase 5: the PPO-trained network that drives the AI bots (AI_BRAIN_3D), read from bots/bot3d.bin
+├── gBrain3D.cpp           # 3D fork, phase 5: the PPO-trained network that drives the AI bots (AI_BRAIN_3D 1, or 2: hybrid with the classic AI, trigger AI_BRAIN_TRIGGER_3D/HOLD_3D), its shield (AI_BRAIN_SHIELD_3D), read from bots/bot3d.bin
 ├── gBrain3D.h            # 3D fork: gBrainNet3D (the network, no game ties) and the gBrain3D settings
-├── gObserve.cpp           # 3D fork: what a bot sees (92 numbers) and gObserve::Apply, the 7 actions, shared by training and the game
+├── gObserve.cpp           # 3D fork: what a bot sees (92 numbers, plus ray distances and the nearest enemy for the hybrid) and gObserve::Apply, the 7 actions, shared by training and the game
 ├── gObserve.h            # 3D fork: observation layout and actions
 ├── gTrain3D.cpp           # 3D fork: training mode of the dedicated server (Unix socket to Python, virtual clock)
 ├── gTrain3D.h            # 3D fork: training mode header

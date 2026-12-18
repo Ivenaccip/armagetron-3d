@@ -179,11 +179,14 @@ train_step_help		3D bots: game seconds between two decisions of the bots driven 
 train_frame_help		3D bots: longest step of the virtual clock between two frames of the server in training mode
 train_frame_idle_help	3D bots: longest step of the virtual clock between rounds and during the countdown, in training mode
 train_max_time_help		3D bots: in training mode, rounds are cut after this many game seconds (0: never)
-ai_brain_3d_help		3D bots: 1 to drive the AI bots with the network trained with PPO (AI_BRAIN_FILE_3D), 0 for the classic AI
+ai_brain_3d_help		3D bots: 1 to drive the AI bots with the network trained with PPO (AI_BRAIN_FILE_3D), 0 for the classic AI, 2 for the classic AI with the network taking over in tight spots
 ai_brain_file_3d_help		3D bots: file of the trained network; a name is looked for in your var directory and then in the game data
 ai_brain_temperature_3d_help	3D bots: difficulty of the trained bots: 1 plays as trained, higher is sloppier, 0 always takes the best action
 ai_brain_error_3d_help		3D bots: difficulty of the trained bots: chance of an action at random at each decision (0 to 1)
 ai_brain_step_3d_help		3D bots: game seconds between two decisions of the trained bots (they learned with 0.1)
+ai_brain_trigger_3d_help	3D bots, with AI_BRAIN_3D 2: the network takes over when the wall straight ahead or the nearest enemy is less than this many seconds away (0: never)
+ai_brain_hold_3d_help		3D bots, with AI_BRAIN_3D 2: seconds the network keeps the cycle after the danger is over
+ai_brain_shield_3d_help		3D bots: the trained bots may not turn, go on or brake into a wall closer than this many seconds (0: off)
 arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
 headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)
 headless_trace_help		Print a line with exact data for every death (for regression tests)

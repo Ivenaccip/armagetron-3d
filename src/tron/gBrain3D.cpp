@@ -183,26 +183,50 @@ void gBrainNet3D::Scores( float const * observation, std::vector< float > & scor
 }
 
 int gBrainNet3D::Decide( float const * observation, float temperature, float error,
-                         float random1, float random2, float random3 ) const
+                         float random1, float random2, float random3, bool const * allowed ) const
 {
     if ( !Loaded() )
     {
         return 0;
     }
 
-    // a mistake on purpose: any action
+    int count = actions_;
+    if ( allowed )
+    {
+        count = 0;
+        for ( int i = 0; i < actions_; ++i )
+        {
+            count += allowed[i] ? 1 : 0;
+        }
+        if ( count == 0 )
+        {
+            allowed = nullptr;
+            count = actions_;
+        }
+    }
+    auto isAllowed = [&]( int i ){ return !allowed || allowed[i]; };
+
+    // a mistake on purpose: any (allowed) action
     if ( error > 0 && random1 < error )
     {
-        int action = int( random2 * actions_ );
-        return action < 0 ? 0 : ( action >= actions_ ? actions_ - 1 : action );
+        int pick = int( random2 * count );
+        pick = pick < 0 ? 0 : ( pick >= count ? count - 1 : pick );
+        for ( int i = 0; i < actions_; ++i )
+        {
+            if ( isAllowed( i ) && pick-- == 0 )
+            {
+                return i;
+            }
+        }
+        return 0;
     }
 
     std::vector< float > scores;
     Scores( observation, scores );
-    int best = 0;
-    for ( int i = 1; i < actions_; ++i )
+    int best = -1;
+    for ( int i = 0; i < actions_; ++i )
     {
-        if ( scores[i] > scores[best] )
+        if ( isAllowed( i ) && ( best < 0 || scores[i] > scores[best] ) )
         {
             best = i;
         }
@@ -217,7 +241,7 @@ int gBrainNet3D::Decide( float const * observation, float temperature, float err
     std::vector< double > weights( actions_ );
     for ( int i = 0; i < actions_; ++i )
     {
-        weights[i] = std::exp( double( scores[i] - scores[best] ) / temperature );
+        weights[i] = isAllowed( i ) ? std::exp( double( scores[i] - scores[best] ) / temperature ) : 0;
         total += weights[i];
     }
     double pick = double( random3 ) * total;
@@ -247,9 +271,24 @@ int gBrainNet3D::Decide( float const * observation, float temperature, float err
 
 namespace
 {
-    // 1: the AI bots are driven by the trained network; 0: the classic AI
+    // 1: the AI bots are driven by the trained network; 0: the classic AI; 2: the classic AI,
+    // with the network taking over in tight spots
     int sg_brain3D = 1;
     tSettingItem< int > sg_brain3DConf( "AI_BRAIN_3D", sg_brain3D );
+
+    // the hybrid (AI_BRAIN_3D 2): the network takes the cycle when the wall straight ahead or
+    // the nearest enemy is less than this many seconds away (0: never), keeps it while they stay
+    // within twice that, and for HOLD seconds more (a cut is several decisions in a row)
+    REAL sg_brainTrigger3D = 1;
+    tSettingItem< REAL > sg_brainTrigger3DConf( "AI_BRAIN_TRIGGER_3D", sg_brainTrigger3D );
+
+    REAL sg_brainHold3D = 1;
+    tSettingItem< REAL > sg_brainHold3DConf( "AI_BRAIN_HOLD_3D", sg_brainHold3D );
+
+    // the shield: the network may not turn, go on or brake into a wall or the void closer than
+    // this many seconds at its speed (0: off, as it was trained); in a dead end it does as it likes
+    REAL sg_brainShield3D = 0;
+    tSettingItem< REAL > sg_brainShield3DConf( "AI_BRAIN_SHIELD_3D", sg_brainShield3D );
 
     // the network file: a path, or a name looked for in the user's var directory and then in
     // the game data (where bots/bot3d.bin comes with the game)
@@ -339,17 +378,76 @@ bool gBrain3D::Drives()
     return sg_net.Loaded();
 }
 
+bool gBrain3D::Hybrid()
+{
+    return sg_brain3D == 2;
+}
+
 REAL gBrain3D::Step()
 {
     return sg_brainStep3D > .01 ? sg_brainStep3D : .01;
 }
 
-int gBrain3D::Decide( gCycle * cycle, REAL time, REAL random1, REAL random2, REAL random3 )
+REAL gBrain3D::Hold()
 {
-    gObserve::Result observed;
-    gObserve::Observe( cycle, time, observed );
+    return sg_brainHold3D > 0 ? sg_brainHold3D : 0;
+}
+
+bool gBrain3D::Danger( gCycle * cycle, gObserve::Result const & observed, REAL factor )
+{
+    if ( !cycle || sg_brainTrigger3D <= 0 )
+    {
+        return false;
+    }
+    REAL speed = cycle->Speed();
+    REAL base = gCycleMovement::BaseSpeed3D();
+    if ( speed < base )
+    {
+        speed = base;
+    }
+    if ( speed <= 0 )
+    {
+        speed = 1;
+    }
+    REAL range = sg_brainTrigger3D * factor * speed;
+
+    // only the ray straight ahead: the cycles drive along the axes, so a wall beside the
+    // cycle (one it follows) is parallel to its way and no danger
+    return observed.rayDistance[0] < range || observed.enemyDistance < range;
+}
+
+int gBrain3D::Decide( gCycle * cycle, gObserve::Result const & observed, REAL random1, REAL random2, REAL random3 )
+{
+    bool allowed[ gObserve::ActionCount ];
+    bool const * shield = nullptr;
+    if ( sg_brainShield3D > 0 && cycle )
+    {
+        REAL speed = cycle->Speed();
+        if ( speed < 1 )
+        {
+            speed = 1;
+        }
+        REAL range = sg_brainShield3D * speed;
+        bool ahead = observed.rayDistance[0] >= range;
+        bool left  = observed.rayDistance[ gObserve::Rays / 4 ] >= range;      // ray 4
+        bool right = observed.rayDistance[ 3 * gObserve::Rays / 4 ] >= range;  // ray 12
+        allowed[ gObserve::Straight ]   = ahead;
+        allowed[ gObserve::Brake ]      = ahead;
+        allowed[ gObserve::Left ]       = left;
+        allowed[ gObserve::DriftLeft ]  = left;
+        allowed[ gObserve::Right ]      = right;
+        allowed[ gObserve::DriftRight ] = right;
+        allowed[ gObserve::Jump ]       = true;  // it may be the way out
+
+        // in a dead end the shield has nothing better to offer
+        if ( ahead || left || right )
+        {
+            shield = allowed;
+        }
+    }
+
     return sg_net.Decide( observed.values, float( sg_brainTemperature3D ), float( sg_brainError3D ),
-                          float( random1 ), float( random2 ), float( random3 ) );
+                          float( random1 ), float( random2 ), float( random3 ), shield );
 }
 
 #endif

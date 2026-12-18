@@ -144,6 +144,7 @@ namespace gObserve
         float values[ Size ];         //!< the list for the bots
         REAL  rayDistance[ Rays ];    //!< ray distances, in map units
         char  rayType[ Rays ];        //!< what each ray hit: p own wall, c teammate, e enemy, b rim, v void, - nothing
+        REAL  enemyDistance;          //!< flat distance to the nearest enemy on about the same deck (1E+30: none)
     };
 
     //! measures what the cycle sees at the given game time; only reads the game state

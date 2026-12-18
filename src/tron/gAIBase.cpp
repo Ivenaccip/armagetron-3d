@@ -2724,7 +2724,7 @@ void gAIPlayer::RightBeforeDeath(int triesLeft) // is called right before the ve
         return;
 
     // 3D fork: driven from outside (training mode) or by the trained network: no last moment dodging
-    if ( external3d_ || gBrain3D::Drives() )
+    if ( external3d_ || BrainInControl3D() )
         return;
 
     if ( simpleAI_ )
@@ -3121,36 +3121,94 @@ void gAIPlayer::ActOnData( ThinkDataBase & data )
 bool gAIPlayer::IsExternal3D( ePlayerNetID const * player )
 {
     gAIPlayer const * ai = dynamic_cast< gAIPlayer const * >( player );
-    return ai && ( ai->external3d_ || gBrain3D::Drives() );
+    return ai && ( ai->external3d_ || ai->BrainInControl3D() );
 }
 
-void gAIPlayer::BrainTimestep3D( REAL time )
+bool gAIPlayer::BrainInControl3D() const
 {
-    lastTime = nextTime = time;
+    return gBrain3D::Drives() && ( !gBrain3D::Hybrid() || brainActive3d_ );
+}
+
+bool gAIPlayer::BrainTimestep3D( REAL time )
+{
+    bool hybrid = gBrain3D::Hybrid();
+
+    // who has the cycle until the next decision
+    bool network = !hybrid || brainActive3d_;
+    if ( network )
+    {
+        // keep the classic AI's clock, so it does not think in a burst when it gets the cycle
+        lastTime = nextTime = time;
+    }
 
     gCycle * cycle = Object();
     if ( !cycle || !cycle->Alive() || time < 0 )
-        return;
+    {
+        brainActive3d_ = false;
+        brainUntil3d_ = -1E10;
+        return !hybrid;
+    }
 
     // don't decide if the cycle is not up to date (as the classic AI)
     if ( cycle->LastTime() < time - EPS )
-        return;
+        return network;
 
     REAL step = gBrain3D::Step();
     if ( brainNext3d_ - time > 2 * step )
     {
-        // the clock went back: a new round
+        // the clock went back: a new round (the classic AI started over in NewObject)
         brainNext3d_ = time;
+        brainUntil3d_ = -1E10;
+        brainActive3d_ = false;
+        network = !hybrid;
     }
     if ( time + 1E-4 < brainNext3d_ )
-        return;
-
-    gObserve::Apply( cycle, gBrain3D::Decide( cycle, time, Random(), Random(), Random() ) );
+        return network;
 
     // keep the decisions on a grid of step seconds, as in the training
     brainNext3d_ += step;
     if ( brainNext3d_ < time )
         brainNext3d_ = time + step;
+
+    gObserve::Result observed;
+    gObserve::Observe( cycle, time, observed );
+
+    if ( hybrid )
+    {
+        // the network takes the cycle when the way ahead or an enemy gets close, and keeps it
+        // while they stay within twice that and for AI_BRAIN_HOLD_3D seconds more, so it can
+        // finish what it started (a cut is several decisions in a row)
+        if ( gBrain3D::Danger( cycle, observed, brainActive3d_ ? 2 : 1 ) )
+            brainUntil3d_ = time + gBrain3D::Hold();
+
+        if ( time >= brainUntil3d_ )
+        {
+            if ( brainActive3d_ )
+                HandBack3D( time );
+            return false;
+        }
+        lastTime = nextTime = time;
+    }
+
+    brainActive3d_ = true;
+    gObserve::Apply( cycle, gBrain3D::Decide( cycle, observed, Random(), Random(), Random() ) );
+    return true;
+}
+
+void gAIPlayer::HandBack3D( REAL time )
+{
+    brainActive3d_ = false;
+    brainUntil3d_ = -1E10;
+
+    // let go of the brake the network may hold (drifts and jumps are not held)
+    gObserve::Apply( Object(), gObserve::Straight );
+
+    // the classic AI starts over from what it sees now, not from what it was up to before
+    // the network took over
+    if ( character )
+        SwitchToState( AI_SURVIVE, 1 );
+    ClearTarget();
+    lastTime = nextTime = time;
 }
 
 const REAL relax=25;
@@ -3169,11 +3227,17 @@ void gAIPlayer::Timestep(REAL time){
         return;
     }
 
-    // 3D fork, phase 5: driven by the trained network
+    // 3D fork, phase 5: driven by the trained network (AI_BRAIN_3D 1), or by the classic AI
+    // with the network taking over in tight spots (AI_BRAIN_3D 2)
     if ( gBrain3D::Drives() )
     {
-        BrainTimestep3D( time );
-        return;
+        if ( BrainTimestep3D( time ) )
+            return;
+    }
+    else if ( brainActive3d_ )
+    {
+        // AI_BRAIN_3D went to 0 while the network had the cycle
+        HandBack3D( time );
     }
 
     // don't think if the object is not up to date

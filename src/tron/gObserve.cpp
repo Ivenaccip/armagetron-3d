@@ -409,6 +409,7 @@ void gObserve::Observe( gCycle * cycle, REAL time, Result & result )
             nearestDistance[i] = 1E+30;
         }
         int allies = 0, enemies = 0;
+        result.enemyDistance = 1E+30;
         ePlayerNetID * me = cycle->Player();
         for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
         {
@@ -429,6 +430,10 @@ void gObserve::Observe( gCycle * cycle, REAL time, Result & result )
             eCoord to = other->Position() - pos;
             REAL dz = other->Z3D() - z;
             REAL distance = sqrt( to.NormSquared() + dz * dz );
+            if ( fabs( dz ) < 2 && to.Norm() < result.enemyDistance )
+            {
+                result.enemyDistance = to.Norm();  // on about the same deck (decks are 3 apart)
+            }
             for ( int k = 0; k < Enemies; ++k )
             {
                 if ( distance < nearestDistance[k] )

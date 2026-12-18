@@ -144,10 +144,16 @@ consola del juego:
 
 | Ajuste | Qué hace |
 |---|---|
-| `AI_BRAIN_3D 0` / `1` | La IA de siempre / la red entrenada. |
+| `AI_BRAIN_3D 0` / `1` / `2` | La IA de siempre / la red entrenada / híbrido: la IA de siempre, y la red toma el control en los aprietos. |
 | `AI_BRAIN_TEMPERATURE_3D` | 1 juega como entrenó; más alta, más descuidado; 0, siempre la mejor acción. |
 | `AI_BRAIN_ERROR_3D` | Probabilidad de una acción al azar en cada decisión (0.01 = 1 %). |
+| `AI_BRAIN_TRIGGER_3D` | Híbrido: la red entra cuando la pared de enfrente o el enemigo más cercano (en el mismo piso) están a menos de estos segundos. 1 por defecto (unas 20 unidades a velocidad normal); 0, nunca. |
+| `AI_BRAIN_HOLD_3D` | Híbrido: segundos que la red se queda con el control después del peligro (1 por defecto). Sale cuando todo está a más del doble del disparador. |
+| `AI_BRAIN_SHIELD_3D` | Escudo: la red no puede girar, seguir ni frenar hacia una pared a menos de estos segundos. 0 = apagado (como entrenó); prueba 0.2. En un callejón sin salida no actúa. |
 | `AI_BRAIN_FILE_3D` | Otro archivo de red. |
+
+El híbrido y el escudo no se pueden medir con `evaluar.py` (ese evalúa la política en Python);
+se prueban jugando.
 
 En el entrenamiento los rivales siempre usan la IA de siempre (`AI_BRAIN_3D 0` en los ajustes
 del servidor).
