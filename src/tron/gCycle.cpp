@@ -55,6 +55,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gPlayLog.h"
 #include "gObserve.h"
 #include "gTrain3D.h"
+#include "gSide3D.h"
 #include "nKrawall.h"
 #include "gAIBase.h"
 #include "eDebugLine.h"
@@ -3811,7 +3812,7 @@ bool gCycle::EdgeIsDangerous(const eWall* ww, REAL time, REAL a) const{
         {
             REAL cycleZ = edgeTestZ3d_ > -1E+19 ? edgeTestZ3d_ : Z3D();
             REAL wallZ  = w->BaseZ( a );
-            if ( !eTerrain::VerticalOverlap( cycleZ, cycleZ + sg_CycleHeight3D(), wallZ, wallZ + sg_WallHeight3D() ) )
+            if ( !eTerrain::VerticalOverlap( cycleZ, cycleZ + sg_CycleHeight3D(), wallZ, wallZ + ( w->Cycle() ? w->Cycle()->WallHeight3D() : sg_WallHeight3D() ) ) )
                 return false;
         }
 
@@ -4162,6 +4163,15 @@ bool gCycle::Act(uActionPlayer *Act, REAL x){
             }
             return true;
         }
+        // only the blue side jumps, the others have a power of their own
+        if ( !gSide3D::MayJump( *this ) )
+        {
+            if ( x > .5 )
+            {
+                gSide3D::UsePower( *this );
+            }
+            return true;
+        }
         // jumps are decided by the server (or a local game); network clients can't send them yet
         if ( sn_GetNetState() != nCLIENT )
         {
@@ -4404,7 +4414,7 @@ static void sg_Trace3D( char const * what, REAL time, eCoord const & pos, REAL z
 bool gCycle::Jump3D()
 {
     eTerrain const & terrain = eTerrain::Current();
-    if ( !sg_cycleJump || terrain.IsFlat() || !Alive() || vertical_.airborne || Inverted3D() || lastTime < nextJump3d_ )
+    if ( !sg_cycleJump || terrain.IsFlat() || !Alive() || vertical_.airborne || Inverted3D() || lastTime < nextJump3d_ || !gSide3D::MayJump( *this ) )
     {
         return false;
     }
@@ -4454,6 +4464,49 @@ REAL gCycle::Nitro3D( REAL time ) const
         nitro += ( time - nitroTime3d_ ) * sg_cycleNitroRefill3D;
     }
     return nitro > sg_cycleNitro3D ? sg_cycleNitro3D : nitro;
+}
+
+bool gCycle::SpendNitro3D( REAL cost )
+{
+    REAL nitro = Nitro3D( lastTime );
+    if ( nitro < cost )
+    {
+        return false;
+    }
+    if ( sg_cycleNitro3D > 0 )
+    {
+        nitro3d_ = nitro - cost;
+        nitroTime3d_ = lastTime;
+    }
+    return true;
+}
+
+// walls that grow: seconds they take to get up and down, and how high they get
+static const REAL sg_growTime3D = .4;
+static const REAL sg_grownHeight3D = 7;
+
+void gCycle::GrowWalls3D( REAL seconds )
+{
+    growStart3d_ = lastTime;
+    growEnd3d_ = lastTime + seconds;
+}
+
+bool gCycle::WallsGrown3D() const
+{
+    REAL now = se_GameTime();
+    return now >= growStart3d_ && now < growEnd3d_;
+}
+
+REAL gCycle::WallHeight3D() const
+{
+    REAL height = sg_WallHeight3D();
+    if ( WallsGrown3D() )
+    {
+        REAL now = se_GameTime();
+        REAL f = std::min( REAL( 1 ), std::min( now - growStart3d_, growEnd3d_ - now ) / sg_growTime3D );
+        height += ( sg_grownHeight3D - height ) * f * ( 2 - f );
+    }
+    return height;
 }
 
 REAL gCycle::NitroFraction3D() const
@@ -4633,6 +4686,7 @@ void gCycle::PathProfile3D( eCoord const & dir, REAL range, gPath3D & path ) con
     {
         terrain.Surface( i ).Crossings( p0, p1, crossings );
     }
+    terrain.PitCrossings( p0, p1, crossings );
     std::sort( crossings.begin(), crossings.end() );
     crossings.push_back( 1 );
 
@@ -4708,6 +4762,52 @@ void gCycle::UpdateVertical3D( REAL time )
     bool bend = false;
     REAL const height = sg_CycleHeight3D();
 
+    // on slow machines a step can lead across a whole gap or the rest of one: then,
+    // look at the way in between, too, about every meter
+    REAL const length = ( pos - lastPos3d_ ).Norm();
+    int const parts = length > 1 && length < 100 && time > lastTime3d_ ? 1 + static_cast< int >( length ) : 1;
+
+    // drives over an edge: flies on with the vertical speed the old surface gave
+    auto takeOff = [&]( eCoord const & where, REAL when )
+    {
+        REAL const from = support3d_ >= 0 ? terrain.Surface( support3d_ ).PlaneHeight( where ) : 0;
+
+        // whoever took this piece of floor away gets the credit for what happens next
+        int const pit = terrain.PitAt( where, from );
+        ePlayerNetID * maker = pit >= 0 ? gSide3D::PitMaker( *this, terrain.Pit( pit ).owner ) : 0;
+        if ( maker )
+        {
+            enemyInfluence.SetEnemy( maker, when );
+        }
+
+        vertical_.airborne = true;
+        vertical_.t0  = when;
+        vertical_.z0  = from;
+        vertical_.vz0 = sg_SupportVerticalSpeed( terrain, support3d_, dirDrive, Speed() );
+        z3d_ = from;
+        support3d_ = -1;
+        nextFlightCheckpoint3d_ = when + sg_cycleFlightCheckpoint3D;
+        bend = true;
+        sg_Trace3D( "takeoff", when, where, z3d_, vertical_.vz0 );
+    };
+
+    if ( terrain.PitCount() > 0 && !vertical_.airborne && ceiling3d_ < 0 )
+    {
+        for ( int i = 1; i < parts && !vertical_.airborne; ++i )
+        {
+            REAL const f = i / REAL( parts );
+            REAL const t = lastTime3d_ + ( time - lastTime3d_ ) * f;
+            eCoord const p = lastPos3d_ + ( pos - lastPos3d_ ) * f;
+            terrain.SetTime( t );
+            if ( terrain.PitAt( p, support3d_ >= 0 ? terrain.Surface( support3d_ ).PlaneHeight( p ) : 0 ) >= 0 )
+            {
+                takeOff( p, t );
+                oldZ = z3d_;
+            }
+        }
+        terrain.SetTime( time );
+    }
+
     if ( vertical_.airborne && rising3d_ )
     {
         // gravity turned around: falling up to the deck above
@@ -4750,6 +4850,26 @@ void gCycle::UpdateVertical3D( REAL time )
     {
         REAL z = vertical_.FlightZ( time, sg_cycleGravity3D );
         int index;
+        // or the cycle would land behind the gap although it fell in
+        for ( int i = 1; i < parts; ++i )
+        {
+            REAL const f = i / REAL( parts );
+            REAL const t = lastTime3d_ + ( time - lastTime3d_ ) * f;
+            if ( t <= vertical_.t0 )
+            {
+                continue;
+            }
+            REAL const zThere = vertical_.FlightZ( t, sg_cycleGravity3D );
+            terrain.SetTime( t );
+            REAL const there = terrain.Support( lastPos3d_ + ( pos - lastPos3d_ ) * f, oldZ > zThere ? oldZ : zThere, index );
+            if ( zThere <= there && vertical_.FlightVZ( t, sg_cycleGravity3D ) <= 0 )
+            {
+                oldZ = there;
+                break;
+            }
+            oldZ = zThere;
+        }
+        terrain.SetTime( time );
         REAL support = terrain.Support( pos, oldZ > z ? oldZ : z, index );
         if ( z <= support && vertical_.FlightVZ( time, sg_cycleGravity3D ) <= 0 )
         {
@@ -4824,16 +4944,7 @@ void gCycle::UpdateVertical3D( REAL time )
         }
         else
         {
-            // drove over an edge: fly on with the vertical speed the old surface gave
-            vertical_.airborne = true;
-            vertical_.t0  = time;
-            vertical_.z0  = support3d_ >= 0 ? terrain.Surface( support3d_ ).PlaneHeight( pos ) : 0;
-            vertical_.vz0 = sg_SupportVerticalSpeed( terrain, support3d_, dirDrive, Speed() );
-            z3d_ = vertical_.z0;
-            support3d_ = -1;
-            nextFlightCheckpoint3d_ = time + sg_cycleFlightCheckpoint3D;
-            bend = true;
-            sg_Trace3D( "takeoff", time, pos, z3d_, vertical_.vz0 );
+            takeOff( pos, time );
         }
     }
 
@@ -4866,6 +4977,9 @@ void gCycle::UpdateVertical3D( REAL time )
     {
         Bend3D();
     }
+
+    lastPos3d_ = pos;
+    lastTime3d_ = time;
 
     // let the camera follow, at the same height above the cycle as in the classic game
     z = z3d_ + sg_cycleCameraHeight3D;
@@ -5496,7 +5610,11 @@ bool gCycleWallsDisplayListManager::CannotHaveList( REAL distance, gCycle const 
 
             ||
 
-            ( cycle->ThisWallsLength() > 0 && cycle->GetDistance() - cycle->ThisWallsLength() > distance );
+            ( cycle->ThisWallsLength() > 0 && cycle->GetDistance() - cycle->ThisWallsLength() > distance )
+
+            ||
+
+            cycle->WallsGrown3D(); // 3D fork
 }
 
 void gCycleWallsDisplayListManager::RenderAllWithDisplayList( eCamera const * camera, gCycle * cycle )

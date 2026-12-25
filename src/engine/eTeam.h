@@ -79,7 +79,9 @@ public:							// public configuration options
     static int  minPlayers;   		// maximum number of players per team
     static int  maxImbalance;		// maximum difference of player numbers allowed
     static bool balanceWithAIs;	// use AI players to balance the teams?
-    static bool forceTeamColors; // 3D fork: teams with humans are blue, the others red, and players wear their team's color
+    static bool forceTeamColors; // 3D fork: teams with humans get one color, the others another one, and players wear their team's color
+    enum { ForcedBlue = 0, ForcedRed = 2, ForcedGreen = 3, ForcedOrange = 8 };
+    static int  forcedColor[2];  // 3D fork: those colors, for the humans (blue) and for the others (red)
     static bool enforceRulesOnQuit; // if the quitting of one player unbalances the teams, enforce the rules by redistributing
 
     static tList<eTeam> teams;		//  list of all teams

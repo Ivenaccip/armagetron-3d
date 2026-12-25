@@ -361,6 +361,10 @@ public:
     bool Drifting3D() const { return drifting3d_; }        //!< true while cutting a corner diagonally
     REAL Nitro3D( REAL time ) const;                       //!< jump nitro available at the given time
     REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
+    bool SpendNitro3D( REAL cost );                        //!< pays with nitro; false if there is not enough
+    void GrowWalls3D( REAL seconds );                      //!< makes the walls of this cycle too high to jump over for a while
+    REAL WallHeight3D() const;                             //!< height of the walls of this cycle right now
+    bool WallsGrown3D() const;                             //!< true while they are higher than usual
     REAL CamLift3D() const override;                       //!< how far the chase camera should rise (0..1)
     bool Inverted3D() const { return ceiling3d_ >= 0 || rising3d_; } //!< hanging under a deck, or falling up to one
     REAL InvertLeft3D() const;                             //!< seconds the cycle can still hang under the deck (0: not hanging)
@@ -414,11 +418,15 @@ private:
     REAL z3d_ = 0;                  //!< current height of the cycle base
     bool fellIntoVoid3d_ = false;   //!< fell through an open hole and is to die
     bool diedInVoid3d_ = false;     //!< the death being processed is a fall into the void
+    eCoord lastPos3d_;              //!< position at the last vertical update
+    REAL lastTime3d_ = 1E+20;       //!< and its time
     int  support3d_ = -1;           //!< index of the supporting surface (-1: ground)
     REAL nextJump3d_ = -1E+20;      //!< earliest time of the next jump
     REAL nextFlightCheckpoint3d_ = 0; //!< next time a wall checkpoint is set while flying
     REAL nitro3d_ = 1E+20;          //!< jump nitro at nitroTime3d_ (clamped to the capacity)
     REAL nitroTime3d_ = 0;          //!< time nitro3d_ was valid
+    REAL growStart3d_ = -1E+20;     //!< when the walls start to grow
+    REAL growEnd3d_ = -1E+20;       //!< and when they are back to normal
     bool jumpHeld3d_ = false;       //!< the jump key is held down (aiming)
     bool jumpFlight3d_ = false;     //!< flying because of a jump (not a fall)
     bool driftHeld3d_ = false;      //!< the drift key is held down

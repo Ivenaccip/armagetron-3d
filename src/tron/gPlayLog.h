@@ -70,6 +70,9 @@ namespace gPlayLog
     //! a logged cycle jumped
     void Jump( gCycle const * cycle, REAL time );
 
+    //! a cycle used the power of its side
+    void Power( gCycle const * cycle, REAL time, char const * power );
+
     //! a cycle died; hunter is the player that gets the frag (itself for suicides)
     void Death( gCycle const * cycle, REAL time, ePlayerNetID const * hunter );
 }

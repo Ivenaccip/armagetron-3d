@@ -61,6 +61,8 @@ The engine heavily uses the tools library for data structures and utilities. It 
 ├── eSynth.h              # 3D fork: synthesizer header (songs, text format, QueueSong); batch/fork3d/sintetizador_wav.cpp builds it outside the game
 ├── eTeam.cpp              # Team management
 ├── eTeam.h               # Team management header
+├── eTerrain.cpp           # 3D fork: height model: decks, ramps, valleys, void, launch/speed zones and pits (floor erased for some seconds)
+├── eTerrain.h            # 3D fork: height model header; call SetTime before asking about pits
 ├── eTimer.cpp             # Game timing
 ├── eTimer.h              # Game timing header
 ├── eTess2.h               # Tessellation utilities

@@ -58,6 +58,8 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gSensor.h             # Sensor logic header
 ├── gServerBrowser.cpp     # Server browser
 ├── gServerBrowser.h      # Server browser header
+├── gSide3D.cpp            # 3D fork: sides by color (blue jumps, red throws a ball that breaks walls, green grows its walls, orange erases floor); menu before a local game, SIDES_3D 1 (Android)
+├── gSide3D.h             # 3D fork: sides header; the jump key goes to UsePower
 ├── gSparks.cpp            # Spark effects
 ├── gSparks.h             # Spark effects header
 ├── gSpawn.cpp             # Player spawning system

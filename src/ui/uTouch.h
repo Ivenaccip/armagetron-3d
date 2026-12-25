@@ -27,6 +27,9 @@ bool su_TouchPending( SDL_Event & event );
 //! what to call a key in help texts; empty if there is no control on the screen for it
 tString su_TouchKeyName( int scancode );
 
+//! what the B button does in a round: the name on it and its color
+void su_TouchPower( char const * label, float red, float green, float blue );
+
 //! how far the thumb has to move to turn (TOUCH_TURN), for the menu
 REAL & su_TouchTurn();
 

@@ -99,6 +99,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "gArena.h"
 #include "gBrain3D.h"
+#include "gSide3D.h"
 #include "uTouch.h"
 #include <memory>
 #include "gPlayLog.h"
@@ -722,7 +723,7 @@ void gGameSettings::Menu()
      "$game_menu_ais_help",
      numAIs,0,MAXAI);
 
-#if SDL_VERSION_ATLEAST(2,0,0)
+#if !defined(DEDICATED) && SDL_VERSION_ATLEAST(2,0,0)
     // 3D fork: only with the controls on the screen
     std::unique_ptr< uMenuItemSelection<REAL> > touchturnconf;
     if ( su_TouchMode() == 4 )
@@ -1088,6 +1089,10 @@ void sg_copySettings()
         eTeam::maxImbalance   = 1;
         eTeam::balanceWithAIs = true;
     }
+
+    // the colors have powers only where one player picks a side: in a local game
+    gSide3D::Apply( gSide3D::Enabled() && sg_currentSettings->twoTeams && sg_currentSettings == &singlePlayer &&
+                    sn_GetNetState() == nSTANDALONE && !sg_tutorial );
 
     gCycle::SetWallsStayUpDelay	( sg_currentSettings->wallsStayUpDelay 	);
     gCycle::SetWallsLength		( sg_currentSettings->wallsLength	  	);
@@ -1658,6 +1663,14 @@ static void own_game( nNetState enter_state ){
 }
 
 void sg_SinglePlayerGame(){
+#ifndef DEDICATED
+    // 3D fork: first, the player picks a color and its power
+    if ( gSide3D::Enabled() && singlePlayer.twoTeams && !gSide3D::Choose() )
+    {
+        return;
+    }
+#endif
+
     sn_SetNetState(nSTANDALONE);
 
     update_settings();

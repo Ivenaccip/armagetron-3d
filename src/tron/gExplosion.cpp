@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "tMath.h"
 #include "eLadderLog.h"
 #include "eSoundMixer.h"
+#include "eTerrain.h"
 #ifdef USEPARTICLES
 #include "papi.h"
 #endif
@@ -63,6 +64,8 @@ static eCoord s_explosionCoord;
 static REAL   s_explosionRadius;
 static REAL	  s_explosionTime;
 static gExplosion * s_holer = 0;
+static bool   s_explosionLevel = false; // 3D fork: only walls at the height s_explosionZ
+static REAL   s_explosionZ = 0;
 
 static bool sg_deadlyExplosions = false;
 static tSettingItem< bool > sg_deadlyExplosionsSettingItem( "DEADLY_EXPLOSIONS", sg_deadlyExplosions );
@@ -106,6 +109,14 @@ static void S_BlowHoles( eWall * w )
     gPlayerWall* wall = dynamic_cast<gPlayerWall*>( w );
     if ( ! wall )
         return;
+
+    // 3D fork: a wall on another floor
+    if ( s_explosionLevel )
+    {
+        REAL z = wall->BaseZ( alpha < 0 ? 0 : ( alpha > 1 ? 1 : alpha ) );
+        if ( !eTerrain::VerticalOverlap( s_explosionZ, s_explosionZ + 1, z, z + sg_WallHeight3D() ) )
+            return;
+    }
 
     REAL closestPos = wall->Pos( alpha );
 
@@ -193,6 +204,14 @@ gExplosion::gExplosion(eGrid *grid, const eCoord &pos,REAL time, gRealColor& col
     //std::cout << "Last line of constructor\n";
 }
 
+gExplosion::gExplosion(eGrid *grid, const eCoord &pos,REAL time, gRealColor& color, gCycle * owner, REAL radius, REAL height )
+        : gExplosion( grid, pos, time, color, owner )
+{
+    radius_ = radius;
+    small_ = true;
+    z = height;
+}
+
 gExplosion::~gExplosion(){
     sg_Explosions.Remove( this, listID );
 
@@ -230,6 +249,8 @@ bool gExplosion::Timestep(REAL currentTime){
         s_explosionRadius = this->GetRadius() * sqrt(factor);
         s_explosionTime = currentTime;
         s_holer = this;
+        s_explosionLevel = small_;
+        s_explosionZ = z;
 
         if ( s_explosionRadius > 0 && (currentTime < createTime+4) )
         {
@@ -373,6 +394,8 @@ void gExplosion::OnNewWall( eWall* w )
             s_explosionCoord  = e->pos;
             s_explosionRadius = e->GetRadius();
             s_explosionTime = e->createTime;
+            s_explosionLevel = e->small_;
+            s_explosionZ = e->z;
 
             S_BlowHoles( w );
         }
@@ -455,12 +478,12 @@ void gExplosion::Render(const eCamera *cam){
         if (fade<0) fade=0;
         if (fade>1) fade=1;
 
-        a1*=100;
-        e*=100;
+        a1*=small_ ? 12 : 100;
+        e*=small_ ? 12 : 100;
 
         ModelMatrix();
         glPushMatrix();
-        glTranslatef(pos.x,pos.y,0);
+        glTranslatef(pos.x,pos.y,z);
 
         //glDisable(GL_TEXTURE);
         glDisable(GL_TEXTURE_2D);
@@ -514,8 +537,8 @@ void gExplosion::Render2D(tCoord scale) const {
         if (fade<0) fade=0;
         if (fade>1) fade=1;
 
-        a1*=100;
-        e*=100;
+        a1*=small_ ? 12 : 100;
+        e*=small_ ? 12 : 100;
 
         ModelMatrix();
         glPushMatrix();

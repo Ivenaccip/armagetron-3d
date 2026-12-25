@@ -23,15 +23,31 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 - `src/ui/uTouch.cpp`: controles en pantalla (`ENABLE_TOUCH 4`), al estilo de una Nintendo 3DS. Convierte los
   dedos en teclas. En partida: círculo a los lados para girar (un empuje, un giro; hay que regresar
   la mitad para el siguiente). Cuenta lo que se mueve el dedo desde donde se apoya (`TOUCH_TURN`, en el menú
-  "Distancia para girar"), A derrapa y B salta. No hay freno por ahora: con el círculo hacia atrás uno se
+  "Distancia para girar"), A derrapa y B usa el poder del bando. No hay freno por ahora: con el círculo hacia atrás uno se
   confundía. En los menús el círculo mueve la selección, A acepta y B vuelve. No hay botón de cámara: la automática (`CAMERA_AUTO_3D`) ya se encarga.
 - `config/sdl2/keys_touch.cfg`: esas teclas. El primer arranque las carga en lugar de `keys_cursor.cfg`,
   que da Espacio (salto) al freno del jugador 2.
 - `android/autoexec.cfg`: configuración del celular.
 - `android/CMakeLists.txt`: librerías y juego. gl4es traduce OpenGL a OpenGL ES 2; se inicia en
-  `sr_InitGL4ES` (`src/render/rScreen.cpp`).
+  `sr_InitGL4ES` (`src/render/rScreen.cpp`). Une dibujos seguidos y pierde un `glColor` puesto entre `glEnd` y el
+  siguiente `glBegin`: el color va dentro de `glBegin`.
 - `StartActivity.java`: lo que abre el icono. Pasa directo al juego, o muestra el informe de error si se cerró solo.
 - `GameActivity.java`: copia los datos del APK a la carpeta de la app y arranca el juego.
+
+## Bandos
+
+Antes de una partida local se elige bando (`src/tron/gSide3D.cpp`, `SIDES_3D 1`). El poder gasta nitro; si no
+alcanza, B no hace nada.
+
+| Bando | B | Nitro |
+|---|---|---|
+| Azul | salto | lo que dure en el aire |
+| Rojo | bola que rompe el primer muro que encuentra, hasta 150 m | 1 |
+| Verde | sus muros crecen 6 s y no se pueden saltar | 2 |
+| Naranja | aro que borra el piso donde cae durante 10 s; el que lo lanza también se cae | 1.5 |
+
+Los rivales llevan el color contrario (azul y rojo, verde y naranja). Todavía no usan sus poderes, salvo el salto de
+los azules, ni esquivan los hoyos. En los tutoriales no hay bandos: B salta.
 
 ## Probar en un emulador
 
@@ -67,8 +83,9 @@ emulador:
 - botón Atrás (abre y cierra el menú) y configuración guardada entre arranques;
 - salir a la pantalla de inicio y volver: los gráficos se conservan, el reloj se detiene y el menú sale
   abierto;
-- controles de círculo, A y B: menús, giro y salto. Dos dedos a la vez (A y
+- controles de círculo, A y B: menús, giro y poderes. Dos dedos a la vez (A y
   círculo para derrapar) solo se comprobaron con dedos simulados en PC: el emulador admite uno;
+- elegir bando, el muro y el aro (el salto y la bola se probaron en PC con la misma pantalla);
 - salir del juego por el menú y volver a abrirlo;
 - pantalla vertical de fábrica: el juego queda en horizontal, también si se interrumpe a media carga;
 - informe de error tras un cierre provocado;

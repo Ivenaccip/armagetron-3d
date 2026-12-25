@@ -186,6 +186,8 @@ ai_brain_error_3d_help		3D bots: difficulty of the trained bots: chance of an ac
 ai_brain_step_3d_help		3D bots: game seconds between two decisions of the trained bots (they learned with 0.1)
 ai_brain_trigger_3d_help	3D bots, with AI_BRAIN_3D 2: the network takes over when the wall straight ahead or the nearest enemy is less than this many seconds away (0: never)
 ai_brain_hold_3d_help		3D bots, with AI_BRAIN_3D 2: seconds the network keeps the cycle after the danger is over
+sides_3d_help			3D: before a local game with two teams, the player picks a color; each one has a power on the jump key (0: everybody jumps)
+side_3d_help			3D: the color picked last: 0 blue, 1 red, 2 green, 3 orange
 ai_brain_shield_3d_help		3D bots: the trained bots may not turn, go on or brake into a wall closer than this many seconds (0: off)
 arena_surfaces_help		3D: raised surfaces of the arena. Surfaces separated by ';', each a list of corners "x,y,z" separated by '/', in map coordinates, without spaces
 headless_ai_only_help		Dedicated server: play rounds with bots only while no user is connected (for tests)
@@ -1604,6 +1606,15 @@ game_menu_tutorials_help    Small training tasks to make you familiar with the b
 
 game_menu_start_text		Local Game
 game_menu_start_help		Enter the game grid! Only players configured on this computer will play.
+side3d_menu_text		Pick your side
+side3d_blue_text		Blue: Jump
+side3d_blue_help		B jumps over the walls. Your rivals are red.
+side3d_red_text		Red: Ball
+side3d_red_help		B throws a ball that breaks the first wall in its way. Drive through the hole! Your rivals are blue: they jump.
+side3d_green_text		Green: Giant wall
+side3d_green_help		B makes your walls grow for six seconds, too high to jump over. Your rivals are orange.
+side3d_orange_text		Orange: Rings
+side3d_orange_help		B throws a ring that erases the floor where it lands, for ten seconds. Whoever drives in falls, so turn away! Your rivals are green.
 
 network_menu_text		Multiplayer
 network_menu_help		This joins or creates a network multiplayer game.
@@ -2445,6 +2456,7 @@ team_name_blue			Team blue
 team_name_gold			Team gold
 team_name_red			Team red
 team_name_green			Team green
+team_name_orange		Team orange
 team_name_violet		Team violet
 team_name_ugly			Team ugly
 team_name_white			Team white

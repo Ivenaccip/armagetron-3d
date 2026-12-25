@@ -459,6 +459,11 @@ void gPlayLog::Turn( gCycle const * cycle, REAL time, int dir, bool drift )
 
 void gPlayLog::Jump( gCycle const * cycle, REAL time )
 {
+    Power( cycle, time, 0 );
+}
+
+void gPlayLog::Power( gCycle const * cycle, REAL time, char const * power )
+{
     if ( !Logs( cycle ) )
     {
         return;
@@ -466,7 +471,12 @@ void gPlayLog::Jump( gCycle const * cycle, REAL time )
     sg_EnsureRound();
     eCoord pos = cycle->Position();
     std::ostringstream line;
-    line << "{\"t\":\"salto\",\"ronda\":" << s_round << ",\"jugador\":" << Name( cycle->Player() )
+    line << "{\"t\":\"" << ( power ? "poder" : "salto" ) << "\"";
+    if ( power )
+    {
+        line << ",\"poder\":\"" << power << "\"";
+    }
+    line << ",\"ronda\":" << s_round << ",\"jugador\":" << Name( cycle->Player() )
          << ",\"tiempo\":" << Number( time )
          << ",\"x\":" << Number( pos.x ) << ",\"y\":" << Number( pos.y ) << ",\"z\":" << Number( cycle->Z3D() )
          << ",\"vel\":" << Number( cycle->Speed() ) << ",\"nitro\":" << Number( cycle->NitroFraction3D() ) << "}";

@@ -988,6 +988,15 @@ game_menu_disconnect_help     Desconectar del servidor y volver al menú principa
 
 game_menu_start_text          Juego local
 game_menu_start_help          Entra en la rejilla de juego! Sólo los jugadores configurados en este equipo jugarán.
+side3d_menu_text              Elige tu bando
+side3d_blue_text              Azul: Salto
+side3d_blue_help              Con B saltas por encima de los muros. Tus rivales son rojos.
+side3d_red_text               Rojo: Bola
+side3d_red_help               Con B lanzas una bola que rompe el primer muro que encuentra. ¡Pasa por el hueco! Tus rivales son azules: ellos saltan.
+side3d_green_text             Verde: Muro gigante
+side3d_green_help             Con B tus muros crecen seis segundos y nadie los puede saltar. Tus rivales son naranjas.
+side3d_orange_text            Naranja: Aros
+side3d_orange_help            Con B lanzas un aro que borra el piso donde cae durante diez segundos. Quien pase por ahí se cae, así que ¡da vuelta! Tus rivales son verdes.
 
 network_menu_text             Juego en red
 network_menu_help             Únete o crea un juego multijugador en red.
@@ -1560,6 +1569,7 @@ team_name_blue                Equipo azul
 team_name_gold                Equipo dorado
 team_name_red                 Equipo rojo
 team_name_green               Equipo verde
+team_name_orange              Equipo naranja
 team_name_violet              Equipo violeta
 team_name_ugly                Equipo feo
 team_name_white               Equipo blanco

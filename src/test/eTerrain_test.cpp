@@ -344,4 +344,36 @@ TEST_SUITE("eTerrain")
         CHECK( terrain.CeilingNear( eCoord( 11, 5 ), 3.1, .3 ) == 2 );   // onto the ramp
         CHECK( terrain.CeilingNear( eCoord( 5, 5 ), 4.5, .3 ) == -1 );
     }
+
+    TEST_CASE("a pit takes away only the floor it was made in, and only while it is open")
+    {
+        eTerrain terrain;
+        std::string errors;
+        CHECK( terrain.AddSurfaces( "0,0,3/20,0,3/20,20,3/0,20,3", 1, errors ) == 1 );
+        terrain.AddPit( eCoord( 10, 10 ), 4, 0, 5, 15, 7 );      // in the deck
+        terrain.AddPit( eCoord( 50, 50 ), 4, -1, 5, 15, 7 );     // in the ground
+
+        int index;
+        terrain.SetTime( 4 );
+        CHECK( terrain.Support( eCoord( 10, 10 ), 3, index ) == doctest::Approx( 3 ) );
+        CHECK( terrain.PitAt( eCoord( 50, 50 ), 0 ) == -1 );
+
+        terrain.SetTime( 10 );
+        CHECK( terrain.Support( eCoord( 10, 10 ), 3, index ) == 0 );                       // through the deck to the ground
+        CHECK( terrain.Support( eCoord( 15, 10 ), 3, index ) == doctest::Approx( 3 ) );    // next to the pit
+        CHECK( terrain.Support( eCoord( 50, 50 ), 0, index ) < -5 );
+        CHECK( terrain.PitAt( eCoord( 10, 10 ), 3 ) == 0 );
+        CHECK( terrain.PitAt( eCoord( 10, 10 ), 0 ) == -1 );
+        CHECK( terrain.PitAt( eCoord( 50, 50 ), 0 ) == 1 );
+        CHECK( terrain.CeilingNear( eCoord( 10, 10 ), 3, .3 ) == -1 );
+
+        terrain.SetTime( 16 );
+        CHECK( terrain.Support( eCoord( 10, 10 ), 3, index ) == doctest::Approx( 3 ) );
+        CHECK( terrain.Support( eCoord( 50, 50 ), 0, index ) == 0 );
+
+        CHECK( !terrain.IsFlat() );
+        terrain.Clear();
+        CHECK( terrain.PitCount() == 0 );
+        CHECK( terrain.IsFlat() );
+    }
 }

@@ -55,7 +55,7 @@ struct Button
 
 // The radar fills the top right corner, down to almost half the screen,
 // and the team score is right below it.
-Button const gameButtons[] =
+Button gameButtons[] =
 {
     {  1, .17f, .65f, .115f, .18f, "A", "DERRAPE", .75f, .12f, .15f, SDL_SCANCODE_LCTRL,  SDLK_LCTRL },
     {  1, .43f, .82f, .115f, .18f, "B", "SALTO",   .80f, .62f, .08f, SDL_SCANCODE_SPACE,  SDLK_SPACE },
@@ -339,6 +339,15 @@ void RenderTouch()
 }
 
 rPerFrameTask touchTask( &RenderTouch );
+}
+
+void su_TouchPower( char const * label, float red, float green, float blue )
+{
+    Button & b = gameButtons[1];
+    b.label = label;
+    b.red = red;
+    b.green = green;
+    b.blue = blue;
 }
 
 bool su_TouchTranslate( SDL_Event & event )

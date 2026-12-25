@@ -355,8 +355,9 @@ static void se_RenderHoles( eTerrain const & terrain, REAL now )
         if ( surface.OpenAt( now ) )
         {
             // the pit: black, so falling cycles drawn later still show inside it
-            glColor4f( 0, 0, 0, 1 );
+            // (colors go inside of glBegin, or gl4es, which joins primitives, loses them)
             glBegin( GL_TRIANGLE_FAN );
+            glColor4f( 0, 0, 0, 1 );
             for ( auto const & p: polygon )
             {
                 glVertex3f( p.x, p.y, .01f );
@@ -379,24 +380,25 @@ static void se_RenderHoles( eTerrain const & terrain, REAL now )
             glEnd();
 
             glLineWidth( 3 );
+            glBegin( GL_LINE_LOOP );
             glColor4f( 1, .25f, .15f, 1 );
         }
         else
         {
             bool warn = surface.TimeToOpen( now ) < se_trapWarning3D;
             bool on = warn && fmod( now * 4, 1 ) < .5;
-            glColor4f( 1, .3f, .15f, on ? .45f : .08f );
             glBegin( GL_TRIANGLE_FAN );
+            glColor4f( 1, .3f, .15f, on ? .45f : .08f );
             for ( auto const & p: polygon )
             {
                 glVertex3f( p.x, p.y, .01f );
             }
             glEnd();
             glLineWidth( on ? 3 : 1.5f );
+            glBegin( GL_LINE_LOOP );
             glColor4f( 1, .35f, .2f, on ? 1 : .55f );
         }
 
-        glBegin( GL_LINE_LOOP );
         for ( auto const & p: polygon )
         {
             glVertex3f( p.x, p.y, .02f );
@@ -651,6 +653,78 @@ static void se_RenderZones3D( eCamera const * cam )
     }
 
     glPopAttrib();
+}
+
+// 3D fork: pieces of floor that a power took away: black with orange rings around the edge.
+// Before it opens, the rings close in on it; before it closes, it blinks.
+static void se_RenderPits()
+{
+    eTerrain const & terrain = eTerrain::Current();
+    REAL now = se_GameTime();
+    for ( int i = 0; i < terrain.PitCount(); ++i )
+    {
+        eTerrainPit const & pit = terrain.Pit( i );
+        REAL const shown = pit.open - .3f;
+        if ( now < shown || now >= pit.close )
+        {
+            continue;
+        }
+
+        glPushAttrib( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT );
+        glDisable( GL_TEXTURE_2D );
+        glDisable( GL_LIGHTING );
+        glDisable( GL_CULL_FACE );
+        glEnable( GL_BLEND );
+        glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+        glDepthMask( GL_FALSE );
+
+        int const corners = 32;
+        eCoord corner[ corners ];
+        for ( int j = 0; j < corners; ++j )
+        {
+            REAL a = j * 2 * M_PI / corners;
+            corner[j] = eCoord( cos( a ), sin( a ) ) * pit.radius;
+        }
+        // (bands of triangles, not lines, those are thin on phones. The color goes inside of
+        // glBegin: gl4es joins primitives, and one set in between is lost)
+        auto ring = [&]( REAL inner, REAL outer, REAL lift, float green, float alpha )
+        {
+            glBegin( GL_TRIANGLES );
+            glColor4f( 1, green, .05f, alpha );
+            for ( int j = 0; j < corners; ++j )
+            {
+                eCoord const & c0 = corner[j];
+                eCoord const & c1 = corner[ ( j + 1 ) % corners ];
+                eCoord const p[4] = { pit.center + c0 * inner, pit.center + c0 * outer, pit.center + c1 * outer, pit.center + c1 * inner };
+                for ( int v: { 0, 1, 2, 0, 2, 3 } )
+                {
+                    glVertex3f( p[v].x, p[v].y, pit.PlaneHeight( p[v] ) + lift );
+                }
+            }
+            glEnd();
+        };
+
+        bool open = now >= pit.open;
+        if ( open )
+        {
+            glBegin( GL_TRIANGLE_FAN );
+            glColor4f( 0, 0, 0, 1 );
+            for ( eCoord const & c: corner )
+            {
+                eCoord p = pit.center + c;
+                glVertex3f( p.x, p.y, pit.PlaneHeight( p ) + .03f );
+            }
+            glEnd();
+        }
+        bool dim = open && pit.close - now < 1.5 && fmod( now * 5, 1 ) < .5;
+        REAL wide = open ? 0 : ( pit.open - now ) * 2;
+        for ( int k = 0; k < 4; ++k )
+        {
+            REAL const outer = 1 - k * .1f + wide;
+            ring( outer - ( k == 0 ? .05f : .02f ), outer, .05f, .5f - k * .07f, ( dim ? .3f : 1 ) * ( 1 - k * .23f ) );
+        }
+        glPopAttrib();
+    }
 }
 
 static void se_RenderTerrain( eCamera const * cam )
@@ -1363,6 +1437,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
         RenderEnd();
         se_RenderTerrain( cam );
         se_RenderZones3D( cam );
+        se_RenderPits();
 
         if (sr_lowerSky && sr_highRim){
             //      glEnable(GL_TEXTURE_GEN_S);

@@ -138,6 +138,19 @@ public:
     eCoord Middle() const;
 };
 
+//! a round piece of floor that is gone for some seconds (3D fork, a power of the
+//! players): whoever drives over it falls to whatever is below, or into the void
+struct eTerrainPit
+{
+    eCoord center;
+    REAL radius = 0;
+    REAL a = 0, b = 0, c = 0;   //!< plane of the floor it is in
+    REAL open = 0, close = 0;   //!< game times
+    int owner = -1;             //!< ID of the player who made it
+
+    REAL PlaneHeight( eCoord const & p ) const { return a * p.x + b * p.y + c; }
+};
+
 //! collection of surfaces of the current arena
 class eTerrain
 {
@@ -161,7 +174,7 @@ public:
     eTerrainSurface const & Surface( int i ) const { return surfaces_[i]; }
 
     //! true if there are no raised surfaces (pure classic gameplay)
-    bool IsFlat() const { return surfaces_.empty() && !verticalPlay_; }
+    bool IsFlat() const { return surfaces_.empty() && !verticalPlay_ && pits_.empty(); }
 
     //! true if some surfaces are sunken (the arena has valleys)
     bool HasValleys() const { return sunkenCount_ > 0; }
@@ -221,6 +234,21 @@ public:
     //! adds a special piece of track
     void AddZone( eTerrainZone const & zone ) { zones_.push_back( zone ); ++revision_; }
 
+    //! takes a round piece out of the floor (surface index, -1: ground) between two game times
+    void AddPit( eCoord const & center, REAL radius, int surface, REAL open, REAL close, int owner );
+
+    //! number of pits, closed ones included (what fell in is still falling)
+    int PitCount() const { return static_cast< int >( pits_.size() ); }
+
+    //! access a pit
+    eTerrainPit const & Pit( int i ) const { return pits_[i]; }
+
+    //! index of the pit that is open right now (SetTime) in the floor at height z at p, or -1
+    int PitAt( eCoord const & p, REAL z ) const;
+
+    //! parameters t in (0, 1] where the segment from p0 to p1 crosses the border of an open pit
+    void PitCrossings( eCoord const & p0, eCoord const & p1, std::vector< REAL > & out ) const;
+
     //! index of the piece of track something at height z stands on at p, or -1
     int ZoneAt( eCoord const & p, REAL z ) const;
 
@@ -251,9 +279,13 @@ public:
     //! below the ground (valleys): teal shallow, violet middle, magenta deep
     static void HeightColor( REAL height, REAL & r, REAL & g, REAL & b );
 
+    //! switches the floors above the ground to blue and violet, for teams in orange and green
+    static void SetCoolColors( bool cool );
+
 private:
     std::vector< eTerrainSurface > surfaces_;
     std::vector< eTerrainZone > zones_;
+    std::vector< eTerrainPit > pits_;
     bool verticalPlay_ = false;
     int  sunkenCount_ = 0;  //!< number of sunken surfaces
     int  revision_ = 0;     //!< counts changes of the surfaces

@@ -1171,7 +1171,7 @@ void gNetPlayerWall::RenderNormal(const eCoord &p1,const eCoord &p2,REAL ta,REAL
             a*=alpha;
         }
     }
-    REAL h=sg_WallHeight3D();
+    REAL h=cycle_ ? cycle_->WallHeight3D() : sg_WallHeight3D();
     REAL z1 = BaseZAtPoint( p1 );
     REAL z2 = BaseZAtPoint( p2 );
 
@@ -1267,7 +1267,7 @@ void gNetPlayerWall::RenderBegin(const eCoord &p1,const eCoord &pp2,REAL ta,REAL
         //a*=alpha;
     }
 
-    REAL h=sg_WallHeight3D();
+    REAL h=cycle_ ? cycle_->WallHeight3D() : sg_WallHeight3D();
 
     eCoord ppos=cycle_->PredictPosition() - cycle_->dir*REAL(gCYCLE_LEN);
 

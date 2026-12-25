@@ -187,6 +187,7 @@ void eTerrain::Clear()
 {
     surfaces_.clear();
     zones_.clear();
+    pits_.clear();
     sunkenCount_ = 0;
     trapCount_ = 0;
     ++revision_;
@@ -205,6 +206,69 @@ int eTerrain::AddSurface( eTerrainSurface const & surface )
         ++sunkenCount_;
     }
     return static_cast< int >( surfaces_.size() ) - 1;
+}
+
+void eTerrain::AddPit( eCoord const & center, REAL radius, int surface, REAL open, REAL close, int owner )
+{
+    eTerrainPit pit;
+    pit.center = center;
+    pit.radius = radius;
+    pit.open = open;
+    pit.close = close;
+    pit.owner = owner;
+    if ( surface >= 0 && surface < SurfaceCount() )
+    {
+        pit.a = surfaces_[surface].A();
+        pit.b = surfaces_[surface].B();
+        pit.c = surfaces_[surface].C();
+    }
+    pits_.push_back( pit );
+}
+
+// how far a floor may be from the plane of a pit to be the one with the pit
+static const REAL se_pitTolerance = .5;
+
+int eTerrain::PitAt( eCoord const & p, REAL z ) const
+{
+    for ( size_t i = 0; i < pits_.size(); ++i )
+    {
+        eTerrainPit const & pit = pits_[i];
+        if ( time_ >= pit.open && time_ < pit.close && ( p - pit.center ).NormSquared() < pit.radius * pit.radius &&
+             std::fabs( pit.PlaneHeight( p ) - z ) < se_pitTolerance )
+        {
+            return static_cast< int >( i );
+        }
+    }
+    return -1;
+}
+
+void eTerrain::PitCrossings( eCoord const & p0, eCoord const & p1, std::vector< REAL > & out ) const
+{
+    eCoord d = p1 - p0;
+    REAL dd = d.NormSquared();
+    for ( auto const & pit: pits_ )
+    {
+        if ( time_ < pit.open || time_ >= pit.close || dd <= 0 )
+        {
+            continue;
+        }
+        // solve |p0 + t d - center| = radius
+        eCoord w = p0 - pit.center;
+        REAL half = eCoord::F( w, d ) / dd;
+        REAL disc = half * half - ( w.NormSquared() - pit.radius * pit.radius ) / dd;
+        if ( disc <= 0 )
+        {
+            continue;
+        }
+        REAL root = std::sqrt( disc );
+        for ( REAL t: { -half - root, -half + root } )
+        {
+            if ( t > 0 && t <= 1 )
+            {
+                out.push_back( t );
+            }
+        }
+    }
 }
 
 REAL eTerrain::ValleyHeight( eCoord const & p, REAL zMax, int & index ) const
@@ -306,7 +370,7 @@ REAL eTerrain::Support( eCoord const & p, REAL z, int & index ) const
 
     // traps: over an open hole there is no ground; and something that fell below
     // the ground level can't land on it any more
-    if ( trapCount_ > 0 && ( z < -se_terrainEpsilon || InOpenHole( p ) ) && !( sunkenCount_ > 0 && InValley( p ) ) )
+    if ( ( trapCount_ > 0 || !pits_.empty() ) && ( z < -se_terrainEpsilon || InOpenHole( p ) || PitAt( p, 0 ) >= 0 ) && !( sunkenCount_ > 0 && InValley( p ) ) )
     {
         best = se_voidHeight;
     }
@@ -330,6 +394,12 @@ REAL eTerrain::Support( eCoord const & p, REAL z, int & index ) const
             }
             best = index >= 0 ? lowest : 0;
         }
+        // pits: nothing there while they are open, and no way back up for what fell in
+        if ( !pits_.empty() && ( PitAt( p, best ) >= 0 || z < best - se_pitTolerance ) )
+        {
+            best = se_voidHeight;
+            index = -1;
+        }
     }
 
     for ( size_t i = 0; i < surfaces_.size(); ++i )
@@ -338,7 +408,7 @@ REAL eTerrain::Support( eCoord const & p, REAL z, int & index ) const
         if ( !surface.Sunken() && surface.Contains( p ) && !surface.OpenAt( time_ ) )
         {
             REAL h = surface.PlaneHeight( p );
-            if ( h > best && h <= z + se_terrainEpsilon )
+            if ( h > best && h <= z + se_terrainEpsilon && PitAt( p, h ) < 0 )
             {
                 best = h;
                 index = static_cast< int >( i );
@@ -453,7 +523,7 @@ int eTerrain::CeilingNear( eCoord const & p, REAL top, REAL tolerance ) const
         if ( !surface.Sunken() && surface.Contains( p ) && !surface.OpenAt( time_ ) )
         {
             REAL d = std::fabs( surface.PlaneHeight( p ) - top );
-            if ( d <= best )
+            if ( d <= best && PitAt( p, surface.PlaneHeight( p ) ) < 0 )
             {
                 best = d;
                 index = static_cast< int >( i );
@@ -691,6 +761,13 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
 // display color of a surface by its height, in three clearly different bands:
 // blue up to 1.8, amber up to 3, coral above (no blends, they turn gray in between).
 // Valleys get their own three bands by depth: teal, violet, magenta.
+static bool se_coolColors = false;
+
+void eTerrain::SetCoolColors( bool cool )
+{
+    se_coolColors = cool;
+}
+
 void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
 {
     if ( height < -se_terrainEpsilon )
@@ -713,6 +790,10 @@ void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
     else if ( height <= 1.8 )
     {
         r = .82; g = .86; b = .92;
+    }
+    else if ( se_coolColors )
+    {
+        r = height <= 3 ? .35 : .8; g = height <= 3 ? .62 : .45; b = 1;
     }
     else if ( height <= 3 )
     {

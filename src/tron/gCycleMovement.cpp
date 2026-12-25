@@ -532,6 +532,12 @@ REAL gEnemyInfluence::GetTime() const
     return lastTime;
 }
 
+void gEnemyInfluence::SetEnemy( ePlayerNetID * enemy, REAL time )
+{
+    lastEnemyInfluence = enemy;
+    lastTime = time;
+}
+
 gEnemyInfluence::gEnemyInfluence()
 {
     lastTime = -sg_suicideTimeout;

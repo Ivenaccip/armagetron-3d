@@ -37,6 +37,8 @@ class gExplosion: virtual public eReferencableGameObject
 { // Boom!
 public:
     gExplosion(eGrid *grid, const eCoord &pos,REAL time, rColor & color, gCycle * owner );
+    //! 3D fork: a small one that only holes walls with something between the heights z and z + 1
+    gExplosion(eGrid *grid, const eCoord &pos,REAL time, rColor & color, gCycle * owner, REAL radius, REAL z );
     virtual ~gExplosion();
 
     bool Timestep(REAL currentTime) override;
@@ -97,5 +99,6 @@ private:
     tJUST_CONTROLLED_PTR< gCycle > owner_; // the owner/victim of the explosion
     
     REAL radius_;
+    bool small_ = false; //!< 3D fork: made by a power, not by a crash
 };
 #endif

@@ -143,6 +143,7 @@ int  eTeam::maxPlayers=3;   			// maximum number of players per team
 int  eTeam::maxImbalance=2;			// maximum difference of player numbers
 bool eTeam::balanceWithAIs=true;		// use AI players to balance the teams?
 bool eTeam::forceTeamColors=false;		// 3D fork: blue (with humans) against red
+int  eTeam::forcedColor[2]={ eTeam::ForcedBlue, eTeam::ForcedRed };
 bool eTeam::enforceRulesOnQuit=false;	// if the quitting of one player unbalances the teams, enforce the rules by redistributing
 
 tList<eTeam> eTeam::teams;		//  list of all teams
@@ -356,18 +357,20 @@ void eTeam::UpdateAppearance()
         empty = true;
     }
 
-    // 3D fork, blue against red: the team with the humans is blue, the other one red
+    // 3D fork, two teams: one color for the team with the humans, one for the others
     if ( forceTeamColors && !empty && oldest )
     {
-        int forced = NumHumanPlayers() > 0 ? 0 : 2;
+        static unsigned short const orange[3] = { 15, 6, 0 };
+        int forced = forcedColor[ NumHumanPlayers() > 0 ? 0 : 1 ];
+        unsigned short const * rgb = forced < TEAMCOLORS ? se_team_rgb[ forced ] : orange;
         tOutput newname;
-        newname << &se_team_name[ forced ][0];
+        newname << ( forced < TEAMCOLORS ? &se_team_name[ forced ][0] : "$team_name_orange" );
         updateName = newname;
         isCustomTeamName = false;
         nameTeamColor = true;
-        color.r_ = se_team_rgb[ forced ][0];
-        color.g_ = se_team_rgb[ forced ][1];
-        color.b_ = se_team_rgb[ forced ][2];
+        color.r_ = rgb[0];
+        color.g_ = rgb[1];
+        color.b_ = rgb[2];
         if ( sn_GetNetState() != nSERVER )
         {
             for ( int i = players.Len()-1; i>=0; --i )
