@@ -18,10 +18,16 @@ import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.libsdl.app.SDLActivity;
 
 public class GameActivity extends SDLActivity {
@@ -34,6 +40,11 @@ public class GameActivity extends SDLActivity {
             unpackData();
         } catch (IOException e) {
             Log.e("Armagetron3D", "Could not unpack the game data", e);
+        }
+        try {
+            turnOn3D();
+        } catch (IOException e) {
+            Log.e("Armagetron3D", "Could not change the settings", e);
         }
         redirectOutput();
         super.onCreate(state);
@@ -91,6 +102,43 @@ public class GameActivity extends SDLActivity {
         delete(data);
         copy(getAssets(), "data", data);
         if (!stamp.createNewFile()) throw new IOException("stamp");
+    }
+
+    // The game starts with a flat arena and no drift, and saves that as if the player had
+    // chosen it. Change it once; what the player picks in the menu later stays.
+    private void turnOn3D() throws IOException {
+        File config = new File(getFilesDir(), "user/config");
+        File done = new File(config, "3d-on");
+        if (done.exists()) return;
+        if (!config.isDirectory() && !config.mkdirs()) throw new IOException(config.getPath());
+
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String mode : new String[] { "", "SP_" }) {
+            values.put(mode + "ARENA_3D", "7"); // a new arena for every match, see gArena.cpp
+            values.put(mode + "DRIFT", "1");
+        }
+        File settings = new File(config, "user_3_1_utf8.cfg");
+        StringBuilder text = new StringBuilder();
+        if (settings.exists()) {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(settings), StandardCharsets.ISO_8859_1))) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    String[] words = line.trim().split("\\s+");
+                    if (words.length > 1 && values.containsKey(words[0])) {
+                        if (words[1].equals("0")) continue;
+                        values.remove(words[0]);
+                    }
+                    text.append(line).append('\n');
+                }
+            }
+        }
+        for (Map.Entry<String, String> value : values.entrySet())
+            text.append(value.getKey()).append(' ').append(value.getValue()).append('\n');
+
+        File changed = new File(config, "user_3_1_utf8.cfg.new");
+        try (FileOutputStream out = new FileOutputStream(changed)) {
+            out.write(text.toString().getBytes(StandardCharsets.ISO_8859_1));
+        }
+        if (!changed.renameTo(settings) || !done.createNewFile()) throw new IOException(settings.getPath());
     }
 
     private static void delete(File file) {
