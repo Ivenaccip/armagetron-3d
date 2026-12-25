@@ -813,6 +813,7 @@ int main(int argc,char **argv){
 #ifdef __ANDROID__
         SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // uTouch.cpp handles it
         SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // otherwise SDL overrides the manifest
 #endif
         if (SDL_Init(flags) < 0) {
             tERR_ERROR("Couldn't initialize SDL: " << SDL_GetError());

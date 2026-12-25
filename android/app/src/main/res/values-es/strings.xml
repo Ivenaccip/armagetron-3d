@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_title">Informe de error</string>
+    <string name="report_crashed">La última vez, el juego se cerró solo.</string>
+    <string name="report_share">Compartir el informe</string>
+    <string name="report_copy">Copiar el informe</string>
+    <string name="report_play">Jugar</string>
+</resources>

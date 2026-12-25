@@ -8,8 +8,15 @@ of the License, or (at your option) any later version.
 */
 package io.github.ivenaccip.armagetron3d;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.AssetManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -28,7 +35,44 @@ public class GameActivity extends SDLActivity {
         } catch (IOException e) {
             Log.e("Armagetron3D", "Could not unpack the game data", e);
         }
+        redirectOutput();
         super.onCreate(state);
+    }
+
+    // SDL 2.30.9 registers its USB receiver without saying whether other apps may reach it.
+    // Android 14 and newer throw a SecurityException for that; SDL survives it, without USB gamepads.
+    @Override
+    public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+        if (Build.VERSION.SDK_INT >= 33)
+            return registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        return super.registerReceiver(receiver, filter);
+    }
+
+    // What the game prints ends up in the report of StartActivity.
+    private void redirectOutput() {
+        try (FileOutputStream out = new FileOutputStream(StartActivity.output(this))) {
+            Os.dup2(out.getFD(), 1);
+            Os.dup2(out.getFD(), 2);
+        } catch (IOException | ErrnoException e) {
+            Log.e("Armagetron3D", "Could not redirect the output", e);
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try {
+            StartActivity.runningMark(this).createNewFile();
+        } catch (IOException e) {
+            Log.e("Armagetron3D", "Could not mark the start", e);
+        }
+    }
+
+    // from here on, the system may end the app without that being a crash
+    @Override
+    protected void onStop() {
+        super.onStop();
+        StartActivity.runningMark(this).delete();
     }
 
     // The game keeps state in global variables; the next start needs a new process.

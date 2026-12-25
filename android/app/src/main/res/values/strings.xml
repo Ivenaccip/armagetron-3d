@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Armagetron 3D</string>
+    <string name="report_title">Error report</string>
+    <string name="report_crashed">The game closed on its own the last time.</string>
+    <string name="report_share">Share the report</string>
+    <string name="report_copy">Copy the report</string>
+    <string name="report_play">Play</string>
 </resources>

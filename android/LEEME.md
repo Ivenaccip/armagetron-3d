@@ -29,6 +29,7 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 - `android/autoexec.cfg`: configuración del celular.
 - `android/CMakeLists.txt`: librerías y juego. gl4es traduce OpenGL a OpenGL ES 2; se inicia en
   `sr_InitGL4ES` (`src/render/rScreen.cpp`).
+- `StartActivity.java`: lo que abre el icono. Pasa directo al juego, o muestra el informe de error si se cerró solo.
 - `GameActivity.java`: copia los datos del APK a la carpeta de la app y arranca el juego.
 
 ## Probar en un emulador
@@ -40,6 +41,19 @@ Sirve la imagen de Android 7 (`system-images;android-24;default;x86_64`). Sin KV
 Para tocar la pantalla responde mucho antes `adb emu event mouse X Y 0 1` (y `0 0` al soltar) que
 `adb shell input`. Lanzar dos `adb` a la vez (por ejemplo, una captura y un toque) puede congelar su controlador gráfico:
 el juego se queda parado en `QemuPipeStream::readFully` y hay que reiniciar el emulador.
+
+Conviene probar también con la pantalla en vertical de fábrica (`hw.lcd.width = 720`, `hw.lcd.height = 1280`),
+como en un celular: con una horizontal no se nota si el juego pierde la orientación.
+
+La imagen de Android 15 (`system-images;android-35;google_apis;x86_64`) acepta el APK arm64, el mismo que va al
+celular. Sin KVM tarda más de cinco minutos en arrancar y el sistema se reinicia a medio camino; se evita con
+`adb root` y `adb shell "setprop ro.hw_timeout_multiplier 20; stop; start"` apenas responda `adb`.
+
+## Si el juego falla en un celular
+
+Si el juego se cerró solo, el siguiente arranque muestra un informe con botones para compartirlo o copiarlo.
+El mismo informe sale manteniendo pulsado el icono, en "Informe de error" (Android 7.1 o más). Trae el modelo,
+la versión de Android, lo que escribió el juego, su registro y, desde Android 11, los últimos cierres.
 
 ## Estado (25 de diciembre de 2026)
 
@@ -54,7 +68,9 @@ emulador:
   abierto;
 - controles de círculo, A y B: menús, giro, freno (vacía su medidor) y salto. Dos dedos a la vez (A y
   círculo para derrapar) solo se comprobaron con dedos simulados en PC: el emulador admite uno;
-- salir del juego por el menú y volver a abrirlo.
+- salir del juego por el menú y volver a abrirlo;
+- pantalla vertical de fábrica: el juego queda en horizontal, también si se interrumpe a media carga;
+- informe de error tras un cierre provocado.
 
 Sin probar todavía:
 
