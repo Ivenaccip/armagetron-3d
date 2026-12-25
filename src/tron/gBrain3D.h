@@ -98,6 +98,9 @@ namespace gObserve
 
 namespace gBrain3D
 {
+    //! AI_BRAIN_3D, for the menu
+    int & Mode();
+
     //! true when the AI bots should be driven by the trained network, always (AI_BRAIN_3D 1) or
     //! in tight spots (AI_BRAIN_3D 2), and the network is loaded; it loads on first use and
     //! again when AI_BRAIN_FILE_3D changes

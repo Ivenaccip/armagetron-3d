@@ -1712,6 +1712,14 @@ game_menu_arena3d_valleys_text		Valleys
 game_menu_arena3d_valleys_help		A deep bowl in the middle and four shallow dips in the corners, sunk into the ground. With slope inertia on, driving down speeds you up and climbing out slows you down.
 game_menu_arena3d_procedural_text		Procedural
 game_menu_arena3d_procedural_help		A new arena for every match: buildings with two or three floors joined by walkways, valleys, and floor that drops away from time to time (it blinks red first). Generated from a random seed; the console shows it, and ARENA_SEED with that number repeats the arena.
+game_menu_brain3d_text		Opponents' AI:
+game_menu_brain3d_help		Who drives the AI players.
+game_menu_brain3d_classic_text		Classic
+game_menu_brain3d_classic_help		The AI of the original game.
+game_menu_brain3d_hybrid_text		Mixed
+game_menu_brain3d_hybrid_help		The classic AI, with the trained network taking over in tight spots.
+game_menu_brain3d_network_text		Trained network
+game_menu_brain3d_network_help		Only the trained network. It turns all the time.
 game_menu_slope_text		Slope inertia:
 game_menu_slope_help		Ramps pull on the cycle: going down speeds it up, going up slows it down. No effect on flat ground.
 game_menu_slope_off_text	No

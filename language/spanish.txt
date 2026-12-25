@@ -1096,6 +1096,14 @@ game_menu_arena3d_valleys_text Valles
 game_menu_arena3d_valleys_help Un tazón hondo en el centro y cuatro hondonadas en las esquinas, hundidos en el piso. Con la inercia en rampas, bajar te acelera y salir te frena.
 game_menu_arena3d_procedural_text Procedural
 game_menu_arena3d_procedural_help Una arena nueva en cada partida: edificios de dos o tres pisos unidos por pasarelas, valles y piso que de vez en cuando se cae (antes parpadea en rojo). Sale de una semilla al azar; la consola la muestra y ARENA_SEED con ese número repite la arena.
+game_menu_brain3d_text        IA de los rivales:
+game_menu_brain3d_help        Quién maneja a los rivales de la computadora.
+game_menu_brain3d_classic_text Normal
+game_menu_brain3d_classic_help La IA del juego original.
+game_menu_brain3d_hybrid_text Mixta
+game_menu_brain3d_hybrid_help La IA normal, y la red entrenada toma el control en los aprietos.
+game_menu_brain3d_network_text Red entrenada
+game_menu_brain3d_network_help Solo la red entrenada. Gira sin parar.
 game_menu_slope_text          Inercia en rampas:
 game_menu_slope_help          Las rampas jalan la moto: bajar la acelera, subir la frena. En terreno plano no cambia nada.
 game_menu_slope_off_text      No

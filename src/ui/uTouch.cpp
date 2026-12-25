@@ -99,13 +99,8 @@ unsigned PadKeysAt( float x, float y, unsigned held, bool menu )
         return across ? sideways : along;
     }
 
-    // turn left and right, brake backwards, both on the diagonal in between
-    unsigned keys = 0;
-    if ( ( held & sideways ) ? ax > .3f && ax > .4f * ay : ax > .5f && ax > .6f * ay )
-        keys |= sideways;
-    if ( y > 0 && ( ( held & PAD_DOWN ) ? ay > .35f && ay > .55f * ax : ay > .55f && ay > .8f * ax ) )
-        keys |= PAD_DOWN;
-    return keys;
+    // only left and right in a round
+    return ax > ( ( held & sideways ) ? .3f : .5f ) ? sideways : 0;
 }
 
 // What each finger holds: a button, or the pad. The release goes to the same keys, even
@@ -157,7 +152,7 @@ void SetPadKeys( Finger & finger, unsigned keys, Uint32 timestamp )
 void MovePad( Finger & finger, float x, float y, Uint32 timestamp )
 {
     finger.x = ( x - finger.originX ) / padR;
-    finger.y = ( y - finger.originY ) / padR;
+    finger.y = finger.menu ? ( y - finger.originY ) / padR : 0;
     float const length = sqrtf( finger.x * finger.x + finger.y * finger.y );
     if ( length > 1 )
     {
@@ -165,7 +160,8 @@ void MovePad( Finger & finger, float x, float y, Uint32 timestamp )
         finger.x /= length;
         finger.y /= length;
         finger.originX = x - finger.x * padR;
-        finger.originY = y - finger.y * padR;
+        if ( finger.menu )
+            finger.originY = y - finger.y * padR;
     }
     SetPadKeys( finger, PadKeysAt( finger.x, finger.y, finger.keys, finger.menu ), timestamp );
 }
@@ -378,7 +374,7 @@ bool su_TouchPending( SDL_Event & event )
 tString su_TouchKeyName( int scancode )
 {
     for ( PadKey const & k : padKeys )
-        if ( k.scancode == scancode )
+        if ( k.scancode == scancode && ( k.bit & ( PAD_LEFT | PAD_RIGHT ) ) ) // the others are for menus
             return tString( tOutput( k.name ) );
     for ( Button const & b : gameButtons )
         if ( b.scancode == scancode )

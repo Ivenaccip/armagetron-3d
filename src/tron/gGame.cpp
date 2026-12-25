@@ -98,6 +98,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "nSocket.h"
 
 #include "gArena.h"
+#include "gBrain3D.h"
 #include "gPlayLog.h"
 #include "gTrain3D.h"
 gArena Arena;
@@ -552,6 +553,15 @@ void gGameSettings::Menu()
     {
         arena3Dconf.NewChoice( gArena::Preset3DText( i ), gArena::Preset3DHelp( i ), i );
     }
+
+    uMenuItemSelection<int> brain3Dconf
+    (&GameSettings,
+     "$game_menu_brain3d_text",
+     "$game_menu_brain3d_help",
+     gBrain3D::Mode());
+    brain3Dconf.NewChoice( "$game_menu_brain3d_classic_text", "$game_menu_brain3d_classic_help", 0 );
+    brain3Dconf.NewChoice( "$game_menu_brain3d_hybrid_text", "$game_menu_brain3d_hybrid_help", 2 );
+    brain3Dconf.NewChoice( "$game_menu_brain3d_network_text", "$game_menu_brain3d_network_help", 1 );
 
     uMenuItemSelection<bool> driftconf
     (&GameSettings,

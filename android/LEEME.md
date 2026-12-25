@@ -22,8 +22,8 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 
 - `src/ui/uTouch.cpp`: controles en pantalla (`ENABLE_TOUCH 4`), al estilo de una Nintendo 3DS. Convierte los
   dedos en teclas. En partida: círculo a los lados para girar (un empuje, un giro; hay que volver al centro
-  para el siguiente), círculo hacia atrás para frenar, A derrapa y B salta. En los menús el círculo mueve la
-  selección, A acepta y B vuelve. No hay botón de cámara: la automática (`CAMERA_AUTO_3D`) ya se encarga.
+  para el siguiente), A derrapa y B salta. No hay freno por ahora: con el círculo hacia atrás uno se
+  confundía. En los menús el círculo mueve la selección, A acepta y B vuelve. No hay botón de cámara: la automática (`CAMERA_AUTO_3D`) ya se encarga.
 - `config/sdl2/keys_touch.cfg`: esas teclas. El primer arranque las carga en lugar de `keys_cursor.cfg`,
   que da Espacio (salto) al freno del jugador 2.
 - `android/autoexec.cfg`: configuración del celular.
@@ -66,7 +66,7 @@ emulador:
 - botón Atrás (abre y cierra el menú) y configuración guardada entre arranques;
 - salir a la pantalla de inicio y volver: los gráficos se conservan, el reloj se detiene y el menú sale
   abierto;
-- controles de círculo, A y B: menús, giro, freno (vacía su medidor) y salto. Dos dedos a la vez (A y
+- controles de círculo, A y B: menús, giro y salto. Dos dedos a la vez (A y
   círculo para derrapar) solo se comprobaron con dedos simulados en PC: el emulador admite uno;
 - salir del juego por el menú y volver a abrirlo;
 - pantalla vertical de fábrica: el juego queda en horizontal, también si se interrumpe a media carga;
@@ -91,5 +91,6 @@ Desde la 0.5 el celular no arranca con los ajustes de fábrica del juego, que so
 plana, sin derrape y bots manejados solo por la red:
 - `GameActivity.turnOn3D()` pone una sola vez la arena Procedural y el derrape en los ajustes del jugador, también al
   actualizar. Lo que se elija después en el menú se respeta.
-- `autoexec.cfg` pone los bots en híbrido con escudo. En una prueba corta (servidor sin pantalla, 2 bots, entre
+- Los bots usan la IA de siempre. Desde la 0.6 se cambia en Configuración del juego, "IA de los rivales"
+  (`AI_BRAIN_3D`): Normal, Mixta (híbrido) o Red entrenada. En una prueba corta (servidor sin pantalla, 2 bots, entre
   6 y 14 minutos de conducción por modo), zigzags por minuto: red sola 82, híbrido con escudo 11, IA de siempre 9.

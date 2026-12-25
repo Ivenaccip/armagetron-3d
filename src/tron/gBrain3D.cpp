@@ -273,8 +273,13 @@ namespace
 {
     // 1: the AI bots are driven by the trained network; 0: the classic AI; 2: the classic AI,
     // with the network taking over in tight spots
+    // (on Android the default is the classic AI). Also in the game settings menu, so it is saved.
+#ifdef __ANDROID__
+    int sg_brain3D = 0;
+#else
     int sg_brain3D = 1;
-    tSettingItem< int > sg_brain3DConf( "AI_BRAIN_3D", sg_brain3D );
+#endif
+    tConfItem< int > sg_brain3DConf( "AI_BRAIN_3D", sg_brain3D );
 
     // the hybrid (AI_BRAIN_3D 2): the network takes the cycle when the wall straight ahead or
     // the nearest enemy is less than this many seconds away (0: never), keeps it while they stay
@@ -366,6 +371,11 @@ namespace
                 << ". The AI bots keep the classic AI.\n";
         }
     }
+}
+
+int & gBrain3D::Mode()
+{
+    return sg_brain3D;
 }
 
 bool gBrain3D::Drives()
