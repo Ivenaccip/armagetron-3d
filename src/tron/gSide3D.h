@@ -61,6 +61,11 @@ namespace gSide3D
     //! uses the power of the cycle's side, if there is enough nitro (not for jumps)
     void UsePower( gCycle & cycle );
 
+    //! lets a bot use the power of its side if that helps right now. luck: a random number in
+    //! [0, 1]. Returns true if it did. Then, it should turn that way now (-1 left, 1 right,
+    //! 0: straight on), and not think about turning again for the next 'wait' seconds.
+    bool BotPower( gCycle & cycle, REAL luck, int & turn, REAL & wait );
+
     //! the player with this ID, if it is an enemy of the cycle that fell into their pit
     ePlayerNetID * PitMaker( gCycle const & cycle, int id );
 

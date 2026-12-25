@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gObserve.h"
 #include "gCycle.h"
 #include "gSensor.h"
+#include "gSide3D.h"
 #include "eTerrain.h"
 #include "ePlayer.h"
 #include "tConfiguration.h"
@@ -265,8 +266,12 @@ void gObserve::Apply( gCycle * cycle, int action )
         break;
     case Jump:
         // press and release, as a player would (it also lets go of a deck upside down)
-        cycle->Act( &gCycle::s_jump, 1 );
-        cycle->Act( &gCycle::s_jump, 0 );
+        // (on the other sides, that key is for another power; bots use it in gSide3D::BotPower)
+        if ( cycle->Inverted3D() || gSide3D::MayJump( *cycle ) )
+        {
+            cycle->Act( &gCycle::s_jump, 1 );
+            cycle->Act( &gCycle::s_jump, 0 );
+        }
         break;
     case DriftLeft:
     case DriftRight:

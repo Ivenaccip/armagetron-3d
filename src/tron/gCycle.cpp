@@ -4497,6 +4497,11 @@ bool gCycle::WallsGrown3D() const
     return now >= growStart3d_ && now < growEnd3d_;
 }
 
+REAL gCycle::GrownWallHeight3D()
+{
+    return sg_grownHeight3D;
+}
+
 REAL gCycle::WallHeight3D() const
 {
     REAL height = sg_WallHeight3D();

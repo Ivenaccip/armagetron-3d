@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gCycle.h"
 #include "gExplosion.h"
 #include "gPlayLog.h"
+#include "gSensor.h"
 #include "gWall.h"
 #include "nNetwork.h"
 #include "tConfiguration.h"
@@ -93,6 +94,46 @@ namespace
     REAL const sg_pitRadius = 6;        // orange: size of the pit
     REAL const sg_pitDelay = .3;        // orange: seconds between the landing and the pit
     REAL const sg_pitSeconds = 10;      // orange: how long the floor is gone
+
+    // how far a ring flies: far enough ahead to turn away from the pit
+    REAL RingRange( REAL speed )
+    {
+        return 14 + speed * REAL( 1.2 );
+    }
+
+    // looks for a wall of a green cycle that somebody would hit if it grew now
+    class GrownWallSensor: public gSensor
+    {
+    public:
+        GrownWallSensor( gCycle * victim, gCycle const & owner )
+        : gSensor( victim, victim->Position(), victim->Direction() ), owner_( owner ), z_( victim->Z3D() ) {}
+
+        ePassEdgeResult PassEdge( eWall const * w, REAL time, REAL a, int r ) override
+        {
+            gPlayerWall const * wall = dynamic_cast< gPlayerWall const * >( w );
+            if ( wall && wall->Cycle() == &owner_ && wall->IsDangerous( a, owner_.LastTime() ) )
+            {
+                REAL const base = wall->BaseZ( a );
+                if ( eTerrain::VerticalOverlap( z_, z_ + 1, base, base + owner_.WallHeight3D() ) )
+                {
+                    low = true;
+                }
+                else if ( eTerrain::VerticalOverlap( z_, z_ + 1, base, base + gCycle::GrownWallHeight3D() ) )
+                {
+                    high = true;
+                }
+            }
+            // on to the next wall, unless this one stops the victim anyway
+            return high || low ? gSensor::PassEdge( w, time, a, r ) : eContinue;
+        }
+
+        bool low = false;   // one that is in the way already
+        bool high = false;  // one that only gets in the way by growing
+
+    private:
+        gCycle const & owner_;
+        REAL z_;
+    };
 }
 
 // what red and orange throw. It flies straight on, close to the floor: up ramps, and down
@@ -107,8 +148,7 @@ public:
         dir = dir * ( 1 / dir.Norm() );
         lastTime = owner.LastTime();
         speed_ = owner.Speed() + sg_shotSpeed;
-        // far enough ahead to turn away from the pit
-        left_ = ring ? 14 + owner.Speed() * REAL( 1.2 ) : sg_ballRange;
+        left_ = ring ? RingRange( owner.Speed() ) : sg_ballRange;
         z = base_ + REAL( .5 );
         AddToList();
     }
@@ -345,6 +385,130 @@ void gSide3D::UsePower( gCycle & cycle )
         tNEW( gShot3D )( cycle, side == Orange );
     }
     gPlayLog::Power( &cycle, cycle.LastTime(), sg_infos[ side ].log );
+}
+
+bool gSide3D::BotPower( gCycle & cycle, REAL luck, int & turn, REAL & wait )
+{
+    wait = 0;
+    turn = 0;
+    Side const side = Of( cycle );
+    if ( MayJump( cycle ) || cycle.Airborne3D() || cycle.Inverted3D() || cycle.Nitro3D( cycle.LastTime() ) < sg_infos[ side ].cost ||
+         ( side == Green && cycle.WallsGrown3D() ) )
+    {
+        return false;
+    }
+
+    eCoord const pos = cycle.Position(), dir = cycle.Direction();
+    REAL const speed = cycle.Speed();
+    auto free = [&]( eCoord const & where, REAL range )
+    {
+        gSensor sensor( &cycle, pos, where );
+        sensor.detect( range );
+        return sensor.ehit ? sensor.hit : range;
+    };
+
+    // orange: which way to go after throwing the ring, there must be a lot of room
+    if ( side == Orange )
+    {
+        REAL const left = free( dir.Turn( 0, 1 ), 40 ), right = free( dir.Turn( 0, -1 ), 40 );
+        turn = left > right ? -1 : 1;
+        if ( std::max( left, right ) < speed * REAL( .8 ) || !cycle.CanMakeTurn( turn ) )
+        {
+            return false;
+        }
+        wait = .25;
+    }
+
+    // red: what the ball would hit
+    REAL wall = 0;
+    if ( side == Red )
+    {
+        gSensor ahead( &cycle, pos, dir );
+        ahead.detect( 60 );
+        if ( !ahead.ehit || ahead.type == gSENSOR_RIM || ahead.hit < 6 )
+        {
+            return false;
+        }
+        wall = ahead.hit;
+        // no way out to the sides: open one ahead, and take it
+        if ( wall < speed * 1.5 && free( dir.Turn( 0, 1 ), 25 ) + free( dir.Turn( 0, -1 ), 25 ) < 30 )
+        {
+            wait = wall / ( speed + sg_shotSpeed ) + REAL( .1 );
+            UsePower( cycle );
+            return true;
+        }
+    }
+
+    // orange: where the ring lands
+    REAL const range = RingRange( speed );
+    eCoord const land = pos + dir * range;
+
+    tList< eGameObject > const & objects = cycle.Grid()->GameObjects();
+    if ( side == Orange )
+    {
+        // not in front of a friend
+        for ( int i = objects.Len() - 1; i >= 0; --i )
+        {
+            gCycle * friendly = dynamic_cast< gCycle * >( objects( i ) );
+            if ( friendly && friendly != &cycle && friendly->Alive() && friendly->Team() == cycle.Team() &&
+                 ( friendly->Position() - land ).NormSquared() < 30 * 30 )
+            {
+                return false;
+            }
+        }
+    }
+
+    for ( int i = objects.Len() - 1; i >= 0; --i )
+    {
+        gCycle * enemy = dynamic_cast< gCycle * >( objects( i ) );
+        if ( !enemy || !enemy->Alive() || enemy->Team() == cycle.Team() )
+        {
+            continue;
+        }
+        eCoord const to = enemy->Position() - pos;
+        REAL const ahead = eCoord::F( to, dir ), aside = fabs( to * dir );
+
+        bool now = false;
+        switch ( side )
+        {
+        case Red:
+            // it hides behind that wall
+            now = ahead > wall + 2 && ahead < wall + 50 && aside < 10 && luck < .3;
+            break;
+
+        case Green:
+            if ( to.NormSquared() < 100 * 100 )
+            {
+                // above or below one of our walls, or flying over it: that wall gets in the
+                // way. A wall that is in the way already only hides what is behind it.
+                GrownWallSensor sensor( enemy, cycle );
+                sensor.detect( enemy->Speed() * REAL( 1.6 ) );
+                now = sensor.high ? luck < .7 : sensor.low && luck < ( enemy->Airborne3D() || MayJump( *enemy ) ? .6 : .06 );
+            }
+            break;
+
+        case Orange:
+            {
+                // it will drive over the place where the ring lands, soon after the floor is gone
+                REAL const open = range / ( speed + sg_shotSpeed ) + sg_pitDelay;
+                eCoord const way = land - enemy->Position();
+                REAL const when = eCoord::F( way, enemy->Direction() ) / std::max( enemy->Speed(), REAL( 1 ) );
+                now = when > open - REAL( .15 ) && when < open + 1 && fabs( way * enemy->Direction() ) < sg_pitRadius * REAL( .8 ) &&
+                      fabs( enemy->Z3D() - cycle.Z3D() ) < 1 && luck < .6;
+            }
+            break;
+
+        default:
+            break;
+        }
+
+        if ( now )
+        {
+            UsePower( cycle );
+            return true;
+        }
+    }
+    return false;
 }
 
 ePlayerNetID * gSide3D::PitMaker( gCycle const & cycle, int id )

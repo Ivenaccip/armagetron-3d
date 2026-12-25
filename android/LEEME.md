@@ -46,8 +46,16 @@ alcanza, B no hace nada.
 | Verde | sus muros crecen 6 s y no se pueden saltar | 2 |
 | Naranja | aro que borra el piso donde cae durante 10 s; el que lo lanza también se cae | 1.5 |
 
-Los rivales llevan el color contrario (azul y rojo, verde y naranja). Todavía no usan sus poderes, salvo el salto de
-los azules, ni esquivan los hoyos. En los tutoriales no hay bandos: B salta.
+Los rivales llevan el color contrario (azul y rojo, verde y naranja). En los tutoriales no hay bandos: B salta.
+
+Los bots de los dos equipos usan su poder (`gSide3D::BotPower`), no antes de 3 s de ronda:
+
+- rojo: si está encerrado, abre el muro de enfrente y sale; o si un rival se esconde detrás de ese muro;
+- verde: si un rival va hacia uno de sus muros que solo estorba al crecer (en otro piso, o si el rival vuela);
+- naranja: si un rival va a pasar por donde cae el aro, no hay compañeros cerca y tiene espacio para dar la vuelta.
+
+También esquivan hoyos y trampas del piso (`sg_HoleAhead3D` en `src/tron/gAIBase.cpp`). De los aros de sus rivales no
+ven todos: entre 45 % y 95 %, según qué tan buenos son.
 
 ## Probar en un emulador
 

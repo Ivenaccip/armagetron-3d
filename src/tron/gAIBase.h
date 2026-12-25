@@ -137,6 +137,14 @@ protected:
     bool brainActive3d_ = false;
     REAL brainUntil3d_ = -1E10;
 
+    // 3D fork: game times of the next look for holes ahead and of the next thought about the
+    // power of its side (gSide3D)
+    REAL nextHole3d_ = -1E10;
+    REAL nextPower3d_ = -1E10;
+
+    void DodgeHole3D( REAL time );  //!< turns away, or jumps, right before a hole in the floor
+    void UsePower3D( REAL time );   //!< uses the power of its side when that helps
+
     // log
     gAILog* log;
 

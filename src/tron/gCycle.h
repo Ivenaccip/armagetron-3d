@@ -363,6 +363,7 @@ public:
     REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
     bool SpendNitro3D( REAL cost );                        //!< pays with nitro; false if there is not enough
     void GrowWalls3D( REAL seconds );                      //!< makes the walls of this cycle too high to jump over for a while
+    static REAL GrownWallHeight3D();                       //!< height of walls that have grown
     REAL WallHeight3D() const;                             //!< height of the walls of this cycle right now
     bool WallsGrown3D() const;                             //!< true while they are higher than usual
     REAL CamLift3D() const override;                       //!< how far the chase camera should rise (0..1)

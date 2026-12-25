@@ -34,6 +34,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eGameObject.h"
 #include "gWall.h"
 #include "gSensor.h"
+#include "gSide3D.h"
+#include "eTerrain.h"
 #include "gCycle.h"
 #include "tConsole.h"
 #include "rFont.h"
@@ -680,6 +682,78 @@ public:
     }
 };
 
+// 3D fork: distance to the first hole in the floor a bot would fall into driving straight on
+// along dir (pits made by players, trap doors in the ground), or -1. Bots don't notice every
+// pit of their enemies: the better they react in an emergency, the more of them they see.
+static REAL sg_HoleAhead3D( gCycle const & cycle, eCoord const & dir, REAL range )
+{
+    eTerrain const & terrain = eTerrain::Current();
+    if ( terrain.PitCount() == 0 && !terrain.HasTraps() )
+    {
+        return -1;
+    }
+
+    static gPath3D path;
+    cycle.PathProfile3D( dir, range, path );
+    eCoord const pos = cycle.Position();
+    REAL const now = cycle.LastTime();
+    REAL const speed = cycle.Speed() > 1 ? cycle.Speed() : 1;
+    REAL hole = range + 1;
+
+    for ( int i = terrain.PitCount() - 1; i >= 0; --i )
+    {
+        eTerrainPit const & pit = terrain.Pit( i );
+        if ( now >= pit.close )
+        {
+            continue;
+        }
+
+        // where the path goes in and out, with some room for the cycle
+        eCoord const w = pos - pit.center;
+        REAL const radius = pit.radius + 1, half = eCoord::F( w, dir ), disc = half * half - w.NormSquared() + radius * radius;
+        if ( disc <= 0 )
+        {
+            continue;
+        }
+        REAL const in = -half - sqrt( disc ), out = -half + sqrt( disc ), enter = in > 0 ? in : 0;
+        if ( out <= 0 || enter >= hole || now + out / speed < pit.open || now + enter / speed >= pit.close ||
+             fabs( pit.PlaneHeight( pos + dir * enter ) - path.ZAt( enter ) ) > 1 )
+        {
+            continue;
+        }
+
+        if ( gSide3D::PitMaker( cycle, pit.owner ) )
+        {
+            gAIPlayer * ai = dynamic_cast< gAIPlayer * >( cycle.Player() );
+            int const sees = 45 + 5 * ( ai && ai->Character() ? ai->Character()->properties[ AI_EMERGENCY ] : 5 );
+            // the same answer every time for the same bot and pit
+            unsigned int const roll = ( static_cast< unsigned int >( pit.open * 1000 ) + static_cast< unsigned int >( cycle.ID() ) * 7919u ) * 2654435761u >> 16;
+            if ( static_cast< int >( roll % 100 ) >= sees )
+            {
+                continue;
+            }
+        }
+        hole = enter;
+    }
+
+    if ( terrain.HasTraps() )
+    {
+        for ( int i = terrain.SurfaceCount() - 1; i >= 0; --i )
+        {
+            eTerrainSurface const & surface = terrain.Surface( i );
+            for ( REAL d = 1; surface.IsHole() && d <= range && d < hole; d += 1 )
+            {
+                if ( surface.OpenAt( now + d / speed ) && path.ZAt( d ) < .5 && surface.Contains( pos + dir * d ) )
+                {
+                    hole = d;
+                }
+            }
+        }
+    }
+
+    return hole <= range ? hole : -1;
+}
+
 // special sensor that scans a broader area (not just a raycast)
 class gAISensor{
 public:
@@ -884,6 +958,19 @@ public:
         }
         if (sides[1].otherCycle == sides[0].otherCycle && sides[0].otherCycle)
             hit = true;
+
+        // 3D fork: a hole in the floor is as bad as the rim
+        REAL const hole = sg_HoleAhead3D( *cycle, dir, frontScan );
+        if ( hole >= 0 && hole < distance )
+        {
+            hit = true;
+            distance = hole;
+            front = gHitData();
+            front.wallType = gSENSOR_RIM;
+            front.lr = 0;
+            front.distance = hole;
+            frontLoop[0] = frontLoop[1] = gLoopData();
+        }
 
 #ifdef DEBUGLINE
         if (Hit())
@@ -3211,6 +3298,93 @@ void gAIPlayer::HandBack3D( REAL time )
     lastTime = nextTime = time;
 }
 
+void gAIPlayer::DodgeHole3D( REAL time )
+{
+    gCycle * cycle = Object();
+    if ( nextHole3d_ - time > 1 )
+    {
+        nextHole3d_ = time; // the clock went back: a new round
+    }
+    if ( time < nextHole3d_ || cycle->Airborne3D() )
+    {
+        return;
+    }
+    nextHole3d_ = time + .08;
+
+    REAL const speed = cycle->Speed();
+    REAL const hole = sg_HoleAhead3D( *cycle, cycle->Direction(), speed * .9 );
+    if ( hole < 0 )
+    {
+        return;
+    }
+    if ( hole > speed * .4 )
+    {
+        // still time to choose well: think again soon, the sensors see the hole, too
+        nextTime = std::min( nextTime, time + REAL( .1 ) );
+        return;
+    }
+
+    // out of here, to the side with more room
+    int turn = 0;
+    REAL room = hole > speed * .2 ? 3 : 1;
+    for ( int side = -1; side <= 1; side += 2 )
+    {
+        int winding = cycle->Grid()->DirectionWinding( cycle->Direction() );
+        cycle->Grid()->Turn( winding, side );
+        eCoord const dir = cycle->Grid()->GetDirection( winding );
+        gSensor sensor( cycle, cycle->Position(), dir );
+        sensor.detect( speed * 2 );
+        REAL free = sensor.ehit ? sensor.hit : speed * 2;
+        REAL const other = sg_HoleAhead3D( *cycle, dir, speed );
+        if ( other >= 0 )
+        {
+            free = std::min( free, other );
+        }
+        if ( free > room && cycle->CanMakeTurn( side ) )
+        {
+            room = free;
+            turn = side;
+        }
+    }
+    if ( turn )
+    {
+        cycle->Turn( turn );
+        nextTime = std::max( nextTime, time + REAL( .3 ) );
+    }
+    else if ( hole < speed * .15 )
+    {
+        cycle->Jump3D();
+    }
+}
+
+void gAIPlayer::UsePower3D( REAL time )
+{
+    if ( nextPower3d_ - time > 10 )
+    {
+        nextPower3d_ = -1E10; // the clock went back: a new round
+    }
+    // nobody throws anything in the first seconds
+    if ( time < nextPower3d_ || time < 3 )
+    {
+        return;
+    }
+    gRandomController random( randomizer_ );
+    nextPower3d_ = time + .1 + .1 * Random();
+
+    int turn = 0;
+    REAL wait = 0;
+    if ( gSide3D::BotPower( *Object(), Random(), turn, wait ) )
+    {
+        if ( turn )
+        {
+            Object()->Turn( turn );
+        }
+        nextPower3d_ = time + 2.5 + 3 * Random();
+        // (red: the way out is open when the ball gets there)
+        nextTime = std::max( nextTime, time + wait );
+    }
+}
+
 const REAL relax=25;
 
 void gAIPlayer::Timestep(REAL time){
@@ -3225,6 +3399,12 @@ void gAIPlayer::Timestep(REAL time){
     {
         lastTime = nextTime = time;
         return;
+    }
+
+    // 3D fork: the power of its side
+    if ( Object() && Object()->Alive() && Object()->LastTime() >= time - EPS )
+    {
+        UsePower3D( time );
     }
 
     // 3D fork, phase 5: driven by the trained network (AI_BRAIN_3D 1), or by the classic AI
@@ -3243,6 +3423,12 @@ void gAIPlayer::Timestep(REAL time){
     // don't think if the object is not up to date
     if ( Object() && Object()->LastTime() < time - EPS )
         return;
+
+    // 3D fork: holes in the floor open while nobody thinks
+    if ( Object() && Object()->Alive() )
+    {
+        DodgeHole3D( time );
+    }
 
     REAL ts=time-lastTime;
     lastTime=time;
