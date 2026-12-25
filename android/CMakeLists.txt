@@ -76,7 +76,8 @@ file(WRITE ${GEN}/ftgl/config.h "#define HAVE_STRNDUP 1\n")
 file(GLOB ftgl_src ${DEPS}/ftgl/src/*.cpp ${DEPS}/ftgl/src/FTFont/*.cpp ${DEPS}/ftgl/src/FTGlyph/*.cpp ${DEPS}/ftgl/src/FTLayout/*.cpp)
 add_library(ftgl STATIC ${ftgl_src})
 target_compile_options(ftgl PRIVATE -w)
-target_compile_definitions(ftgl PRIVATE PACKAGE_VERSION="2.4.0")
+# FTGL uses __FUNC__, which clang does not have
+target_compile_definitions(ftgl PRIVATE PACKAGE_VERSION="2.4.0" __FUNC__=__func__)
 target_include_directories(ftgl PUBLIC ${DEPS}/ftgl/src PRIVATE ${GEN}/ftgl)
 target_link_libraries(ftgl PUBLIC freetype glu)
 

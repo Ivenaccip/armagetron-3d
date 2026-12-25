@@ -33,6 +33,13 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 Probado en PC, con dedos simulados y sin pantalla: menús, giros, freno, derrape, salto, cámara, menú a
 media partida y dos dedos a la vez.
 
+Primera compilación de Android: CMake configura bien. Se detuvo a mano en el paso 567 de 804, con 0 de los
+196 archivos del juego compilados. El único error hasta ahí fue `__FUNC__` en FTGL; el arreglo ya está en
+`CMakeLists.txt`, sin volver a compilar. Pueden salir más errores en lo que falta y al enlazar.
+
+Siguiente paso: correr `hacer_apk.sh` (sección Compilar), corregir lo que salga y entregar el APK para
+probarlo en un celular.
+
 Sin probar todavía:
 
 - `CMakeLists.txt`, `hacer_apk.sh`, `preparar_entorno.sh` y `GameActivity.java`: escritos, sin una
