@@ -2818,6 +2818,13 @@ static void ingame_menu()
     ingame_menu_cleanup();
 }
 
+static bool sg_ingameMenuRequested = false;
+
+void sg_RequestIngameMenu()
+{
+    sg_ingameMenuRequested = true;
+}
+
 static void ingame_menu_cleanup()
 {
     if (sn_GetNetState()==nSTANDALONE)
@@ -4674,6 +4681,12 @@ bool gGame::GameLoop(bool input){
 #ifndef DEDICATED
     if (input){
         su_HandleDelayedEvents();
+
+        if ( sg_ingameMenuRequested && state == GS_PLAY )
+        {
+            sg_ingameMenuRequested = false;
+            st_ToDo( &ingame_menu );
+        }
 
         SDL_Event tEvent;
 

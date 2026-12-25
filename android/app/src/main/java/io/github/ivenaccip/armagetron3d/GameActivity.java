@@ -75,9 +75,13 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected String[] getArguments() {
+        // the defaults are in the home folder, which an app does not have
+        String user = new File(getFilesDir(), "user").getPath();
         return new String[] {
             "--datadir", data.getPath(),
-            "--userdatadir", new File(getFilesDir(), "user").getPath()
+            "--userdatadir", user,
+            "--userconfigdir", user + "/config",
+            "--autoresourcedir", user + "/resource"
         };
     }
 }

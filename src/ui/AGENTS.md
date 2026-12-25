@@ -24,6 +24,7 @@ The layer integrates with the render system for displaying menus and with the co
 ├── uInput.h             # Input handling header
 ├── uInputQueue.cpp       # Buffered input processing and recording
 ├── uInputQueue.h        # Buffered input processing and recording header
+├── uTouch.cpp/h          # On-screen buttons (touch screens), fingers become key events
 ├── uMenu.cpp             # Menu system
 └── uMenu.h              # Menu system header
 ```
@@ -43,7 +44,7 @@ The layer integrates with the render system for displaying menus and with the co
 - **Input Handling**: `HandleEvent(SDL_Event event)` pattern
 - **Callbacks**: `FUNCPTR` and `INTFUNCPTR` typedefs for menu actions
 - **Menu State**: `OnEnter()`/`OnExit()`/`OnRender()` lifecycle methods
-- **Input Queue**: Recording and playback via `uInputQueue`
+- **Input Queue**: Recording and playback via `uInputQueue`; `su_TouchTranslate` runs on every event fetched there
 - **Selection Items**: Template-based `uMenuItemSelection<T>` for generic selection menus
 - **Text Input**: `uMenuItemString` with cursor positioning and editing
 

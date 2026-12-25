@@ -150,6 +150,7 @@ void ConnectToServer(nServerInfoBase *server);
 void sg_EnterGame( nNetState enter_state );
 void sg_HostGame();
 void sg_HostGameMenu();
+void sg_RequestIngameMenu(); //!< opens the ingame menu as soon as a round is being played
 
 // runs a single player game
 void sg_SinglePlayerGame();

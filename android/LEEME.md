@@ -28,23 +28,36 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
   `sr_InitGL4ES` (`src/render/rScreen.cpp`).
 - `GameActivity.java`: copia los datos del APK a la carpeta de la app y arranca el juego.
 
+## Probar en un emulador
+
+    ABI=x86_64 android/hacer_apk.sh ~/build-android-pc ~/armagetron3d-x86.apk
+
+Sirve la imagen de Android 7 (`system-images;android-24;default;x86_64`). Sin KVM, el emulador necesita
+`ANDROID_I_WANT_MY_TCG=yes` y `-accel off -gpu swiftshader_indirect`, y va a 2 o 3 cuadros por segundo.
+Para tocar la pantalla responde mucho antes `adb emu event mouse X Y 0 1` (y `0 0` al soltar) que
+`adb shell input`. Lanzar dos `adb` a la vez (por ejemplo, una captura y un toque) puede congelar su controlador gráfico:
+el juego se queda parado en `QemuPipeStream::readFully` y hay que reiniciar el emulador.
+
 ## Estado (25 de diciembre de 2026)
 
-Probado en PC, con dedos simulados y sin pantalla: menús, giros, freno, derrape, salto, cámara, menú a
-media partida y dos dedos a la vez.
+El APK arm64 se compila, se enlaza y se firma. Es el mismo código que el de x86_64, que se probó en el
+emulador:
 
-Primera compilación de Android: CMake configura bien. Se detuvo a mano en el paso 567 de 804, con 0 de los
-196 archivos del juego compilados. El único error hasta ahí fue `__FUNC__` en FTGL; el arreglo ya está en
-`CMakeLists.txt`, sin volver a compilar. Pueden salir más errores en lo que falta y al enlazar.
-
-Siguiente paso: correr `hacer_apk.sh` (sección Compilar), corregir lo que salga y entregar el APK para
-probarlo en un celular.
+- instalación, primer arranque, copia de los datos y menús con los botones;
+- escribir el nombre con el teclado del celular y cerrar con Intro;
+- partida contra un bot: cuenta atrás, giros, radar, medidores, rondas, menú y abandonar la rejilla;
+- botón Atrás (abre y cierra el menú) y configuración guardada entre arranques;
+- salir a la pantalla de inicio y volver: los gráficos se conservan, el reloj se detiene y el menú sale
+  abierto;
+- cámara, freno (vacía su medidor) y salto; derrape: el botón responde, su efecto en una curva no se vio;
+- salir del juego por el menú y volver a abrirlo.
 
 Sin probar todavía:
 
-- `CMakeLists.txt`, `hacer_apk.sh`, `preparar_entorno.sh` y `GameActivity.java`: escritos, sin una
-  compilación de Android completa.
-- Los gráficos con gl4es. Puntos a vigilar: `glClipPlane` (radar), `glDrawBuffer`, listas de dibujo y
-  los programas ARB de `gCycle.cpp`.
-- Pausar y volver a la app, el botón Atrás, el teclado para escribir el nombre y el rendimiento.
-- Los textos de ayuda del juego nombran teclas ("Press <Right>") en vez de los botones.
+- Un celular de verdad: rendimiento, sonido, varios dedos a la vez y versiones recientes de Android.
+
+Detalles por pulir:
+
+- Los textos de ayuda nombran teclas ("Press <Right>") en vez de los botones, y en los menús tapan el
+  botón de abajo.
+- A la fuente le faltan las letras cirílicas (se nota en el nombre del idioma ruso).

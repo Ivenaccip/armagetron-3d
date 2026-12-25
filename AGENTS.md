@@ -43,6 +43,7 @@ The game features single-player mode with AI opponents, multiplayer client-serve
 ├── Dockerfile / Dockerfile.alpine # Container build configurations
 ├── .devcontainer/               # VS Code devcontainer configurations
 ├── .vscode.example/             # VS Code configuration (symlink target)
+├── android/                     # Android app: CMake build, packaging script, notes in LEEME.md
 ├── batch/                       # Build automation and CI scripts
 ├── config/                      # Configuration files and defaults
 ├── conan/                       # Conan package manager support

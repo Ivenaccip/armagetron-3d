@@ -315,28 +315,30 @@ bool su_GetSDLInput(SDL_Event &tEvent,REAL &time){
         // get real event
         sr_LockSDL();
         input_get=true;
-        if (current_out!=currentIn){
-            time=times[current_out];
-            tEvent=tEvents[current_out];
-            increase(current_out);
-            ret=true;
-        }
-        else{
-            time=Time();
-            ret=
-#ifndef DEDICATED
-                SDL_PollEvent(&tEvent);
-#if SDL_VERSION_ATLEAST(2,0,0)
-            // on-screen buttons: fingers turn into keys, the rest of the finger events is skipped
-            while ( ret && !su_TouchTranslate( tEvent ) )
-            {
-                ret = SDL_PollEvent(&tEvent);
+        do
+        {
+            if (current_out!=currentIn){
+                time=times[current_out];
+                tEvent=tEvents[current_out];
+                increase(current_out);
+                ret=true;
             }
-#endif
+            else{
+                time=Time();
+                ret=
+#ifndef DEDICATED
+                    SDL_PollEvent(&tEvent);
 #else
-                false;
+                    false;
 #endif
+            }
         }
+#if !defined(DEDICATED) && SDL_VERSION_ATLEAST(2,0,0)
+        // on-screen buttons: fingers turn into keys, the rest of the finger events is skipped
+        while ( ret && !su_TouchTranslate( tEvent ) );
+#else
+        while ( false );
+#endif
         sr_UnlockSDL();
         input_get=false;
     }

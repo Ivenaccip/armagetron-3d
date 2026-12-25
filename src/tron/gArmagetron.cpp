@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gCommandLineJumpStart.h"
 
 #include "eSoundMixer.h"
+#include "eTimer.h"
 
 #include "rScreen.h"
 #include "rSysdep.h"
@@ -541,22 +542,22 @@ int filter(const SDL_Event *tEvent){
         }
 
 #ifdef __ANDROID__
-        // the system may kill the app in the background without further notice
         if (tEvent->type==SDL_APP_WILLENTERBACKGROUND)
-            st_SaveConfig();
-        // back from the background: open the menu, which pauses the game
-        if (tEvent->type==SDL_APP_DIDENTERFOREGROUND && !uMenu::MenuActive())
         {
-            SDL_Event key = {};
-            key.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
-            key.key.keysym.sym = SDLK_ESCAPE;
-            key.type = SDL_KEYDOWN;
-            key.key.state = SDL_PRESSED;
-            SDL_PushEvent(&key);
-            key.type = SDL_KEYUP;
-            key.key.state = SDL_RELEASED;
-            SDL_PushEvent(&key);
+            // the system may kill the app in the background without further notice
+            st_SaveConfig();
+            // SDL blocks in the event loop until the app is back; the game clock has to stop before
+            if (sn_GetNetState()==nSTANDALONE)
+                se_PauseGameTimer(true, eTIMER_PAUSE_INACTIVE);
         }
+        if (tEvent->type==SDL_APP_DIDENTERFOREGROUND)
+        {
+            sg_active = true;
+            st_ToDo(sg_DelayedActivation); // ends that pause
+        }
+        // the player finds the menu open on return
+        if (tEvent->type==SDL_APP_WILLENTERBACKGROUND && !uMenu::MenuActive())
+            sg_RequestIngameMenu();
 #endif
 
         if(tEvent->type==SDL_MOUSEMOTION)
@@ -616,9 +617,11 @@ int filter(const SDL_Event *tEvent){
             return false;
         }
 
+#ifndef __ANDROID__ // input comes from another thread there, SDL's own queue is made for that
         if (su_prefetchInput){
             return su_StoreSDLEvent(*tEvent);
         }
+#endif
 
     }
 
