@@ -11,13 +11,23 @@ of the License, or (at your option) any later version.
 #define ArmageTron_TOUCH_H
 
 #include "rSDL.h"
+#include "tString.h"
 
 #ifndef DEDICATED
 #if SDL_VERSION_ATLEAST(2,0,0)
 
-//! turns finger events on the on-screen buttons into key events, so menus and
+//! turns finger events on the circle pad and the buttons into key events, so menus and
 //! key bindings work as they are. Returns false if the event is to be dropped.
 bool su_TouchTranslate( SDL_Event & event );
+
+//! fetches the next of the key events that are left over from the last finger event
+bool su_TouchPending( SDL_Event & event );
+
+//! what to call a key in help texts; empty if there is no control on the screen for it
+tString su_TouchKeyName( int scancode );
+
+//! narrows a range of x coordinates at the bottom of a menu to what the controls leave free
+void su_TouchFreeWidth( float & left, float & right );
 
 #endif
 #endif

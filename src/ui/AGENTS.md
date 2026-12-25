@@ -24,7 +24,7 @@ The layer integrates with the render system for displaying menus and with the co
 ├── uInput.h             # Input handling header
 ├── uInputQueue.cpp       # Buffered input processing and recording
 ├── uInputQueue.h        # Buffered input processing and recording header
-├── uTouch.cpp/h          # On-screen buttons (touch screens), fingers become key events
+├── uTouch.cpp/h          # On-screen circle pad and buttons (touch screens), fingers become key events
 ├── uMenu.cpp             # Menu system
 └── uMenu.h              # Menu system header
 ```

@@ -1214,6 +1214,12 @@ input_items_global		Global Controls
 
 # used for listing key bindings
 input_or                or
+
+# on-screen circle pad, in the place of a key name
+touch_pad_left          circle left
+touch_pad_right         circle right
+touch_pad_up            circle up
+touch_pad_down          circle down
 tooltip_how_to_get_rid_of Or review the input configuration in the menu "Player Setup/Player 1 Settings/Input Configuration".
 
 # used for printing lists

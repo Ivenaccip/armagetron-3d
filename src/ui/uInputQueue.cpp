@@ -317,6 +317,14 @@ bool su_GetSDLInput(SDL_Event &tEvent,REAL &time){
         input_get=true;
         do
         {
+#if !defined(DEDICATED) && SDL_VERSION_ATLEAST(2,0,0)
+            if ( su_TouchPending( tEvent ) )
+            {
+                time=Time();
+                ret=true;
+            }
+            else
+#endif
             if (current_out!=currentIn){
                 time=times[current_out];
                 tEvent=tEvents[current_out];

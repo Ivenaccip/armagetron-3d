@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "tConfiguration.h"
 #include "rConsole.h"
 #include "uMenu.h"
+#include "uTouch.h"
 #include "tSysTime.h"
 
 #include <vector>
@@ -1731,6 +1732,18 @@ bool uActionTooltip::Help( int player )
             continue;
         }
 
+        tString name( (*i)->Name() );
+#if SDL_VERSION_ATLEAST(2,0,0)
+        if( su_TouchMode() == 4 )
+        {
+            // name the control on the screen, there are no keys
+            int const id = (*i)->ID();
+            name = id < SDL_NUM_SCANCODES ? su_TouchKeyName( id ) : tString();
+            if( name.Len() <= 1 )
+                continue;
+        }
+#endif
+
         int activationsLeft = tooltip->activationsLeft_[player];
         if( activationsLeft > 0 &&
             ( !mostWanted || mostWanted->activationsLeft_[player] < activationsLeft ) )
@@ -1751,7 +1764,7 @@ bool uActionTooltip::Help( int player )
             {
                 maps << last;
             }
-            last = tString("<") + (*i)->Name() + ">";
+            last = tString("<") + name + ">";
         }
     }
 
@@ -1765,7 +1778,7 @@ bool uActionTooltip::Help( int player )
             if(mostWanted == lastMostWanted)
             {
                 identicalTooltipCount++;
-                if(identicalTooltipCount >= 3)
+                if(identicalTooltipCount >= 3 && su_TouchMode() != 4)
                 {
                     identicalTooltipCount-=2;
                     con.CenterDisplay(tString(tOutput("$tooltip_how_to_get_rid_of")));

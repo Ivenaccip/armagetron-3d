@@ -20,7 +20,9 @@ of the License, or (at your option) any later version.
 #include "tConfiguration.h"
 #include "uInput.h"
 #include "uMenu.h"
+#include <cmath>
 #include <cstring>
+#include <deque>
 #include <map>
 
 static float su_touchAlpha = .35f;
@@ -28,17 +30,16 @@ static tSettingItem< float > su_touchAlphaConf( "TOUCH_ALPHA", su_touchAlpha );
 
 namespace
 {
-enum Icon { LEFT, RIGHT, UP, DOWN, TEXT };
-
-// Buttons are measured in screen heights, from the edge named by side
-// (-1: left, 0: middle, 1: right), so they keep their size on any screen.
+// Everything is measured in screen heights, from the edge named by side
+// (-1: left, 1: right), so it keeps its size on any screen. y goes down from the top.
 struct Button
 {
     int side;
-    float x, y, w, h;       // centre (x from the side, y from the top) and size
-    float touchW, touchH;   // size of the area that reacts, around the centre
-    Icon icon;
+    float x, y, r;          // centre and radius; r = 0: the wide button at the top
+    float touch;            // radius of the area that reacts
+    char const * letter;
     char const * label;
+    float red, green, blue;
     SDL_Scancode scancode;
     SDL_Keycode key;
 };
@@ -47,23 +48,15 @@ struct Button
 // and the team score is right below it.
 Button const gameButtons[] =
 {
-    { -1, .22f, .80f, .30f, .30f, .44f, .36f, LEFT,  "",         SDL_SCANCODE_LEFT,  SDLK_LEFT },
-    {  1, .22f, .80f, .30f, .30f, .44f, .36f, RIGHT, "",         SDL_SCANCODE_RIGHT, SDLK_RIGHT },
-    { -1, .54f, .69f, .24f, .13f, .20f, .16f, TEXT,  "FRENO",    SDL_SCANCODE_DOWN,  SDLK_DOWN },
-    {  1, .54f, .69f, .24f, .13f, .20f, .16f, TEXT,  "SALTO",    SDL_SCANCODE_SPACE, SDLK_SPACE },
-    {  1, .54f, .86f, .24f, .15f, .20f, .18f, TEXT,  "DERRAPE",  SDL_SCANCODE_LCTRL, SDLK_LCTRL },
-    { -1, .54f, .86f, .24f, .15f, .20f, .18f, TEXT,  "CAMARA",   SDL_SCANCODE_N,     SDLK_n },
-    { -1, .11f, .08f, .18f, .11f, .24f, .17f, TEXT,  "MENU",     SDL_SCANCODE_ESCAPE, SDLK_ESCAPE },
+    {  1, .17f, .65f, .115f, .18f, "A", "DERRAPE", .75f, .12f, .15f, SDL_SCANCODE_LCTRL,  SDLK_LCTRL },
+    {  1, .43f, .82f, .115f, .18f, "B", "SALTO",   .80f, .62f, .08f, SDL_SCANCODE_SPACE,  SDLK_SPACE },
+    { -1, .11f, .08f, 0,     .15f, "",  "MENU",    .10f, .25f, .45f, SDL_SCANCODE_ESCAPE, SDLK_ESCAPE },
 };
 
 Button const menuButtons[] =
 {
-    { -1, .16f, .56f, .22f, .18f, .28f, .21f, UP,    "",      SDL_SCANCODE_UP,     SDLK_UP },
-    { -1, .16f, .80f, .22f, .18f, .28f, .21f, DOWN,  "",      SDL_SCANCODE_DOWN,   SDLK_DOWN },
-    {  1, .42f, .56f, .20f, .18f, .23f, .21f, LEFT,  "",      SDL_SCANCODE_LEFT,   SDLK_LEFT },
-    {  1, .16f, .56f, .20f, .18f, .23f, .21f, RIGHT, "",      SDL_SCANCODE_RIGHT,  SDLK_RIGHT },
-    {  1, .29f, .80f, .46f, .18f, .49f, .21f, TEXT,  "OK",    SDL_SCANCODE_RETURN, SDLK_RETURN },
-    { -1, .16f, .10f, .24f, .13f, .30f, .20f, TEXT,  "ATRAS", SDL_SCANCODE_ESCAPE, SDLK_ESCAPE },
+    {  1, .17f, .65f, .115f, .18f, "A", "OK",      .75f, .12f, .15f, SDL_SCANCODE_RETURN, SDLK_RETURN },
+    {  1, .43f, .82f, .115f, .18f, "B", "ATRAS",   .80f, .62f, .08f, SDL_SCANCODE_ESCAPE, SDLK_ESCAPE },
 };
 
 struct Layout { Button const * buttons; int count; };
@@ -75,6 +68,61 @@ Layout CurrentLayout()
     return { gameButtons, int( sizeof( gameButtons ) / sizeof( Button ) ) };
 }
 
+// The circle pad, at the bottom left
+float const padX = .28f, padY = .74f, padR = .19f, padKnob = .105f;
+float const padTouchX = .34f, padTouchY = .32f; // half the size of the area that reacts
+
+enum { PAD_LEFT = 1, PAD_RIGHT = 2, PAD_UP = 4, PAD_DOWN = 8 };
+struct PadKey { unsigned bit; SDL_Scancode scancode; SDL_Keycode key; char const * name; };
+PadKey const padKeys[] =
+{
+    { PAD_LEFT,  SDL_SCANCODE_LEFT,  SDLK_LEFT,  "$touch_pad_left" },
+    { PAD_RIGHT, SDL_SCANCODE_RIGHT, SDLK_RIGHT, "$touch_pad_right" },
+    { PAD_UP,    SDL_SCANCODE_UP,    SDLK_UP,    "$touch_pad_up" },
+    { PAD_DOWN,  SDL_SCANCODE_DOWN,  SDLK_DOWN,  "$touch_pad_down" },
+};
+
+// The keys for a position of the pad (length up to 1, y down). A key needs a clear push,
+// and is kept until the pad is well on its way back, so a shaky thumb does not turn twice.
+unsigned PadKeysAt( float x, float y, unsigned held, bool menu )
+{
+    float const ax = fabsf( x ), ay = fabsf( y );
+    unsigned const sideways = x < 0 ? PAD_LEFT : PAD_RIGHT, along = y < 0 ? PAD_UP : PAD_DOWN;
+
+    if ( menu ) // one direction at a time
+    {
+        if ( sqrtf( x * x + y * y ) < ( held ? .3f : .5f ) )
+            return 0;
+        float const keep = 1.3f;
+        bool const across = ( held & ( PAD_LEFT | PAD_RIGHT ) ) ? ax * keep > ay :
+                            held ? ax > ay * keep : ax > ay;
+        return across ? sideways : along;
+    }
+
+    // turn left and right, brake backwards, both on the diagonal in between
+    unsigned keys = 0;
+    if ( ( held & sideways ) ? ax > .3f && ax > .4f * ay : ax > .5f && ax > .6f * ay )
+        keys |= sideways;
+    if ( y > 0 && ( ( held & PAD_DOWN ) ? ay > .35f && ay > .55f * ax : ay > .55f && ay > .8f * ax ) )
+        keys |= PAD_DOWN;
+    return keys;
+}
+
+// What each finger holds: a button, or the pad. The release goes to the same keys, even
+// if the finger moved or a menu opened in between.
+struct Finger
+{
+    Button const * button;  // null: the pad
+    bool menu;              // pad: used in a menu
+    float originX, originY; // pad: where its middle is for this finger
+    float x, y;             // pad: position, length up to 1
+    unsigned keys;          // pad: keys held down
+};
+std::map< SDL_FingerID, Finger > held;
+
+// events that still wait for their turn; a move of the pad can press and release keys at once
+std::deque< SDL_Event > pending;
+
 float Aspect()
 {
     return sr_screenHeight > 0 ? float( sr_screenWidth ) / sr_screenHeight : 1.0f;
@@ -82,22 +130,104 @@ float Aspect()
 
 float CentreX( Button const & b )
 {
-    return b.side < 0 ? b.x : b.side > 0 ? Aspect() - b.x : Aspect() / 2 + b.x;
+    return b.side < 0 ? b.x : Aspect() - b.x;
 }
 
-// key held down by each finger. The release goes to the same key, even if the
-// finger moved or a menu opened in between.
-std::map< SDL_FingerID, Button const * > held;
-
-void MakeKey( SDL_Event & event, Button const & b, bool down )
+SDL_Event MakeKey( Uint32 timestamp, SDL_Scancode scancode, SDL_Keycode key, bool down )
 {
-    Uint32 const timestamp = event.common.timestamp;
+    SDL_Event event;
     memset( &event, 0, sizeof( event ) );
     event.type = down ? SDL_KEYDOWN : SDL_KEYUP;
     event.key.timestamp = timestamp;
     event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
-    event.key.keysym.scancode = b.scancode;
-    event.key.keysym.sym = b.key;
+    event.key.keysym.scancode = scancode;
+    event.key.keysym.sym = key;
+    return event;
+}
+
+void SetPadKeys( Finger & finger, unsigned keys, Uint32 timestamp )
+{
+    for ( int down = 0; down < 2; ++down ) // releases first
+        for ( PadKey const & k : padKeys )
+            if ( ( ( finger.keys ^ keys ) & k.bit ) && bool( keys & k.bit ) == bool( down ) )
+                pending.push_back( MakeKey( timestamp, k.scancode, k.key, down ) );
+    finger.keys = keys;
+}
+
+void MovePad( Finger & finger, float x, float y, Uint32 timestamp )
+{
+    finger.x = ( x - finger.originX ) / padR;
+    finger.y = ( y - finger.originY ) / padR;
+    float const length = sqrtf( finger.x * finger.x + finger.y * finger.y );
+    if ( length > 1 )
+    {
+        // the middle follows a finger that leaves the pad, so the way back is always short
+        finger.x /= length;
+        finger.y /= length;
+        finger.originX = x - finger.x * padR;
+        finger.originY = y - finger.y * padR;
+    }
+    SetPadKeys( finger, PadKeysAt( finger.x, finger.y, finger.keys, finger.menu ), timestamp );
+}
+
+bool HitsButton( Button const & b, float x, float y )
+{
+    x -= CentreX( b );
+    y -= b.y;
+    return x * x + y * y <= b.touch * b.touch;
+}
+
+void Release( std::map< SDL_FingerID, Finger >::iterator finger, Uint32 timestamp )
+{
+    if ( Button const * b = finger->second.button )
+        pending.push_back( MakeKey( timestamp, b->scancode, b->key, false ) );
+    else
+        SetPadKeys( finger->second, 0, timestamp );
+    held.erase( finger );
+}
+
+// translates a finger into key events, stored in pending
+void HandleFinger( SDL_TouchFingerEvent const & e )
+{
+    float const x = e.x * Aspect(), y = e.y;
+    auto const known = held.find( e.fingerId );
+
+    switch ( e.type )
+    {
+    case SDL_FINGERDOWN:
+    {
+        if ( known != held.end() ) // its release got lost, for example while loading
+            Release( known, e.timestamp );
+        Layout const layout = CurrentLayout();
+        for ( int i = 0; i < layout.count; ++i )
+        {
+            Button const & b = layout.buttons[i];
+            if ( HitsButton( b, x, y ) )
+            {
+                held[ e.fingerId ] = { &b, false, 0, 0, 0, 0, 0 };
+                pending.push_back( MakeKey( e.timestamp, b.scancode, b.key, true ) );
+                return;
+            }
+        }
+        for ( auto const & finger : held )
+            if ( !finger.second.button )
+                return; // one thumb on the pad is enough
+        if ( fabsf( x - padX ) <= padTouchX && fabsf( y - padY ) <= padTouchY )
+        {
+            Finger & finger = held[ e.fingerId ] = { nullptr, uMenu::MenuActive(), padX, padY, 0, 0, 0 };
+            MovePad( finger, x, y, e.timestamp );
+        }
+        return;
+    }
+    case SDL_FINGERMOTION:
+        if ( known != held.end() && !known->second.button )
+            MovePad( known->second, x, y, e.timestamp );
+        return;
+    case SDL_FINGERUP:
+        if ( known != held.end() )
+            Release( known, e.timestamp );
+        return;
+    }
 }
 
 // draws in the coordinates of the buttons: x in 0..aspect, y in 0..1 from the top
@@ -106,13 +236,31 @@ void Vertex( float x, float y )
     glVertex2f( x / Aspect() * 2 - 1, 1 - y * 2 );
 }
 
-void Triangle( float x, float y, float dx, float dy, float size )
+// a disc, or a ring if inner > 0
+void Disc( float x, float y, float r, float inner = 0 )
 {
+    int const segments = 40;
     BeginTriangles();
-    Vertex( x + dx * size, y + dy * size );
-    Vertex( x - dx * size * .6f - dy * size, y - dy * size * .6f + dx * size );
-    Vertex( x - dx * size * .6f + dy * size, y - dy * size * .6f - dx * size );
+    for ( int i = 0; i < segments; ++i )
+    {
+        float const a = i * 2 * float( M_PI ) / segments, b = ( i + 1 ) * 2 * float( M_PI ) / segments;
+        float const ca = cosf( a ), sa = sinf( a ), cb = cosf( b ), sb = sinf( b );
+        Vertex( x + ca * r, y + sa * r );
+        Vertex( x + cb * r, y + sb * r );
+        Vertex( x + ca * inner, y + sa * inner );
+        if ( inner > 0 )
+        {
+            Vertex( x + cb * r, y + sb * r );
+            Vertex( x + cb * inner, y + sb * inner );
+            Vertex( x + ca * inner, y + sa * inner );
+        }
+    }
     RenderEnd();
+}
+
+void Text( float x, float y, char const * text, float height )
+{
+    DisplayTextAutoWidth( x / Aspect() * 2 - 1, 1 - y * 2, text, height, 0 );
 }
 
 void RenderTouch()
@@ -126,36 +274,58 @@ void RenderTouch()
     glEnable( GL_BLEND );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
+    float knobX = 0, knobY = 0;
+    bool padPressed = false;
+    for ( auto const & finger : held )
+        if ( !finger.second.button )
+        {
+            padPressed = true;
+            knobX = finger.second.x;
+            knobY = finger.second.y;
+        }
+
+    glDisable( GL_TEXTURE_2D );
+    glColor4f( .05f, .07f, .1f, su_touchAlpha );
+    Disc( padX, padY, padR );
+    glColor4f( .7f, .75f, .8f, su_touchAlpha );
+    Disc( padX, padY, padR, padR * .95f );
+    float const x = padX + knobX * ( padR - padKnob * .6f ), y = padY + knobY * ( padR - padKnob * .6f );
+    glColor4f( .55f, .6f, .65f, padPressed ? .8f : su_touchAlpha + .1f );
+    Disc( x, y, padKnob );
+    glColor4f( .8f, .85f, .9f, padPressed ? .8f : su_touchAlpha + .1f );
+    Disc( x, y, padKnob, padKnob * .85f );
+
     Layout const layout = CurrentLayout();
     for ( int i = 0; i < layout.count; ++i )
     {
         Button const & b = layout.buttons[i];
         bool pressed = false;
         for ( auto const & finger : held )
-            pressed |= finger.second == &b;
+            pressed |= finger.second.button == &b;
 
-        float const x = CentreX( b ), w = b.w / 2, h = b.h / 2;
-        float const alpha = pressed ? .8f : su_touchAlpha;
-
+        float const x = CentreX( b ), alpha = pressed ? .9f : su_touchAlpha + .1f;
         glDisable( GL_TEXTURE_2D );
-        glColor4f( .1f, .25f, .45f, alpha );
-        BeginQuads();
-        Vertex( x - w, b.y - h );
-        Vertex( x + w, b.y - h );
-        Vertex( x + w, b.y + h );
-        Vertex( x - w, b.y + h );
-        RenderEnd();
-
-        glColor4f( 1, 1, 1, alpha + .2f );
-        switch ( b.icon )
+        glColor4f( b.red, b.green, b.blue, alpha );
+        if ( b.r > 0 )
         {
-        case LEFT:  Triangle( x, b.y, -1, 0, b.h * .28f ); break;
-        case RIGHT: Triangle( x, b.y, 1, 0, b.h * .28f ); break;
-        case UP:    Triangle( x, b.y, 0, -1, b.h * .28f ); break;
-        case DOWN:  Triangle( x, b.y, 0, 1, b.h * .28f ); break;
-        case TEXT:
-            DisplayTextAutoWidth( x / Aspect() * 2 - 1, 1 - b.y * 2, b.label, .075f, 0 );
-            break;
+            Disc( x, b.y, b.r );
+            glColor4f( 1, 1, 1, alpha * .6f );
+            Disc( x, b.y, b.r, b.r * .94f );
+            glColor4f( 1, 1, 1, alpha + .2f );
+            Text( x, b.y - .028f, b.letter, .17f );
+            Text( x, b.y + .06f, b.label, .07f );
+        }
+        else
+        {
+            float const w = .09f, h = .055f;
+            BeginQuads();
+            Vertex( x - w, b.y - h );
+            Vertex( x + w, b.y - h );
+            Vertex( x + w, b.y + h );
+            Vertex( x - w, b.y + h );
+            RenderEnd();
+            glColor4f( 1, 1, 1, alpha + .2f );
+            Text( x, b.y, b.label, .075f );
         }
     }
     glColor4f( 1, 1, 1, 1 );
@@ -181,33 +351,10 @@ bool su_TouchTranslate( SDL_Event & event )
         }
         return true;
     case SDL_FINGERDOWN:
-    {
-        float const x = event.tfinger.x * Aspect(), y = event.tfinger.y;
-        Layout const layout = CurrentLayout();
-        for ( int i = 0; i < layout.count; ++i )
-        {
-            Button const & b = layout.buttons[i];
-            if ( fabsf( x - CentreX( b ) ) <= b.touchW / 2 && fabsf( y - b.y ) <= b.touchH / 2 )
-            {
-                held[ event.tfinger.fingerId ] = &b;
-                MakeKey( event, b, true );
-                return true;
-            }
-        }
-        return false;
-    }
     case SDL_FINGERUP:
-    {
-        auto const finger = held.find( event.tfinger.fingerId );
-        if ( finger == held.end() )
-            return false;
-        Button const & b = *finger->second;
-        held.erase( finger );
-        MakeKey( event, b, false );
-        return true;
-    }
     case SDL_FINGERMOTION:
-        return false;
+        HandleFinger( event.tfinger );
+        return su_TouchPending( event );
     // SDL also reports fingers as a mouse; those would count twice
     case SDL_MOUSEBUTTONDOWN:
     case SDL_MOUSEBUTTONUP:
@@ -217,6 +364,34 @@ bool su_TouchTranslate( SDL_Event & event )
     default:
         return true;
     }
+}
+
+bool su_TouchPending( SDL_Event & event )
+{
+    if ( pending.empty() )
+        return false;
+    event = pending.front();
+    pending.pop_front();
+    return true;
+}
+
+tString su_TouchKeyName( int scancode )
+{
+    for ( PadKey const & k : padKeys )
+        if ( k.scancode == scancode )
+            return tString( tOutput( k.name ) );
+    for ( Button const & b : gameButtons )
+        if ( b.scancode == scancode )
+            return tString( b.letter[0] ? b.letter : b.label );
+    return tString();
+}
+
+void su_TouchFreeWidth( float & left, float & right )
+{
+    if ( su_TouchMode() != 4 )
+        return;
+    left  = ( padX + padR + .04f ) / Aspect() * 2 - 1;
+    right = 1 - ( menuButtons[1].x + menuButtons[1].r + .04f ) / Aspect() * 2;
 }
 
 #endif

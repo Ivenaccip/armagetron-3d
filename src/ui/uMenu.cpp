@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "tSysTime.h"
 #include "uMenu.h"
+#include "uTouch.h"
 #include "rSysdep.h"
 #include "rScreen.h"
 #include "rViewport.h"
@@ -401,8 +402,12 @@ void uMenu::OnEnter(){
                           .8*helpAlpha,
                           .8*helpAlpha);
 
-                rTextField c(-.95f,menuBot-.04f,rCHEIGHT_NORMAL, sr_fontMenu);
-                c.SetWidth(1.9f-items[selected]->SpaceRight());
+                float left = -.95f, right = .95f-items[selected]->SpaceRight();
+#if SDL_VERSION_ATLEAST(2,0,0)
+                su_TouchFreeWidth( left, right );
+#endif
+                rTextField c(left,menuBot-.04f,rCHEIGHT_NORMAL, sr_fontMenu);
+                c.SetWidth(right-left);
                 c.EnableLineWrap();
                 c << items[selected]->Help();
             }

@@ -771,6 +771,14 @@ input_mess_down_help          Desplaza los mensajes una página hacia abajo.
 #********************************************
 #********************************************
 
+touch_pad_left                círculo izquierda
+touch_pad_right               círculo derecha
+touch_pad_up                  círculo arriba
+touch_pad_down                círculo abajo
+input_ingame_menu_tooltip     Usa \1 para abrir el menú del juego.
+input_cycle_turn_right_tooltip Usa \1 para girar a la derecha.
+input_cycle_turn_left_tooltip Usa \1 para girar a la izquierda.
+input_cycle_brake_tooltip     Usa \1 para frenar.
 input_cycle_brake_text        Freno
 input_cycle_brake_help        Decrementa tu velocidad en situaciones criticas
 input_cycle_jump_text         Saltar
