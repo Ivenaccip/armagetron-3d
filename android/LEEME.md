@@ -79,7 +79,7 @@ Sin probar todavía:
 
 Resuelto en la 0.4: en un Galaxy A54 (Mali, Android 16) el juego se cerraba al arrancar. El chip admite texturas
 de 16383, FTGL hacía la de las letras de ese ancho y el driver leía fuera de la memoria. `ftgl_fix.h` la limita a
-4096. Reproducido y corregido en PC con ese límite; falta confirmarlo en el celular.
+4096. Reproducido y corregido en PC con ese límite, y confirmado en el celular: la 0.4 ya abre.
 
 Detalles por pulir:
 
@@ -87,9 +87,9 @@ Detalles por pulir:
   pasan por detrás del círculo.
 - A la fuente le faltan las letras cirílicas (se nota en el nombre del idioma ruso).
 
-Desde la 0.5 (la 0.4 ya abre en ese A54) el celular no arranca con los ajustes de fábrica del juego, que son arena
+Desde la 0.5 el celular no arranca con los ajustes de fábrica del juego, que son arena
 plana, sin derrape y bots manejados solo por la red:
 - `GameActivity.turnOn3D()` pone una sola vez la arena Procedural y el derrape en los ajustes del jugador, también al
   actualizar. Lo que se elija después en el menú se respeta.
-- `autoexec.cfg` pone los bots en híbrido con escudo. En una prueba corta (servidor sin pantalla, 2 bots, unos 10
-  minutos de juego por modo), zigzags por minuto: red sola 82, híbrido con escudo 11, IA de siempre 9.
+- `autoexec.cfg` pone los bots en híbrido con escudo. En una prueba corta (servidor sin pantalla, 2 bots, entre
+  6 y 14 minutos de conducción por modo), zigzags por minuto: red sola 82, híbrido con escudo 11, IA de siempre 9.
