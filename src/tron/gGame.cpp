@@ -99,6 +99,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "gArena.h"
 #include "gBrain3D.h"
+#include "uTouch.h"
+#include <memory>
 #include "gPlayLog.h"
 #include "gTrain3D.h"
 gArena Arena;
@@ -720,6 +722,21 @@ void gGameSettings::Menu()
      "$game_menu_ais_help",
      numAIs,0,MAXAI);
 
+#if SDL_VERSION_ATLEAST(2,0,0)
+    // 3D fork: only with the controls on the screen
+    std::unique_ptr< uMenuItemSelection<REAL> > touchturnconf;
+    if ( su_TouchMode() == 4 )
+    {
+        touchturnconf.reset( new uMenuItemSelection<REAL>
+        (&GameSettings,
+         "$game_menu_touchturn_text",
+         "$game_menu_touchturn_help",
+         su_TouchTurn()) );
+        touchturnconf->NewChoice( "$game_menu_touchturn_short_text", "$game_menu_touchturn_short_help", .5f );
+        touchturnconf->NewChoice( "$game_menu_touchturn_medium_text", "$game_menu_touchturn_medium_help", .7f );
+        touchturnconf->NewChoice( "$game_menu_touchturn_long_text", "$game_menu_touchturn_long_help", .9f );
+    }
+#endif
 
     GameSettings.Enter();
 }

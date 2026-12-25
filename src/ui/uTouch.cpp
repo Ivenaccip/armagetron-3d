@@ -28,6 +28,15 @@ of the License, or (at your option) any later version.
 static float su_touchAlpha = .35f;
 static tSettingItem< float > su_touchAlphaConf( "TOUCH_ALPHA", su_touchAlpha );
 
+// how far the thumb has to move from where it came down to turn, in radii of the circle pad
+static REAL su_touchTurn = .7f;
+static tConfItem< REAL > su_touchTurnConf( "TOUCH_TURN", su_touchTurn );
+
+REAL & su_TouchTurn()
+{
+    return su_touchTurn;
+}
+
 namespace
 {
 // Everything is measured in screen heights, from the edge named by side
@@ -100,7 +109,7 @@ unsigned PadKeysAt( float x, float y, unsigned held, bool menu )
     }
 
     // only left and right in a round
-    return ax > ( ( held & sideways ) ? .3f : .5f ) ? sideways : 0;
+    return ax > ( ( held & sideways ) ? su_touchTurn * .5f : su_touchTurn ) ? sideways : 0;
 }
 
 // What each finger holds: a button, or the pad. The release goes to the same keys, even
@@ -210,7 +219,9 @@ void HandleFinger( SDL_TouchFingerEvent const & e )
                 return; // one thumb on the pad is enough
         if ( fabsf( x - padX ) <= padTouchX && fabsf( y - padY ) <= padTouchY )
         {
-            Finger & finger = held[ e.fingerId ] = { nullptr, uMenu::MenuActive(), padX, padY, 0, 0, 0 };
+            // in a round, only the way of the thumb counts, not where it comes down
+            bool const menu = uMenu::MenuActive();
+            Finger & finger = held[ e.fingerId ] = { nullptr, menu, menu ? padX : x, menu ? padY : y, 0, 0, 0 };
             MovePad( finger, x, y, e.timestamp );
         }
         return;

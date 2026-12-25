@@ -12,6 +12,7 @@ of the License, or (at your option) any later version.
 
 #include "rSDL.h"
 #include "tString.h"
+#include "defs.h"
 
 #ifndef DEDICATED
 #if SDL_VERSION_ATLEAST(2,0,0)
@@ -25,6 +26,9 @@ bool su_TouchPending( SDL_Event & event );
 
 //! what to call a key in help texts; empty if there is no control on the screen for it
 tString su_TouchKeyName( int scancode );
+
+//! how far the thumb has to move to turn (TOUCH_TURN), for the menu
+REAL & su_TouchTurn();
 
 //! narrows a range of x coordinates at the bottom of a menu to what the controls leave free
 void su_TouchFreeWidth( float & left, float & right );

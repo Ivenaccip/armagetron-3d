@@ -1096,6 +1096,14 @@ game_menu_arena3d_valleys_text Valles
 game_menu_arena3d_valleys_help Un tazón hondo en el centro y cuatro hondonadas en las esquinas, hundidos en el piso. Con la inercia en rampas, bajar te acelera y salir te frena.
 game_menu_arena3d_procedural_text Procedural
 game_menu_arena3d_procedural_help Una arena nueva en cada partida: edificios de dos o tres pisos unidos por pasarelas, valles y piso que de vez en cuando se cae (antes parpadea en rojo). Sale de una semilla al azar; la consola la muestra y ARENA_SEED con ese número repite la arena.
+game_menu_touchturn_text      Distancia para girar:
+game_menu_touchturn_help      Cuánto tienes que mover el dedo en el círculo para girar.
+game_menu_touchturn_short_text Corta
+game_menu_touchturn_short_help Basta un movimiento pequeño.
+game_menu_touchturn_medium_text Media
+game_menu_touchturn_medium_help Un movimiento claro.
+game_menu_touchturn_long_text Larga
+game_menu_touchturn_long_help Un movimiento grande, para no girar sin querer.
 game_menu_brain3d_text        IA de los rivales:
 game_menu_brain3d_help        Quién maneja a los rivales de la computadora.
 game_menu_brain3d_classic_text Normal

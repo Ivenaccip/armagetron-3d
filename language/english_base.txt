@@ -1712,6 +1712,14 @@ game_menu_arena3d_valleys_text		Valleys
 game_menu_arena3d_valleys_help		A deep bowl in the middle and four shallow dips in the corners, sunk into the ground. With slope inertia on, driving down speeds you up and climbing out slows you down.
 game_menu_arena3d_procedural_text		Procedural
 game_menu_arena3d_procedural_help		A new arena for every match: buildings with two or three floors joined by walkways, valleys, and floor that drops away from time to time (it blinks red first). Generated from a random seed; the console shows it, and ARENA_SEED with that number repeats the arena.
+game_menu_touchturn_text		Distance to turn:
+game_menu_touchturn_help		How far your thumb has to move on the circle to turn.
+game_menu_touchturn_short_text		Short
+game_menu_touchturn_short_help		A small move is enough.
+game_menu_touchturn_medium_text		Medium
+game_menu_touchturn_medium_help		A clear move.
+game_menu_touchturn_long_text		Long
+game_menu_touchturn_long_help		A big move, for no turns by accident.
 game_menu_brain3d_text		Opponents' AI:
 game_menu_brain3d_help		Who drives the AI players.
 game_menu_brain3d_classic_text		Classic

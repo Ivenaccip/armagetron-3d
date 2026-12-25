@@ -21,8 +21,9 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 ## Piezas
 
 - `src/ui/uTouch.cpp`: controles en pantalla (`ENABLE_TOUCH 4`), al estilo de una Nintendo 3DS. Convierte los
-  dedos en teclas. En partida: círculo a los lados para girar (un empuje, un giro; hay que volver al centro
-  para el siguiente), A derrapa y B salta. No hay freno por ahora: con el círculo hacia atrás uno se
+  dedos en teclas. En partida: círculo a los lados para girar (un empuje, un giro; hay que regresar
+  la mitad para el siguiente). Cuenta lo que se mueve el dedo desde donde se apoya (`TOUCH_TURN`, en el menú
+  "Distancia para girar"), A derrapa y B salta. No hay freno por ahora: con el círculo hacia atrás uno se
   confundía. En los menús el círculo mueve la selección, A acepta y B vuelve. No hay botón de cámara: la automática (`CAMERA_AUTO_3D`) ya se encarga.
 - `config/sdl2/keys_touch.cfg`: esas teclas. El primer arranque las carga en lugar de `keys_cursor.cfg`,
   que da Espacio (salto) al freno del jugador 2.
