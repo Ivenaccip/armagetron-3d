@@ -70,11 +70,13 @@ emulador:
   círculo para derrapar) solo se comprobaron con dedos simulados en PC: el emulador admite uno;
 - salir del juego por el menú y volver a abrirlo;
 - pantalla vertical de fábrica: el juego queda en horizontal, también si se interrumpe a media carga;
-- informe de error tras un cierre provocado.
+- informe de error tras un cierre provocado;
+- Android 15 con el APK arm64: arranca en horizontal y llega al menú de idiomas (no se jugó una partida).
 
 Sin probar todavía:
 
-- Un celular de verdad: rendimiento, sonido, varios dedos a la vez y versiones recientes de Android.
+- Un celular de verdad: rendimiento, sonido, varios dedos a la vez. En un Samsung, la 0.2 se quedó
+  en negro; la causa no está confirmada.
 
 Detalles por pulir:
 
