@@ -45,6 +45,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 static int su_enableTouch = 0;
 static tSettingItem< int > su_enableTouchConf( "ENABLE_TOUCH", su_enableTouch );
 
+int su_TouchMode()
+{
+    return su_enableTouch;
+}
+
 bool su_mouseGrab = false;
 
 static uAction* su_allActions[uMAX_ACTIONS];

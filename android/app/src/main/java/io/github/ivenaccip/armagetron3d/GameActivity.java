@@ -1,0 +1,76 @@
+/*
+3D fork, Android: starts the game.
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+*/
+package io.github.ivenaccip.armagetron3d;
+
+import android.content.res.AssetManager;
+import android.os.Bundle;
+import android.util.Log;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import org.libsdl.app.SDLActivity;
+
+public class GameActivity extends SDLActivity {
+    private File data;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        data = new File(getFilesDir(), "data");
+        try {
+            unpackData();
+        } catch (IOException e) {
+            Log.e("Armagetron3D", "Could not unpack the game data", e);
+        }
+        super.onCreate(state);
+    }
+
+    // The game opens its data with fopen, which cannot read inside the APK, so
+    // the assets are copied out, once per installed version. The player's own
+    // settings are in another folder and stay as they are.
+    private void unpackData() throws IOException {
+        File stamp = new File(data, "installed-" + new File(getPackageCodePath()).lastModified());
+        if (stamp.exists()) return;
+        delete(data);
+        copy(getAssets(), "data", data);
+        if (!stamp.createNewFile()) throw new IOException("stamp");
+    }
+
+    private static void delete(File file) {
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) delete(child);
+        file.delete();
+    }
+
+    private static void copy(AssetManager assets, String from, File to) throws IOException {
+        String[] children = assets.list(from);
+        if (children != null && children.length > 0) {
+            if (!to.isDirectory() && !to.mkdirs()) throw new IOException(to.getPath());
+            for (String child : children) copy(assets, from + "/" + child, new File(to, child));
+            return;
+        }
+        try (InputStream in = assets.open(from); FileOutputStream out = new FileOutputStream(to)) {
+            byte[] block = new byte[65536];
+            for (int n; (n = in.read(block)) > 0; ) out.write(block, 0, n);
+        }
+    }
+
+    @Override
+    protected String[] getLibraries() {
+        return new String[] { "SDL2", "main" };
+    }
+
+    @Override
+    protected String[] getArguments() {
+        return new String[] {
+            "--datadir", data.getPath(),
+            "--userdatadir", new File(getFilesDir(), "user").getPath()
+        };
+    }
+}

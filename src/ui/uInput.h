@@ -330,6 +330,8 @@ public:
 void su_InputConfig(int player);
 void su_InputConfigCamera(int player);
 void su_InputConfigGlobal();
+int su_TouchMode(); // value of ENABLE_TOUCH; 4: on-screen buttons (uTouch.cpp)
+
 bool su_HandleEvent(SDL_Event &e, bool delayed );	// handle event during gameplay
 void su_HandleDelayedEvents( );				// set menu state
 

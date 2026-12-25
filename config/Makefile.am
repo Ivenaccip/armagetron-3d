@@ -14,7 +14,7 @@ nobase_config_DATA=default.cfg master.srv settings.cfg\
 	sdl1/keys_cursor.cfg   sdl1/keys_wasd.cfg  sdl1/keys_zqsd.cfg\
 	sdl1/keys_twohand.cfg  sdl1/keys_x.cfg sdl1/keys_cursor_single.cfg\
 	sdl2/default.cfg\
-	sdl2/keys_cursor.cfg   sdl2/keys_wasd.cfg\
+	sdl2/keys_cursor.cfg   sdl2/keys_touch.cfg   sdl2/keys_wasd.cfg\
 	sdl2/keys_twohand.cfg  sdl2/keys_x.cfg sdl2/keys_cursor_single.cfg\
 	zonestyle_vertical.cfg zonestyle_flat.cfg zonestyle_combined.cfg\
     examples/breakfast_in_hell.cfg examples/single_use_turbo.cfg\

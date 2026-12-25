@@ -285,6 +285,9 @@ void sg_StartupPlayerMenu()
     {
         std::ostringstream fullName;
 #if SDL_VERSION_ATLEAST(2,0,0)
+        // the on-screen buttons need their own keys; the layouts give some of them to player 2
+        if ( su_TouchMode() == 4 )
+            keyboardTemplate = "keys_touch.cfg";
         fullName << "sdl2/";
 #else
         fullName << "sdl1/";

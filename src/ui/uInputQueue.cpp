@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include  "tRecorder.h"
 
 #include  "uMenu.h"
+#include  "uTouch.h"
 
 static su_TimerCallback *timer=NULL;
 
@@ -325,6 +326,13 @@ bool su_GetSDLInput(SDL_Event &tEvent,REAL &time){
             ret=
 #ifndef DEDICATED
                 SDL_PollEvent(&tEvent);
+#if SDL_VERSION_ATLEAST(2,0,0)
+            // on-screen buttons: fingers turn into keys, the rest of the finger events is skipped
+            while ( ret && !su_TouchTranslate( tEvent ) )
+            {
+                ret = SDL_PollEvent(&tEvent);
+            }
+#endif
 #else
                 false;
 #endif

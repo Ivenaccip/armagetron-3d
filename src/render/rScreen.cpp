@@ -31,7 +31,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
     #include <string>
     #include "rTexture.h"
-    #include "rScreen.h"
+    #ifdef __ANDROID__
+#include <gl4esinit.h>
+#endif
+#include "rScreen.h"
     #include "rSysdep.h"
     #include "rConsole.h"
     #include "rViewport.h"
@@ -504,9 +507,36 @@ static void sr_SetGLAttributes( int rDepth, int gDepth, int bDepth, int zDepth )
     if(zDepth > 24)
         zDepth = 24;
 #endif
+#ifdef __ANDROID__
+    if(zDepth > 24)
+        zDepth = 24;
+    // gl4es translates the OpenGL calls of the game to OpenGL ES 2
+    SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES );
+    SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 2 );
+    SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 0 );
+#endif
     SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, zDepth );
     SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
 }
+
+#ifdef __ANDROID__
+static void sr_GL4ESSize( int * width, int * height )
+{
+    SDL_GL_GetDrawableSize( sr_screen, width, height );
+}
+
+// to be called with a current context, before the first OpenGL call
+static void sr_InitGL4ES()
+{
+    static bool initialized = false;
+    if ( initialized )
+        return;
+    initialized = true;
+    set_getprocaddress( SDL_GL_GetProcAddress );
+    set_getmainfbsize( sr_GL4ESSize );
+    initialize_gl4es();
+}
+#endif
 
 // to be called after screen initialization
 static void sr_CompleteGLAttributes()
@@ -971,6 +1001,9 @@ static bool lowlevel_sr_InitDisplay(){
             std::cerr << lastError << '\n';
             return false;
         }
+#ifdef __ANDROID__
+        sr_InitGL4ES();
+#endif
 
         sr_CompleteGLAttributes();
     }

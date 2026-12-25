@@ -197,7 +197,7 @@ libtron_a_SOURCES +=\
 	tron/gWinZone.h            tron/gWinZone.cpp
 endif
 
-libui_a_SOURCES=ui/uInput.cpp ui/uInput.h ui/uInputQueue.cpp ui/uInputQueue.h ui/uMenu.cpp ui/uMenu.h
+libui_a_SOURCES=ui/uInput.cpp ui/uInput.h ui/uInputQueue.cpp ui/uInputQueue.h ui/uTouch.cpp ui/uTouch.h ui/uMenu.cpp ui/uMenu.h
 
 if OS_X_TOOLKIT
 if !BUILDDEDICATED
