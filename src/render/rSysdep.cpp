@@ -57,7 +57,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 //#define PNG_SCREENSHOT
 //#else
 //#if !SDL_VERSION_ATLEAST(2, 0, 0)
+#ifndef __ANDROID__
 #define PNG_SCREENSHOT
+#else
+// no libpng there, SDL_image writes the file
+#include <SDL_image.h>
+#endif
 //#endif
 //#endif
 
@@ -314,6 +319,10 @@ static void make_screenshot(){
 #ifdef PNG_SCREENSHOT
             if (png_screenshot)
                 SDL_SavePNG(image, tDirectories::Screenshot().GetWritePath( fileName ));
+            else
+#elif defined(__ANDROID__)
+            if (png_screenshot)
+                IMG_SavePNG(temp, tDirectories::Screenshot().GetWritePath( fileName ));
             else
 #endif
                 SDL_SaveBMP(temp, tDirectories::Screenshot().GetWritePath( fileName ) );

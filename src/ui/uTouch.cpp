@@ -171,6 +171,15 @@ bool su_TouchTranslate( SDL_Event & event )
 
     switch ( event.type )
     {
+    // the back button of the phone
+    case SDL_KEYDOWN:
+    case SDL_KEYUP:
+        if ( event.key.keysym.sym == SDLK_AC_BACK )
+        {
+            event.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+            event.key.keysym.sym = SDLK_ESCAPE;
+        }
+        return true;
     case SDL_FINGERDOWN:
     {
         float const x = event.tfinger.x * Aspect(), y = event.tfinger.y;

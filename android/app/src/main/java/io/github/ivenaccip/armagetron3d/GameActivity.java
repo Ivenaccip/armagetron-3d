@@ -31,6 +31,13 @@ public class GameActivity extends SDLActivity {
         super.onCreate(state);
     }
 
+    // The game keeps state in global variables; the next start needs a new process.
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     // The game opens its data with fopen, which cannot read inside the APK, so
     // the assets are copied out, once per installed version. The player's own
     // settings are in another folder and stay as they are.

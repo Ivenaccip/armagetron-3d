@@ -32,7 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #   ifdef MACOSX_XCODE
 #       include "uOSXPaste.h"
 #       include <CoreFoundation/CoreFoundation.h>
-#   elif !defined(MACOSX)
+#   elif !defined(MACOSX) && !defined(__ANDROID__)
 #       include "scrap.h"
 #   endif
 #endif
@@ -1035,6 +1035,12 @@ bool uMenuItemString::Event(SDL_Event &e){
                 ret = false;
             }
         }
+#elif defined(__ANDROID__)
+        else if (c.sym == SDLK_v && mod & KMOD_CTRL) {
+            char * text = SDL_GetClipboardText();
+            ret = text && *text && Insert(tString(text));
+            SDL_free(text);
+        }
 #elif !defined(MACOSX)
         else if (c.sym == SDLK_v && mod & KMOD_CTRL) {
             char *scrap = 0;
@@ -1095,8 +1101,17 @@ bool uMenuItemString::Event(SDL_Event &e){
 #endif
 }
 
+#ifdef __ANDROID__
+void uMenuItemString::Enter() {
+    if( SDL_IsScreenKeyboardShown(sr_screen) )
+        SDL_StopTextInput();
+    else
+        SDL_StartTextInput();
+}
+#endif
+
 void uMenuItemString::Select() {
-#ifndef DEDICATED
+#if !defined(DEDICATED) && !defined(__ANDROID__) // the keyboard would cover the buttons
 #if SDL_VERSION_ATLEAST(2,0,0)
     SDL_StartTextInput();
 #endif

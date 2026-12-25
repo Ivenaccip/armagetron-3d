@@ -570,7 +570,9 @@ int SDL_EnableUNICODE(int enable) {
     switch (enable) {
     case 1:
         SDL_enabled_UNICODE = 1;
+#ifndef __ANDROID__ // it opens the on-screen keyboard there; uMenuItemString does so when needed
         SDL_StartTextInput();
+#endif
         break;
     case 0:
         SDL_enabled_UNICODE = 0;

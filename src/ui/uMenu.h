@@ -541,6 +541,9 @@ public:
 
     void Select();
     void Deselect();
+#ifdef __ANDROID__
+    virtual void Enter(); //!< opens or closes the on-screen keyboard
+#endif
 
     //! inserts an entire string at the current cursor
     bool Insert(tString const &insertion);

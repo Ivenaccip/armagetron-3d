@@ -540,6 +540,25 @@ int filter(const SDL_Event *tEvent){
             return false;
         }
 
+#ifdef __ANDROID__
+        // the system may kill the app in the background without further notice
+        if (tEvent->type==SDL_APP_WILLENTERBACKGROUND)
+            st_SaveConfig();
+        // back from the background: open the menu, which pauses the game
+        if (tEvent->type==SDL_APP_DIDENTERFOREGROUND && !uMenu::MenuActive())
+        {
+            SDL_Event key = {};
+            key.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+            key.key.keysym.sym = SDLK_ESCAPE;
+            key.type = SDL_KEYDOWN;
+            key.key.state = SDL_PRESSED;
+            SDL_PushEvent(&key);
+            key.type = SDL_KEYUP;
+            key.key.state = SDL_RELEASED;
+            SDL_PushEvent(&key);
+        }
+#endif
+
         if(tEvent->type==SDL_MOUSEMOTION)
             if(tEvent->motion.x==sr_screenWidth/2 && tEvent->motion.y==sr_screenHeight/2)
                 return 0;
@@ -788,6 +807,10 @@ int main(int argc,char **argv){
 #ifdef DEBUG
         flags |= SDL_INIT_NOPARACHUTE;
 #endif // DEBUG
+#ifdef __ANDROID__
+        SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // uTouch.cpp handles it
+        SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
+#endif
         if (SDL_Init(flags) < 0) {
             tERR_ERROR("Couldn't initialize SDL: " << SDL_GetError());
         }
