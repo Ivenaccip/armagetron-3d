@@ -20,6 +20,10 @@ opt(SDL_SHARED ON)
 opt(SDL_STATIC OFF)
 opt(SDL_TEST OFF)
 add_subdirectory(${DEPS}/SDL2 sdl2 EXCLUDE_FROM_ALL)
+# static builds of SDL2_image and SDL2_mixer ask for the static SDL2; Java needs the shared one
+add_library(SDL2_shared_alias INTERFACE)
+target_link_libraries(SDL2_shared_alias INTERFACE SDL2::SDL2)
+add_library(SDL2::SDL2-static ALIAS SDL2_shared_alias)
 
 opt(SDL2IMAGE_SAMPLES OFF)
 opt(SDL2IMAGE_INSTALL OFF)
