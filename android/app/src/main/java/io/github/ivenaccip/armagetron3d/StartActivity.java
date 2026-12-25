@@ -109,7 +109,7 @@ public class StartActivity extends Activity {
                 s.append(" reason ").append(info.getReason()).append(" status ").append(info.getStatus());
                 s.append(' ').append(info.getDescription()).append('\n');
                 try (InputStream trace = info.getTraceInputStream()) {
-                    if (trace != null) s.append(tail(printable(read(trace)), 12000)).append('\n');
+                    if (trace != null) s.append(head(printable(read(trace)), 6000)).append('\n');
                 } catch (IOException e) { s.append(e).append('\n'); }
             }
         }
@@ -133,7 +133,7 @@ public class StartActivity extends Activity {
         return out.toByteArray();
     }
 
-    // native crash traces are binary, but their texts say enough
+    // native crash traces are binary, but their texts say enough; the call stack comes first
     private static String printable(byte[] bytes) {
         StringBuilder all = new StringBuilder(), word = new StringBuilder();
         for (int i = 0; i <= bytes.length; ++i) {
@@ -143,6 +143,10 @@ public class StartActivity extends Activity {
             word.setLength(0);
         }
         return all.toString();
+    }
+
+    private static String head(String s, int length) {
+        return s.length() <= length ? s : s.substring(0, length);
     }
 
     private static String tail(String s, int length) {

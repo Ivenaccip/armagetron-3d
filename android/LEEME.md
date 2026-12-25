@@ -75,8 +75,11 @@ emulador:
 
 Sin probar todavía:
 
-- Un celular de verdad: rendimiento, sonido, varios dedos a la vez. En un Samsung, la 0.2 se quedó
-  en negro; la causa no está confirmada.
+- Un celular de verdad: rendimiento, sonido, varios dedos a la vez.
+
+Resuelto en la 0.4: en un Galaxy A54 (Mali, Android 16) el juego se cerraba al arrancar. El chip admite texturas
+de 16383, FTGL hacía la de las letras de ese ancho y el driver leía fuera de la memoria. `ftgl_fix.h` la limita a
+4096. Reproducido y corregido en PC con ese límite; falta confirmarlo en el celular.
 
 Detalles por pulir:
 
