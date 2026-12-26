@@ -30,7 +30,7 @@ tString su_TouchKeyName( int scancode );
 //! what the B button does in a round: the name on it and its color
 void su_TouchPower( char const * label, float red, float green, float blue );
 
-//! how far the thumb has to move to turn (TOUCH_TURN), for the menu
+//! how far the thumb has to move to turn (TOUCH_TURN_DISTANCE), for the menu
 REAL & su_TouchTurn();
 
 //! narrows a range of x coordinates at the bottom of a menu to what the controls leave free

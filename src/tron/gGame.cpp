@@ -733,9 +733,9 @@ void gGameSettings::Menu()
          "$game_menu_touchturn_text",
          "$game_menu_touchturn_help",
          su_TouchTurn()) );
-        touchturnconf->NewChoice( "$game_menu_touchturn_short_text", "$game_menu_touchturn_short_help", .5f );
-        touchturnconf->NewChoice( "$game_menu_touchturn_medium_text", "$game_menu_touchturn_medium_help", .7f );
-        touchturnconf->NewChoice( "$game_menu_touchturn_long_text", "$game_menu_touchturn_long_help", .9f );
+        touchturnconf->NewChoice( "$game_menu_touchturn_short_text", "$game_menu_touchturn_short_help", .35f );
+        touchturnconf->NewChoice( "$game_menu_touchturn_medium_text", "$game_menu_touchturn_medium_help", .5f );
+        touchturnconf->NewChoice( "$game_menu_touchturn_long_text", "$game_menu_touchturn_long_help", .7f );
     }
 #endif
 

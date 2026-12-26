@@ -29,8 +29,12 @@ static float su_touchAlpha = .35f;
 static tSettingItem< float > su_touchAlphaConf( "TOUCH_ALPHA", su_touchAlpha );
 
 // how far the thumb has to move from where it came down to turn, in radii of the circle pad
-static REAL su_touchTurn = .7f;
-static tConfItem< REAL > su_touchTurnConf( "TOUCH_TURN", su_touchTurn );
+static REAL su_touchTurn = .5f;
+static tConfItem< REAL > su_touchTurnConf( "TOUCH_TURN_DISTANCE", su_touchTurn );
+
+// its name up to version 0.9: phones have the old, longer distance saved under it
+static REAL su_touchTurnOld = .7f;
+static tSettingItem< REAL > su_touchTurnOldConf( "TOUCH_TURN", su_touchTurnOld );
 
 REAL & su_TouchTurn()
 {
@@ -112,6 +116,12 @@ unsigned PadKeysAt( float x, float y, unsigned held, bool menu )
     return ax > ( ( held & sideways ) ? su_touchTurn * .5f : su_touchTurn ) ? sideways : 0;
 }
 
+// how far from its middle the pad can be pushed
+float PadReach( bool menu )
+{
+    return menu ? 1 : su_touchTurn * 1.2f;
+}
+
 // What each finger holds: a button, or the pad. The release goes to the same keys, even
 // if the finger moved or a menu opened in between.
 struct Finger
@@ -119,7 +129,7 @@ struct Finger
     Button const * button;  // null: the pad
     bool menu;              // pad: used in a menu
     float originX, originY; // pad: where its middle is for this finger
-    float x, y;             // pad: position, length up to 1
+    float x, y;             // pad: position, length up to PadReach
     unsigned keys;          // pad: keys held down
 };
 std::map< SDL_FingerID, Finger > held;
@@ -162,10 +172,12 @@ void MovePad( Finger & finger, float x, float y, Uint32 timestamp )
 {
     finger.x = ( x - finger.originX ) / padR;
     finger.y = finger.menu ? ( y - finger.originY ) / padR : 0;
-    float const length = sqrtf( finger.x * finger.x + finger.y * finger.y );
+    // the middle follows a finger that goes further than it has to, so the way back is always
+    // short: in a round, turns come fast after each other
+    float const reach = PadReach( finger.menu );
+    float const length = sqrtf( finger.x * finger.x + finger.y * finger.y ) / reach;
     if ( length > 1 )
     {
-        // the middle follows a finger that leaves the pad, so the way back is always short
         finger.x /= length;
         finger.y /= length;
         finger.originX = x - finger.x * padR;
@@ -287,8 +299,8 @@ void RenderTouch()
         if ( !finger.second.button )
         {
             padPressed = true;
-            knobX = finger.second.x;
-            knobY = finger.second.y;
+            knobX = finger.second.x / PadReach( finger.second.menu );
+            knobY = finger.second.y / PadReach( finger.second.menu );
         }
 
     glDisable( GL_TEXTURE_2D );

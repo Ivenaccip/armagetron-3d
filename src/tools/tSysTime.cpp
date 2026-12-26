@@ -242,7 +242,9 @@ void usleep(int x)
 #else
 
 // if possible, use clock_gettime()
-#if HAVE_LIBRT && HAVE_TIME_H
+// Android has it in libc. gettimeofday() is not good enough there: if one frame takes over ten
+// seconds, tAdvanceFrame() and tRealSysTimeFloat() take turns to undo it, and time stands still.
+#if ( HAVE_LIBRT && HAVE_TIME_H ) || defined( __ANDROID__ )
 #ifdef CLOCK_MONOTONIC
 #define USE_CLOCK_GETTIME
 // for testing, z-man on Lucid doesn't have _RAW defined yet
