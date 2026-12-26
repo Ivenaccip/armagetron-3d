@@ -1628,8 +1628,6 @@ input_cycle_boost_help		hold to go faster; burns nitro very quickly
 input_cycle_boost_tooltip		Hold \1 to burn nitro for speed.
 cycle_boost_cost_3d_help		3D: nitro per second that speeding up burns (0: off)
 cycle_boost_max_3d_help		3D: top speed while speeding up, times the normal one
-assist_rubber_3d_help		3D: help in local games: meters of extra rubber for the player
-assist_time_3d_help		3D: seconds that extra rubber holds at a wall
 assist_slip_3d_help		3D: help in local games: meters a cycle slips sideways to get past a wall (0: off)
 units_3d_help		3D: units to hire riders with
 sp_pace_3d_help		3D: 1 if the slower pace was set

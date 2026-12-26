@@ -3005,25 +3005,12 @@ void gCycleMovement::InitAfterCreation( void )
 // version feature indicating that proper scaling of the base acceleration with the speed multiplier is used
 static nVersionFeature sg_correctAccelerationScaling( 8 );
 
-// 3D fork: help for the player in local games: this much more rubber, in meters
-static REAL sg_assistRubber3D = 1.2;
-static tSettingItem< REAL > sg_assistRubber3DConf( "ASSIST_RUBBER_3D", sg_assistRubber3D );
-static REAL sg_assistTime3D = .3; // for so many seconds
-static tSettingItem< REAL > sg_assistTime3DConf( "ASSIST_TIME_3D", sg_assistTime3D );
-
-static REAL sg_AssistRubber3D( ePlayerNetID const * player )
-{
-    return player && sn_GetNetState() == nSTANDALONE && player->IsHuman() ? sg_assistRubber3D : 0;
-}
-
 // calculate essential rubber values
 void sg_RubberValues( ePlayerNetID const * player, REAL speed, REAL & max, REAL & effectiveness )
 {
     // base values
     max=sg_rubberCycle;
     effectiveness=1;
-
-    max += sg_AssistRubber3D( player );
 
     // make rubber more effective for high ping players
     if ( player )
@@ -4243,24 +4230,6 @@ bool gCycleMovement::TimestepCore( REAL currentTime, bool calculateAcceleration 
         rubber = rubber_granted + 10;
     }
     rubberUsage = 0;
-
-    // 3D fork: the extra rubber is time for a late turn, not a place to stay
-    if ( sg_AssistRubber3D( player ) > 0 && rubber > sg_rubberCycle )
-    {
-        if ( assistSince3d_ < 0 )
-        {
-            assistSince3d_ = lastTime;
-        }
-        if ( currentTime > assistSince3d_ + sg_assistTime3D )
-        {
-            rubber = rubber_granted + 1;
-            assistSince3d_ = -1;
-        }
-    }
-    else
-    {
-        assistSince3d_ = -1;
-    }
 
     // decide over kill
     bool rubberUsedUp = false;

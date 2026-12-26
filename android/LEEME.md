@@ -81,10 +81,7 @@ Probado en PC; en Android todavía no.
 
 ## Ayuda al jugador
 
-Solo en juegos locales y solo para la persona, no para los bots:
-
-- contra un muro la moto aguanta 0.3 s más (`ASSIST_TIME_3D`, `ASSIST_RUBBER_3D`) para girar tarde;
-- si al chocar hay paso libre a 1.6 m o menos (`ASSIST_SLIP_3D`), se inclina, se hace a un lado y pasa: "¡Por un pelo!".
+Solo en juegos locales y solo para la persona, no para los bots: si al chocar hay paso libre a 1.6 m o menos (`ASSIST_SLIP_3D`), se inclina, se hace a un lado y pasa: "¡Por un pelo!".
 
 El ritmo de fábrica es −0.5 (`SP_SPEED_FACTOR`); se pone una sola vez (`SP_PACE_3D`) y se puede cambiar en el menú.
 

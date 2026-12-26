@@ -1010,8 +1010,6 @@ input_cycle_boost_help        Mantén presionado para ir más rápido; gasta nitro 
 input_cycle_boost_tooltip     Mantén \1 para acelerar con nitro.
 cycle_boost_cost_3d_help      3D: nitro por segundo que gasta acelerar (0: no se puede)
 cycle_boost_max_3d_help       3D: velocidad máxima al acelerar, en veces la normal
-assist_rubber_3d_help         3D: ayuda en juegos locales: metros de goma extra para el jugador
-assist_time_3d_help           3D: segundos que aguanta esa goma extra contra un muro
 assist_slip_3d_help           3D: ayuda en juegos locales: metros que la moto se hace a un lado para librar un muro (0: no)
 units_3d_help                 3D: unidades para contratar motociclistas
 sp_pace_3d_help               3D: 1 si ya se puso el ritmo lento
