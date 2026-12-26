@@ -23,8 +23,9 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 - `src/ui/uTouch.cpp`: controles en pantalla (`ENABLE_TOUCH 4`), al estilo de una Nintendo 3DS. Convierte los
   dedos en teclas. En partida: círculo a los lados para girar (un empuje, un giro; hay que regresar
   la mitad para el siguiente). Cuenta lo que se mueve el dedo desde donde se apoya (`TOUCH_TURN_DISTANCE`, en
-  el menú "Distancia para girar"), y el centro sigue al dedo si se pasa, para que el regreso sea corto, A derrapa y B usa el poder del bando. No hay freno por ahora: con el círculo hacia atrás uno se
-  confundía. En los menús el círculo mueve la selección, A acepta y B vuelve. No hay botón de cámara: la automática (`CAMERA_AUTO_3D`) ya se encarga.
+  el menú "Distancia para girar"), y el centro sigue al dedo si se pasa, para que el regreso sea corto, A frena y B usa el poder del bando.
+  Círculo arriba: más velocidad mientras se sostenga; gasta la barra de nitro en unos dos segundos (`CYCLE_BOOST_COST_3D`),
+  la misma que usan los poderes. Se puede girar al mismo tiempo. En los menús el círculo mueve la selección, A acepta y B vuelve. No hay botón de cámara: la automática (`CAMERA_AUTO_3D`) ya se encarga.
 - `config/sdl2/keys_touch.cfg`: esas teclas. El primer arranque las carga en lugar de `keys_cursor.cfg`,
   que da Espacio (salto) al freno del jugador 2.
 - `android/autoexec.cfg`: configuración del celular.
@@ -68,8 +69,24 @@ rondas ganadas:
 - después de cada duelo ataca otro bando. Si es a ti, hay que defenderse: al ganar te quedas con la zona de donde vino;
 - salir del duelo por el menú no cambia nada.
 
+Cada punto que ganas en un juego local es una unidad (`UNITS_3D`), también si lo gana tu equipo. Se ven arriba, en
+lugar de "Tú / Mejor". En el mapa sirven para contratar hasta 3 motociclistas por zona tuya (20, 30 y 40 unidades):
+
+- defienden contigo esa zona, y van contigo cuando retas desde ahí (sale la zona vecina con más gente);
+- los rivales tienen de 1 a 4 por zona y suman más con la guerra; el panel dice "Van 2 contra 3";
+- si chocas, los tuyos terminan la ronda, en cámara rápida; al perder una zona se van los que estaban ahí.
+
 La guerra se guarda sola (`CITY_3D`). `CITY_TERRAIN_3D 0` a `4` arma siempre un terreno, para pruebas.
 Probado en PC; en Android todavía no.
+
+## Ayuda al jugador
+
+Solo en juegos locales y solo para la persona, no para los bots:
+
+- contra un muro la moto aguanta 0.3 s más (`ASSIST_TIME_3D`, `ASSIST_RUBBER_3D`) para girar tarde;
+- si al chocar hay paso libre a 1.6 m o menos (`ASSIST_SLIP_3D`), se inclina, se hace a un lado y pasa: "¡Por un pelo!".
+
+El ritmo de fábrica es −0.5 (`SP_SPEED_FACTOR`); se pone una sola vez (`SP_PACE_3D`) y se puede cambiar en el menú.
 
 ## Probar en un emulador
 
@@ -106,7 +123,7 @@ emulador:
 - salir a la pantalla de inicio y volver: los gráficos se conservan, el reloj se detiene y el menú sale
   abierto;
 - controles de círculo, A y B: menús, giro y poderes. Dos dedos a la vez (A y
-  círculo para derrapar) solo se comprobaron con dedos simulados en PC: el emulador admite uno;
+  círculo para frenar y girar) solo se comprobaron con dedos simulados en PC: el emulador admite uno;
 - elegir bando, el muro y el aro (el salto y la bola se probaron en PC con la misma pantalla);
 - salir del juego por el menú y volver a abrirlo;
 - pantalla vertical de fábrica: el juego queda en horizontal, también si se interrumpe a media carga;

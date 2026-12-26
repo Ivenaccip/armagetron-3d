@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // define if camera should log its state at every timestep
 // #define CAMERA_LOGGING
 
+#include <map>
 #include "rSDL.h"
 #include "rGL.h"
 
@@ -1050,6 +1051,9 @@ public:
         }
     };
 
+    std::map< std::pair< eWall const *, int >, int > seen_; //!< walls and directions looked at, and the recursion left there
+    int steps_ = 0;                                          //!< how many of them
+
     //! looks around the given wall (push the camera so that the ray
     //! from the camera to the object passes beside the wall )
     //! @param w          the wall
@@ -1064,10 +1068,17 @@ public:
         if ( recursion < 0 || hardRecursion < 0 )
             return;
 
-        static int count = 0;
-        count ++;
-        if ( count == 35390 )
-            st_Breakpoint();
+        // 3D fork: in a tangle of walls, countless ways lead to the same wall. Without this,
+        // the game stood still in tight corners
+        auto const seen = seen_.insert( { { w, direction }, recursion } );
+        if ( !seen.second )
+        {
+            if ( seen.first->second >= recursion )
+                return;
+            seen.first->second = recursion;
+        }
+        if ( ++steps_ > 2000 )
+            return;
 
         // tell the wall that it is blocking the sight (if requested)
         if ( lowerWall_ )
@@ -1188,6 +1199,8 @@ public:
 
         // try to look around the edge to the right and left instead
         int recursion = lowerWall_? 0 : 2;
+        seen_.clear();
+        steps_ = 0;
         LookAround( w, 0, correction, heightLimit, recursion, 1000 );
         LookAround( w, 1, correction, heightLimit, recursion, 1000 );
 

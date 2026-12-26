@@ -351,6 +351,7 @@ public:
     eCoord Direction() const override;
 
     void RightBeforeDeath( int numTries ) override;
+    bool Rescue3D() override;       //!< 3D fork: slips past the end of a wall or the corner of a building
 
     // 3D fork: vertical movement
     REAL Z3D() const { return z3d_; }                     //!< current height of the cycle base
@@ -358,6 +359,8 @@ public:
     bool Jump3D();                                         //!< start a jump if allowed; returns true on success
     static uActionPlayer s_jump;                           //!< jump action
     static uActionPlayer s_drift;                          //!< drift action (3D fork)
+    static uActionPlayer s_boost;                          //!< speed for nitro, while it is held (3D fork)
+    bool Boosting3D() const { return boosting3d_; }        //!< true while nitro burns for speed
     bool Drifting3D() const { return drifting3d_; }        //!< true while cutting a corner diagonally
     REAL Nitro3D( REAL time ) const;                       //!< jump nitro available at the given time
     REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
@@ -428,6 +431,13 @@ private:
     REAL nitroTime3d_ = 0;          //!< time nitro3d_ was valid
     REAL growStart3d_ = -1E+20;     //!< when the walls start to grow
     REAL growEnd3d_ = -1E+20;       //!< and when they are back to normal
+    bool boosting3d_ = false;       //!< burning nitro for speed
+    REAL boostTime3d_ = -1E+20;     //!< until when the nitro for that is paid
+    REAL KeyBoost3D() const;        //!< acceleration from it, and the way back to normal speed after it
+    void BurnNitro3D();             //!< pays for it
+    REAL slipTime3d_ = -1E+20;      //!< when the cycle last slipped past a wall (see Rescue3D)
+    int  slipSide3d_ = 0;           //!< to which side: 1 left, -1 right
+    REAL Lean3D() const;            //!< degrees the cycle leans to the left after that
     bool jumpHeld3d_ = false;       //!< the jump key is held down (aiming)
     bool jumpFlight3d_ = false;     //!< flying because of a jump (not a fall)
     bool driftHeld3d_ = false;      //!< the drift key is held down

@@ -61,7 +61,7 @@ struct Button
 // and the team score is right below it.
 Button gameButtons[] =
 {
-    {  1, .17f, .65f, .115f, .18f, "A", "DERRAPE", .75f, .12f, .15f, SDL_SCANCODE_LCTRL,  SDLK_LCTRL },
+    {  1, .17f, .65f, .115f, .18f, "A", "FRENO",   .75f, .12f, .15f, SDL_SCANCODE_DOWN,   SDLK_DOWN },
     {  1, .43f, .82f, .115f, .18f, "B", "SALTO",   .80f, .62f, .08f, SDL_SCANCODE_SPACE,  SDLK_SPACE },
     { -1, .11f, .08f, 0,     .15f, "",  "MENU",    .10f, .25f, .45f, SDL_SCANCODE_ESCAPE, SDLK_ESCAPE },
 };
@@ -99,6 +99,8 @@ Layout CurrentLayout()
 float const padX = .28f, padY = .74f, padR = .19f, padKnob = .105f;
 float const padTouchX = .34f, padTouchY = .32f; // half the size of the area that reacts
 
+float const padUp = .55f; // how far the thumb has to move up for more speed
+
 enum { PAD_LEFT = 1, PAD_RIGHT = 2, PAD_UP = 4, PAD_DOWN = 8 };
 struct PadKey { unsigned bit; SDL_Scancode scancode; SDL_Keycode key; char const * name; };
 PadKey const padKeys[] =
@@ -126,9 +128,16 @@ unsigned PadKeysAt( float x, float y, unsigned held, bool menu )
         return across ? sideways : along;
     }
 
-    // only left and right in a round
-    return ax > ( ( held & sideways ) ? su_touchTurn * .5f : su_touchTurn ) ? sideways : 0;
+    // in a round: left and right turn; up burns nitro as long as it is held, also in turns. It
+    // has to be clearly up, so a thumb that swings sideways does not start it
+    unsigned keys = ax > ( ( held & sideways ) ? su_touchTurn * .5f : su_touchTurn ) ? sideways : 0;
+    if ( y < ( ( held & PAD_UP ) ? -padUp * .5f : -padUp ) && ( ( held & PAD_UP ) || ay > ax * 1.3f ) )
+        keys |= PAD_UP;
+    return keys;
 }
+
+// how far up, and down, the pad can be pushed in a round
+float const padUpReach = padUp * 1.3f, padDownReach = .1f;
 
 // how far from its middle the pad can be pushed
 float PadReach( bool menu )
@@ -199,9 +208,23 @@ void SetPadKeys( Finger & finger, unsigned keys, Uint32 timestamp )
 void MovePad( Finger & finger, float x, float y, Uint32 timestamp )
 {
     finger.x = ( x - finger.originX ) / padR;
-    finger.y = finger.menu ? ( y - finger.originY ) / padR : 0;
+    finger.y = ( y - finger.originY ) / padR;
     // the middle follows a finger that goes further than it has to, so the way back is always
     // short: in a round, turns come fast after each other
+    if ( !finger.menu )
+    {
+        // both ways on their own, or going up would pull the turns along
+        float const side = PadReach( false );
+        float const inX = fminf( side, fmaxf( -side, finger.x ) ), inY = fminf( padDownReach, fmaxf( -padUpReach, finger.y ) );
+        if ( inX != finger.x )
+            finger.originX = x - inX * padR;
+        if ( inY != finger.y )
+            finger.originY = y - inY * padR;
+        finger.x = inX;
+        finger.y = inY;
+        SetPadKeys( finger, PadKeysAt( finger.x, finger.y, finger.keys, false ), timestamp );
+        return;
+    }
     float const reach = PadReach( finger.menu );
     float const length = sqrtf( finger.x * finger.x + finger.y * finger.y ) / reach;
     if ( length > 1 )
@@ -209,8 +232,7 @@ void MovePad( Finger & finger, float x, float y, Uint32 timestamp )
         finger.x /= length;
         finger.y /= length;
         finger.originX = x - finger.x * padR;
-        if ( finger.menu )
-            finger.originY = y - finger.y * padR;
+        finger.originY = y - finger.y * padR;
     }
     SetPadKeys( finger, PadKeysAt( finger.x, finger.y, finger.keys, finger.menu ), timestamp );
 }
@@ -341,7 +363,7 @@ void RenderTouch()
         {
             padPressed = true;
             knobX = finger.second.x / PadReach( finger.second.menu );
-            knobY = finger.second.y / PadReach( finger.second.menu );
+            knobY = finger.second.y / ( finger.second.menu ? 1 : padUpReach );
         }
 
     if ( !Tapping() )

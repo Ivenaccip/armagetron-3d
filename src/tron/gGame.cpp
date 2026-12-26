@@ -1090,7 +1090,7 @@ void sg_copySettings()
         eTeam::maxTeams       = 2;
         eTeam::minPlayers     = 1;
         eTeam::maxPlayers     = eTeam::maxPlayers < 8 ? 8 : eTeam::maxPlayers;
-        eTeam::maxImbalance   = 1;
+        eTeam::maxImbalance   = gCity3D::InDuel() ? 16 : 1;
         eTeam::balanceWithAIs = true;
     }
 
@@ -1204,7 +1204,7 @@ void init_game_objects(eGrid *grid){
         // 3D fork, blue against red: no separate team of bots (it would be a third team);
         // the bots go into the two teams instead, evenly: you and your bots against theirs
         int freeAIs = sg_currentSettings->numAIs;
-        gAITeam::teamSize3D = 0;
+        gAITeam::teamSize3D = gAITeam::rivalSize3D = 0;
         if ( sg_currentSettings->twoTeams )
         {
             int humans = 0;
@@ -1216,6 +1216,12 @@ void init_game_objects(eGrid *grid){
                 }
             }
             gAITeam::teamSize3D = std::max( 1, ( humans + freeAIs + 1 ) / 2 );
+            if ( gCity3D::InDuel() )
+            {
+                // as many as are in the zones
+                gAITeam::teamSize3D = gCity3D::Riders( 0 );
+                gAITeam::rivalSize3D = gCity3D::Riders( 1 );
+            }
             freeAIs = 0;
         }
         gAIPlayer::SetNumberOfAIs(freeAIs,
@@ -1683,6 +1689,7 @@ void sg_SinglePlayerGame(){
 
     sr_SetWindowTitle(tOutput("$window_title_local"));
     own_game( nSTANDALONE );
+    st_SaveConfig(); // the units earned
     sr_SetWindowTitle(tOutput("$window_title_menu"));
 }
 
@@ -1698,7 +1705,8 @@ void sg_CityDuel()
     duel.minPlayers = 0;
     duel.autoNum = false;
     duel.gameType = gDUEL;
-    duel.finishType = gFINISH_IMMEDIATELY;
+    // when the player crashes, their riders finish the round, faster
+    duel.finishType = gFINISH_SPEEDUP;
     duel.twoTeams = true;
     duel.arena3D = 0;
     duel.sizeFactor = gCity3D::SizeFactor();
@@ -1732,6 +1740,19 @@ void sg_CityDuel()
     singlePlayer.AI_IQ = duel.AI_IQ;
     sg_duelSettings = 0;
     sg_currentSettings = &singlePlayer;
+}
+
+// once: the pace that suits thumbs, half a step slower. Players can still change it
+static int sg_pace3D = 0;
+static tConfItem< int > sg_pace3DConf( "SP_PACE_3D", sg_pace3D );
+
+void sg_SetPace3D()
+{
+    if ( gSide3D::Enabled() && sg_pace3D < 1 )
+    {
+        sg_pace3D = 1;
+        singlePlayer.speedFactor = REAL( -.5 );
+    }
 }
 
 static void sg_CityMenu()
@@ -4566,8 +4587,10 @@ void gGame::Analysis(REAL time){
         if ( !winner && !absolute_winner && sg_currentSettings->finishType==gFINISH_SPEEDUP && se_mainGameTimer)
         {
             se_mainGameTimer->speed*=1.41;
-            if (se_mainGameTimer->speed>16)
-                se_mainGameTimer->speed=16;
+            // (3D fork: slower in duels, or both sides crash in the same frame too often)
+            REAL const fastest = gCity3D::InDuel() ? 5 : 16;
+            if (se_mainGameTimer->speed>fastest)
+                se_mainGameTimer->speed=fastest;
         }
 
     }

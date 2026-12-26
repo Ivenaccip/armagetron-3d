@@ -54,6 +54,8 @@ namespace
 {
     int const s_zones = 9;
     int const s_wins = 2;       // rounds to win a duel
+    int const s_hired = 3;      // most riders the player can have in a zone
+    int const s_rivals = 4;     // and most the others can have
     REAL const s_sizeFactor = -2.5;
 
     // zone 0 is in the south west, zone 2 in the south east
@@ -85,8 +87,36 @@ namespace
         gCityGen::Zone zone;
         int owner = gSide3D::None;  // of the zone
         int wins[2] = { 0, 0 };     // of the player and the rival
+        int riders[2] = { 1, 1 };
         bool Over() const { return wins[0] >= s_wins || wins[1] >= s_wins; }
     } sg_duel;
+
+    int sg_units = 20;
+    tConfItem< int > sg_unitsConf( "UNITS_3D", sg_units );
+
+    // a unit for every point; nobody has to pay for losing some
+    void Earn( eTeam const & team, int points )
+    {
+        if ( points > 0 && team.NumHumanPlayers() > 0 && gCity3D::Units() >= 0 )
+        {
+            sg_units += points;
+        }
+    }
+
+    struct EarnHook
+    {
+        EarnHook() { eTeam::scoreHook3D = &Earn; }
+    } sg_earnHook;
+}
+
+int gCity3D::Units()
+{
+    return gSide3D::Enabled() && gSide3D::InPlay() ? sg_units : -1;
+}
+
+int gCity3D::Riders( int team )
+{
+    return sg_duel.riders[ team ];
 }
 
 bool gCity3D::InDuel()
@@ -183,6 +213,7 @@ namespace
         unsigned int seed = 1;
         int side = gSide3D::Blue;
         int owners[ s_zones ];
+        int riders[ s_zones ];      // those hired by the player do not count the player
         int from = -1, to = -1;     // an attack on a zone of the player
 
         void Begin( int side_ )
@@ -191,6 +222,7 @@ namespace
             side = side_;
             seed = 1 + Random( 1000000 );
             std::copy( s_owners, s_owners + s_zones, owners );
+            NewRiders();
             from = to = -1;
             Save();
         }
@@ -201,18 +233,19 @@ namespace
             Save();
         }
 
-        // "seed,side,owners,from,to"; the owners are digits, 0: neutral
+        // "seed,side,owners,from,to,riders"; owners and riders are digits, owner 0: neutral
         void Save() const
         {
-            char text[64] = "-";
+            char text[80] = "-";
             if ( on )
             {
-                char digits[ s_zones + 1 ] = {};
+                char digits[ s_zones + 1 ] = {}, more[ s_zones + 1 ] = {};
                 for ( int i = 0; i < s_zones; ++i )
                 {
                     digits[i] = '1' + owners[i];
+                    more[i] = '0' + riders[i];
                 }
-                std::snprintf( text, sizeof( text ), "%u,%d,%s,%d,%d", seed, side, digits, from, to );
+                std::snprintf( text, sizeof( text ), "%u,%d,%s,%d,%d,%s", seed, side, digits, from, to, more );
             }
             sg_saved = text;
             st_SaveConfig();
@@ -221,8 +254,8 @@ namespace
         void Load()
         {
             on = false;
-            char digits[ s_zones + 1 ] = {};
-            if ( std::sscanf( sg_saved.c_str(), "%u,%d,%9[0-4],%d,%d", &seed, &side, digits, &from, &to ) != 5 ||
+            char digits[ s_zones + 1 ] = {}, more[ s_zones + 1 ] = {};
+            if ( std::sscanf( sg_saved.c_str(), "%u,%d,%9[0-4],%d,%d,%9[0-4]", &seed, &side, digits, &from, &to, more ) < 5 ||
                  std::string( digits ).size() != size_t( s_zones ) || side < 0 || side >= gSide3D::Count )
             {
                 return;
@@ -230,6 +263,12 @@ namespace
             for ( int i = 0; i < s_zones; ++i )
             {
                 owners[i] = digits[i] - '1';
+            }
+            // (wars from before there were riders have none saved)
+            NewRiders();
+            for ( int i = 0; std::string( more ).size() == size_t( s_zones ) && i < s_zones; ++i )
+            {
+                riders[i] = owners[i] == side ? std::min( s_hired, more[i] - '0' ) : std::max( 1, more[i] - '0' );
             }
             if ( from < 0 || to < 0 || from >= s_zones || to >= s_zones || owners[ to ] != side || owners[ from ] == side || owners[ from ] < 0 )
             {
@@ -247,14 +286,28 @@ namespace
         bool Won() const { return Count( side ) == s_zones; }
         bool Lost() const { return Count( side ) == 0; }
 
-        // a zone of the player next to it; -1: there is none
+        // the price of one more rider in a zone; -1: it is full
+        int Price( int zone ) const
+        {
+            return riders[ zone ] >= s_hired ? -1 : 20 + 10 * riders[ zone ];
+        }
+
+        // a zone changes hands, those who were there leave
+        void Take( int zone, int who )
+        {
+            owners[ zone ] = who;
+            riders[ zone ] = who == side ? 0 : 1;
+        }
+
+        // a zone of the player next to it, where challenges come from; -1: there is none
         int Base( int zone ) const
         {
             int best = -1;
             for ( int i = 0; i < s_zones; ++i )
             {
-                // the one that would be missed the least
-                if ( owners[i] == side && Neighbours( i, zone ) && ( best < 0 || Links( i ) < Links( best ) ) )
+                // the one with the most riders, or the one that would be missed the least
+                if ( owners[i] == side && Neighbours( i, zone ) &&
+                     ( best < 0 || riders[i] > riders[ best ] || ( riders[i] == riders[ best ] && Links( i ) < Links( best ) ) ) )
                 {
                     best = i;
                 }
@@ -287,6 +340,23 @@ namespace
             {
                 return;
             }
+            // everybody gets riders for the zones that need them the most
+            for ( int other: sides )
+            {
+                int weakest = -1;
+                for ( int i = 0; i < s_zones; ++i )
+                {
+                    if ( owners[i] == other && ( weakest < 0 || riders[i] < riders[ weakest ] ) )
+                    {
+                        weakest = i;
+                    }
+                }
+                if ( riders[ weakest ] < s_rivals && Random( 100 ) < 60 )
+                {
+                    ++riders[ weakest ];
+                }
+            }
+
             int const who = sides[ Random( sides.size() ) ];
             std::vector< std::pair< int, int > > borders;
             for ( int a = 0; a < s_zones; ++a )
@@ -309,9 +379,9 @@ namespace
                 to = border.second;
                 message << "$city3d_news_attack";
             }
-            else if ( Random( 100 ) < 55 )
+            else if ( Random( 100 ) < 50 + 15 * ( riders[ border.first ] - riders[ border.second ] ) )
             {
-                owners[ border.second ] = who;
+                Take( border.second, who );
                 message << "$city3d_news_took";
             }
             else
@@ -322,6 +392,14 @@ namespace
         }
 
     private:
+        void NewRiders()
+        {
+            for ( int i = 0; i < s_zones; ++i )
+            {
+                riders[i] = owners[i] == side ? 0 : owners[i] < 0 ? 2 : 1;
+            }
+        }
+
         int Links( int zone ) const
         {
             int links = 0;
@@ -339,7 +417,7 @@ namespace
     public:
         enum Choice { Back, Fight, Restart };
 
-        CityScreen( War const & war, std::vector< gCityGen::Zone > const & zones, std::vector< tString > const & news, int marked )
+        CityScreen( War & war, std::vector< gCityGen::Zone > const & zones, std::vector< tString > const & news, int marked )
         : war_( war ), zones_( zones ), news_( news ), marked_( marked )
         {
             begin_ = tSysTimeFloat();
@@ -374,6 +452,9 @@ namespace
             case SDLK_SPACE:
                 Main();
                 return;
+            case SDLK_c:
+                Hire();
+                return;
             case SDLK_n:
                 Pick( Restart );
                 return;
@@ -389,6 +470,10 @@ namespace
             if ( InMain( x, y ) )
             {
                 touched = MainButton;
+            }
+            else if ( InHire( x, y ) )
+            {
+                touched = HireButton;
             }
             else if ( InRestart( x, y ) )
             {
@@ -420,6 +505,10 @@ namespace
                 {
                     Main();
                 }
+                else if ( touched == HireButton )
+                {
+                    Hire();
+                }
                 else if ( touched == RestartButton )
                 {
                     Pick( Restart );
@@ -429,7 +518,7 @@ namespace
         }
 
     private:
-        enum { None = -1, MainButton = -2, RestartButton = -3 };
+        enum { None = -1, MainButton = -2, RestartButton = -3, HireButton = -4 };
 
         // ---- the view: the middle of the city, in zones; tilted, a bit to the left
         static float Tilt() { return .75f; }
@@ -489,6 +578,32 @@ namespace
             return war_.MayChallenge( marked_ ) ? Challenge : Nothing;
         }
 
+        // where riders would be hired: in the marked zone, or where the player would ride from
+        int HireZone() const
+        {
+            if ( war_.Won() || war_.Lost() )
+            {
+                return -1;
+            }
+            if ( war_.owners[ marked_ ] == war_.side )
+            {
+                return marked_;
+            }
+            return war_.Attacked() ? war_.to : war_.Base( marked_ );
+        }
+
+        void Hire()
+        {
+            int const zone = HireZone(), price = zone < 0 ? -1 : war_.Price( zone );
+            if ( price < 0 || price > sg_units )
+            {
+                return;
+            }
+            sg_units -= price;
+            ++war_.riders[ zone ];
+            war_.Save();
+        }
+
         void Main()
         {
             switch ( Possible() )
@@ -518,8 +633,9 @@ namespace
         }
 
         static float PanelLeft() { return .33f; }
-        static bool InMain( float x, float y ) { return x > PanelLeft() + .02f && y > -.62f && y < -.3f; }
-        static bool InRestart( float x, float y ) { return x > PanelLeft() + .02f && y < -.74f; }
+        static bool InMain( float x, float y ) { return x > PanelLeft() + .02f && y > -.68f && y < -.38f; }
+        static bool InHire( float x, float y ) { return x > PanelLeft() + .02f && y > -.33f && y < -.03f; }
+        static bool InRestart( float x, float y ) { return x > PanelLeft() + .02f && y < -.78f; }
 
         static Tint Color( int side, float white = 0 )
         {
@@ -655,6 +771,29 @@ namespace
             }
             glEnd();
 
+            // the riders in every zone, one arrow each
+            glDisable( GL_DEPTH_TEST );
+            glBegin( GL_TRIANGLES );
+            for ( int i = 0; i < s_zones; ++i )
+            {
+                Tint const c = Color( war_.owners[i], .75f );
+                float const y = ZoneY( i ) - .4f, z = .1f;
+                for ( int j = 0; j < war_.riders[i]; ++j )
+                {
+                    float const x = ZoneX( i ) - .38f + .2f * j;
+                    glColor4f( 0, .02f, .05f, .85f );
+                    glVertex3f( x - .1f, y - .1f, z );
+                    glVertex3f( x + .1f, y - .1f, z );
+                    glVertex3f( x, y + .2f, z );
+                    glColor4f( c.r, c.g, c.b, 1 );
+                    glVertex3f( x - .065f, y - .075f, z );
+                    glVertex3f( x + .065f, y - .075f, z );
+                    glVertex3f( x, y + .14f, z );
+                }
+            }
+            glEnd();
+            glEnable( GL_DEPTH_TEST );
+
             // where an attack goes
             if ( war_.Attacked() || Possible() == Challenge )
             {
@@ -688,7 +827,10 @@ namespace
             Box( left, -1, 1, 1, Tint{ .04f, .07f, .13f }, .92f );
 
             // who holds how much
-            Text( x, .88f, .13f, tOutput( "$city3d_title" ), white, 0, width );
+            tOutput units;
+            units.SetTemplateParameter( 1, sg_units );
+            units << "$city3d_units";
+            Text( x, .88f, .14f, units, Tint{ 1, .85f, .35f }, 0, width );
             float at = left + ( 1 - left ) * .05f;
             for ( int i = -1; i < gSide3D::Count; ++i )
             {
@@ -708,31 +850,74 @@ namespace
             holder << ( owner == war_.side ? "$city3d_yours" : "$city3d_holder" );
             Text( x, y - .07f, .1f, holder, Color( owner, .35f ), 0, width );
 
-            // the big button
+            // how many ride
             Action const action = Possible();
+            int const hireZone = HireZone();
+            tOutput riders;
+            if ( owner != war_.side && action == Challenge )
+            {
+                riders.SetTemplateParameter( 1, 1 + war_.riders[ hireZone ] );
+                riders.SetTemplateParameter( 2, war_.riders[ marked_ ] );
+                riders << "$city3d_against";
+            }
+            else if ( action == Defend && marked_ == war_.to )
+            {
+                riders.SetTemplateParameter( 1, 1 + war_.riders[ marked_ ] );
+                riders.SetTemplateParameter( 2, war_.riders[ war_.from ] );
+                riders << "$city3d_against";
+            }
+            else
+            {
+                riders.SetTemplateParameter( 1, war_.riders[ marked_ ] );
+                riders << "$city3d_riders";
+            }
+            Text( x, y - .2f, .1f, riders, white, 0, width );
+
+            // hiring
+            if ( hireZone >= 0 )
+            {
+                int const price = war_.Price( hireZone );
+                bool const can = price >= 0 && price <= sg_units;
+                Tint const c = can ? Tint{ .85f, .6f, .1f } : Tint{ .25f, .28f, .34f };
+                Box( left + .03f, -.33f, .97f, -.03f, c, .55f, .75f );
+                Frame( left + .03f, -.33f, .97f, -.03f, can ? white : gray, can ? .7f : .3f, .003f );
+                if ( price < 0 )
+                {
+                    Text( x, -.18f, .09f, tOutput( "$city3d_hire_full" ), gray, 0, width * .9f );
+                }
+                else
+                {
+                    tOutput cost;
+                    cost.SetTemplateParameter( 1, price );
+                    cost << "$city3d_price";
+                    Text( x, -.12f, .11f, tOutput( "$city3d_hire" ), can ? white : gray, 0, width * .9f );
+                    Text( x, -.25f, .085f, cost, can ? Tint{ 1, .9f, .5f } : gray, 0, width * .9f );
+                }
+            }
+
+            // the big button
             char const * const labels[] = { "", "$city3d_challenge", "$city3d_defend", "$city3d_again" };
             if ( action != Nothing )
             {
                 float const pulse = .5f + .5f * std::sin( now * 3 );
                 Tint const c = Color( war_.side, .1f );
-                Box( left + .03f, -.62f, .97f, -.3f, c, .5f + .15f * pulse, .75f + .15f * pulse );
-                Frame( left + .03f, -.62f, .97f, -.3f, white, .8f, .004f );
-                Text( x, -.46f, .17f, tOutput( labels[ action ] ), white, 0, width * .9f );
+                Box( left + .03f, -.68f, .97f, -.38f, c, .5f + .15f * pulse, .75f + .15f * pulse );
+                Frame( left + .03f, -.68f, .97f, -.38f, white, .8f, .004f );
+                Text( x, -.53f, .17f, tOutput( labels[ action ] ), white, 0, width * .9f );
             }
             else
             {
-                Lines( x, -.36f, .08f, tOutput( owner == war_.side ? "$city3d_hint" : "$city3d_far" ), gray, width );
+                Lines( x, -.46f, .08f, tOutput( owner == war_.side ? "$city3d_hint" : "$city3d_far" ), gray, width );
             }
 
             // giving up
             if ( action != NewWar )
             {
-                Text( x, -.86f, .08f, tOutput( asked_ ? "$city3d_restart_sure" : "$city3d_restart" ), asked_ ? Tint{ 1, .5f, .4f } : gray, 0, width );
+                Text( x, -.88f, .08f, tOutput( asked_ ? "$city3d_restart_sure" : "$city3d_restart" ), asked_ ? Tint{ 1, .5f, .4f } : gray, 0, width );
             }
 
             // what happened, above the city
             float const mapX = ( left - 1 ) / 2, mapWidth = ( left + 1 ) * .94f;
-            float top = .74f;
             if ( war_.Won() || war_.Lost() )
             {
                 Text( mapX, .86f, .19f, tOutput( war_.Won() ? "$city3d_won" : "$city3d_lost" ), Color( war_.side, .5f ), 0, mapWidth * .75f );
@@ -744,13 +929,11 @@ namespace
                     // one after the other
                     float const alpha = std::max( 0.0, std::min( 1.0, ( now - begin_ - i * .7 ) * 3 ) );
                     Text( mapX + ( i ? 0 : .12f ), .9f - i * .12f, .1f, news_[i].c_str(), i ? gray : white, 0, mapWidth * ( i ? 1 : .72f ), alpha );
-                    top = .9f - i * .12f;
                 }
             }
-            (void)top;
         }
 
-        War const & war_;
+        War & war_;
         std::vector< gCityGen::Zone > const & zones_;
         std::vector< tString > const & news_;
         int marked_;
@@ -760,12 +943,15 @@ namespace
     };
 
     // plays a duel in a zone. 1: won, -1: lost, 0: the player left
-    int PlayDuel( War const & war, gCityGen::Zone const & zone, int where, int rival )
+    int PlayDuel( War const & war, gCityGen::Zone const & zone, int where, int mine, int theirs )
     {
         sg_duel = Duel();
         sg_duel.on = true;
         sg_duel.zone = zone;
         sg_duel.owner = war.owners[ where ];
+        sg_duel.riders[0] = 1 + war.riders[ mine ];
+        sg_duel.riders[1] = std::max( 1, war.riders[ theirs ] );
+        int const rival = war.owners[ theirs ];
         gSide3D::StartDuel( static_cast< gSide3D::Side >( war.side ), static_cast< gSide3D::Side >( rival ) );
         sg_CityDuel();
         gSide3D::EndDuel();
@@ -850,7 +1036,7 @@ void gCity3D::Play()
         int const where = defends ? war.to : marked;
         int const other = defends ? war.from : war.Base( where );  // the zone the challenger comes from
         int const rival = war.owners[ defends ? other : where ];
-        int const result = PlayDuel( war, zones[ where ], where, rival );
+        int const result = PlayDuel( war, zones[ where ], where, defends ? where : other, defends ? other : where );
         if ( result == 0 )
         {
             // left: nothing changes, an attack still waits
@@ -861,7 +1047,7 @@ void gCity3D::Play()
         {
             // the zone that was attacked, or the one the attack came from
             int const taken = defends ? other : where;
-            war.owners[ taken ] = war.side;
+            war.Take( taken, war.side );
             if ( defends )
             {
                 news.push_back( News( "$city3d_news_defended", rival, taken ) );
@@ -878,7 +1064,7 @@ void gCity3D::Play()
         else
         {
             int const lost = defends ? where : other;
-            war.owners[ lost ] = rival;
+            war.Take( lost, rival );
             news.push_back( News( "$city3d_news_lost", rival, lost ) );
         }
         war.from = war.to = -1;

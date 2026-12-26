@@ -288,6 +288,22 @@ bool sg_CycleJumpEnabled()
 uActionPlayer gCycle::s_drift("CYCLE_DRIFT", -9);
 static uActionTooltip sg_driftTooltip( uActionTooltip::Level_Advanced, gCycle::s_drift, 2, &ePlayer::VetoActiveTooltip );
 
+// 3D fork: speed for nitro, as long as the key is held. It burns a full bar in about
+// two seconds, and the powers of the sides need the same nitro.
+uActionPlayer gCycle::s_boost("CYCLE_BOOST", -9);
+static uActionTooltip sg_boostTooltip( uActionTooltip::Level_Basic, gCycle::s_boost, 2, &ePlayer::VetoActiveTooltip );
+static REAL sg_cycleBoostCost3D = 1.6;  // nitro per second; 0: no boost
+static nSettingItem<REAL> sg_cycleBoostCost3DConf( "CYCLE_BOOST_COST_3D", sg_cycleBoostCost3D );
+static REAL sg_cycleBoostMax3D = 1.6;   // times the base speed
+static nSettingItem<REAL> sg_cycleBoostMax3DConf( "CYCLE_BOOST_MAX_3D", sg_cycleBoostMax3D );
+
+// 3D fork: help for the player in local games. Right before a crash, the cycle slips
+// sideways by up to this many meters if that gets it past the wall. 0: off
+static REAL sg_assistSlip3D = 1.6;
+static tSettingItem<REAL> sg_assistSlip3DConf( "ASSIST_SLIP_3D", sg_assistSlip3D );
+static const REAL sg_slipPause3D = 1.5; // seconds until it can happen again
+static const REAL sg_slipLean3D = .9;   // seconds it leans
+
 static bool sg_cycleDrift = false;
 static nSettingItem<bool> sg_cycleDriftConf( "CYCLE_DRIFT", sg_cycleDrift );
 static REAL sg_cycleDriftLength = 6;
@@ -3109,6 +3125,7 @@ bool gCycle::Timestep(REAL currentTime){
     // do the rest of the timestep
     if ( currentTime > lastTime )
         ret = gCycleMovement::Timestep(currentTime);
+    BurnNitro3D();
     if(DiedWhileMoving())
     {
         KillAt( deathPosition_ );
@@ -3465,6 +3482,18 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
         if ( skew < -fl.hit * fac )
         {
             skew = -fl.hit * fac;
+        }
+
+        // 3D fork: fire behind the cycle while it burns nitro
+        if ( boosting3d_ && animts > 0 )
+        {
+            driftSparks3d_ -= animts;
+            for ( int i = 0; driftSparks3d_ <= 0 && i < 4; ++i )
+            {
+                driftSparks3d_ += .02;
+                eCoord const rear = pos - dir * .9, wide = dir.Turn( 0, i % 2 ? .6 : -.6 );
+                new gSpark( grid, rear, wide - dir * 5, currentTime, 1, .55, .1, 1, .9, .4 );
+            }
         }
 
         // 3D fork: sparks from the rear wheel while drifting
@@ -4187,6 +4216,16 @@ bool gCycle::Act(uActionPlayer *Act, REAL x){
         }
         return true;
     }
+    else if(s_boost==*Act){
+        bool const on = x > .5 && sg_cycleBoostCost3D > 0 && Alive() && sn_GetNetState() != nCLIENT && Nitro3D( lastTime ) > REAL( .2 );
+        if ( on != boosting3d_ )
+        {
+            AccelerationDiscontinuity();
+            boosting3d_ = on;
+            boostTime3d_ = lastTime;
+        }
+        return true;
+    }
     else if(s_drift==*Act){
         driftHeld3d_ = ( x > .5 );
         return true;
@@ -4284,6 +4323,45 @@ void gCycle::CalculateAcceleration()
         acceleration += slope;
     }
     acceleration += BoostAcceleration3D();
+    acceleration += KeyBoost3D();
+}
+
+REAL gCycle::KeyBoost3D() const
+{
+    REAL const speed = Speed(), base = BaseSpeed3D();
+    if ( boosting3d_ )
+    {
+        return speed < sg_cycleBoostMax3D * base ? 3 * ( sg_cycleBoostMax3D * base - speed ) : 0;
+    }
+    // speed from walls fades slowly, that from nitro does not last
+    return speed > base && lastTime < boostTime3d_ + 3 ? REAL( .7 ) * ( base - speed ) : 0;
+}
+
+void gCycle::BurnNitro3D()
+{
+    if ( !boosting3d_ )
+    {
+        return;
+    }
+    REAL const time = lastTime - boostTime3d_;
+    if ( time <= 0 )
+    {
+        return;
+    }
+    if ( !Alive() || sg_cycleBoostCost3D <= 0 || !SpendNitro3D( time * sg_cycleBoostCost3D ) )
+    {
+        AccelerationDiscontinuity();
+        boosting3d_ = false;
+        return;
+    }
+    boostTime3d_ = lastTime;
+}
+
+REAL gCycle::Lean3D() const
+{
+    REAL const t = ( lastTime - slipTime3d_ ) / sg_slipLean3D;
+    // down fast, up slowly
+    return t < 0 || t > 1 ? 0 : slipSide3d_ * 52 * sin( M_PI * sqrt( t ) );
 }
 
 REAL gCycle::BoostAcceleration3D() const
@@ -5236,6 +5314,92 @@ void gCycle::FinishDrift3D()
     lastDirDrive = lastDirDriveBack;
 }
 
+bool gCycle::Rescue3D()
+{
+    REAL const norm = dirDrive.Norm();
+    if ( sg_assistSlip3D <= 0 || sn_GetNetState() != nSTANDALONE || !player || !player->IsHuman() || !Alive() || norm <= 0 ||
+         Inverted3D() || drifting3d_ || !grid || lastTime < slipTime3d_ + sg_slipPause3D )
+    {
+        return false;
+    }
+
+    // look for the shortest way to a place with free road ahead
+    REAL const free = Speed() * REAL( .5 );
+    eCoord const ahead = dirDrive * ( 1 / norm );
+    eTerrain const & terrain = eTerrain::Current();
+    REAL way = 0;
+    int side = 0;
+    for ( int s = -1; s <= 1; s += 2 )
+    {
+        eCoord const out = ahead.Turn( 0, s );
+        gSensor beside( this, pos, out );
+        beside.detect( sg_assistSlip3D + 1 );
+        for ( REAL d = REAL( .2 ); d <= sg_assistSlip3D && ( side == 0 || d < way ); d += REAL( .2 ) )
+        {
+            if ( beside.ehit && beside.hit < d + REAL( .15 ) )
+            {
+                break;
+            }
+            eCoord const place = pos + out * d;
+            if ( !terrain.IsFlat() && !Airborne3D() && terrain.HeightBelow( place, z3d_ + REAL( .5 ) ) < z3d_ - REAL( .6 ) )
+            {
+                break;
+            }
+            gSensor front( this, place, ahead );
+            front.detect( free );
+            if ( !front.ehit || front.hit >= free )
+            {
+                way = d;
+                side = s;
+                break;
+            }
+        }
+    }
+    if ( side == 0 )
+    {
+        return false;
+    }
+
+    // a short piece of wall to the side, like two quick turns
+    eCoord const from = pos, straight = dirDrive, out = ahead.Turn( 0, side ) * norm;
+    auto turnTo = [ this ]( eCoord const & dir )
+    {
+        eCoord const last = dirDrive;
+        dirDrive = dir;
+        FindCurrentFace();
+        lastDirDrive = last * -16;
+        {
+            eCoord const fake = dirDrive * -16;
+            gFakeDirDriveSetter fakeSetter( fake );
+            DropWall();
+        }
+        lastDirDrive = last;
+    };
+    AccelerationDiscontinuity();
+    turnTo( out );
+    MoveSafely( from + ahead.Turn( 0, side ) * way, lastTime, lastTime );
+    distance += way;
+    turnTo( straight );
+    lastTurnPos_ = pos;
+    refreshSpaceAhead_ = true;
+
+    slipTime3d_ = lastTime;
+    slipSide3d_ = side;
+    correctPosSmooth = correctPosSmooth + from - pos;
+    sg_Trace3D( "slip", lastTime, pos, z3d_, way );
+
+#ifndef DEDICATED
+    // sparks from the wall it scrapes along
+    for ( int i = 0; i < 14; ++i )
+    {
+        new gSpark( grid, from + ahead * ( .1 * i ), ahead * ( 1 + .3 * i ) - ahead.Turn( 0, side ) * ( .15 * i ), lastTime, 1, .85, .4, color_.r_, color_.g_, color_.b_ );
+    }
+    eSoundMixer::GetMixer().PushButton( CYCLE_TURN, *this, cycleTurnSoundVolume );
+#endif
+    sn_CenterMessage( tOutput( "$cycle_slip_3d" ) );
+    return true;
+}
+
 bool gCycle::DoTurn(int d)
 {
 #ifdef DELAYEDTURN_DEBUG
@@ -6010,6 +6174,12 @@ void gCycle::Render(const eCamera *cam){
                 glTranslatef( 0, 0, half );
                 glRotatef( 180 * roll, dir.x, dir.y, 0 );
                 glTranslatef( 0, 0, -half );
+            }
+            // squeezing past a wall
+            REAL const lean = Lean3D();
+            if ( lean != 0 )
+            {
+                glRotatef( -lean, dir.x, dir.y, 0 );
             }
         }
         glScalef(.5f,.5f,.5f);

@@ -191,6 +191,7 @@ protected:
     virtual REAL            DoGetDistanceSinceLastTurn  (                               ) const     ;   //!< returns the distance since the last turn
 
     virtual void            RightBeforeDeath        ( int                   numTries    )           ;   //!< called when the cycle is very close to a wall and about to crash
+    virtual bool            Rescue3D                ()                                              ;   //!< 3D fork: last chance right before a crash; true if the cycle got around the wall
     virtual void            Die                     ( REAL time                         )           ;  //!< dies at the specified time
 
     virtual bool            TimestepCore            ( REAL                  currentTime
@@ -260,6 +261,7 @@ protected:
     REAL            rubberMalus;                //!< additional rubber usage factor
     REAL            rubberSpeedFactor;          //!< the factor by which the speed is currently multiplied by rubber
     REAL            rubberDepleteTime_;         //!< the time rubber got depleted
+    REAL            assistSince3d_ = -1;    //!< 3D fork: since when only the extra rubber for players holds the cycle; -1: it does not
 
     REAL            brakeUsage;                 //!< current brake usage
     REAL            rubberUsage;                //!< current rubber usage (not from hitting a wall, but from tunneling. Without taking efficiency into account.)

@@ -234,6 +234,7 @@ nNetObjectDescriptorBase const & gAITeam::DoGetDescriptor() const
 
 // fill empty team positions with AI players
 int gAITeam::teamSize3D = 0;
+int gAITeam::rivalSize3D = 0;
 
 void gAITeam::BalanceWithAIs(bool balanceWithAIs)
 {
@@ -276,6 +277,10 @@ void gAITeam::BalanceWithAIs(bool balanceWithAIs)
         if ( t->BalanceThisTeam() )
         {
             int wishAIs = maxP - t->NumHumanPlayers();
+            if ( rivalSize3D > 0 && t->NumHumanPlayers() == 0 )
+            {
+                wishAIs = rivalSize3D;
+            }
 
             // don't add AI players to human team if it is not requested
             if ( !balanceWithAIs && t->NumHumanPlayers() > 0 )

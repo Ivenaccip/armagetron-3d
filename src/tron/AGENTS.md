@@ -33,7 +33,7 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gArmagetron.cpp        # Main game entry point
 ├── gCamera.cpp            # Game camera control
 ├── gCamera.h             # Game camera control header
-├── gCycle.cpp             # Lightcycle game logic
+├── gCycle.cpp             # Lightcycle game logic; 3D fork: CYCLE_BOOST (speed for nitro), Rescue3D (local players slip past a wall end)
 ├── gCycle.h              # Lightcycle game logic header
 ├── gCycleMovement.cpp     # Cycle movement physics
 ├── gCycleMovement.h      # Cycle movement physics header
@@ -58,7 +58,7 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gSensor.h             # Sensor logic header
 ├── gServerBrowser.cpp     # Server browser
 ├── gServerBrowser.h      # Server browser header
-├── gCity3D.cpp            # 3D fork: war for the city: map screen, rules, duels for the nine zones; saved in CITY_3D. CITY_TERRAIN_3D 0 to 4 builds one terrain for tests
+├── gCity3D.cpp            # 3D fork: war for the city: map screen, rules, duels for the nine zones; saved in CITY_3D. Points earn units (UNITS_3D, by eTeam::scoreHook3D) that hire riders for a zone. CITY_TERRAIN_3D 0 to 4 builds one terrain for tests
 ├── gCity3D.h             # 3D fork: war for the city header
 ├── gCityGen.cpp           # 3D fork: wave function collapse generator for the terrain of a zone (alleys, levels, bridges, avenues, plaza)
 ├── gCityGen.h            # 3D fork: zone generator header, depends on nothing of the game

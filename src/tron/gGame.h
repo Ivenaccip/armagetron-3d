@@ -248,6 +248,8 @@ extern gGameSettings* sg_currentSettings;
 #ifndef DEDICATED
 //! 3D fork: plays a duel for a zone of the city (see gCity3D), with the settings of local games
 void sg_CityDuel();
+//! 3D fork: sets the speed for new players on phones, once
+void sg_SetPace3D();
 #endif
 
 void rotate();

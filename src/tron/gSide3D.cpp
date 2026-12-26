@@ -344,6 +344,11 @@ private:
     bool stopped_ = false, hitWall_ = false;
 };
 
+bool gSide3D::InPlay()
+{
+    return sg_inPlay;
+}
+
 bool gSide3D::Enabled()
 {
     return sg_sides;

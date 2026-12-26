@@ -147,6 +147,7 @@ public:												// public methods
     int				Score			(		) const {
         return score;
     }
+    static void (*scoreHook3D)( eTeam const & team, int points ); //!< 3D fork: told about all points a team or its players get
     void			AddScore		( int s );
     void			ResetScore		(		);
     void			SetScore		( int s );

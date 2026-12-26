@@ -854,6 +854,9 @@ int main(int argc,char **argv){
 
         eLadderLogInitializer ladderlog;
         st_LoadConfig();
+#ifndef DEDICATED
+        sg_SetPace3D();
+#endif
 
         // migrate user configuration from previous versions
         if(sn_configurationSavedInVersion != st_programVersion)

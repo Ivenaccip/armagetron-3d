@@ -6997,7 +6997,14 @@ void ePlayerNetID::AddScore(int points,
 
     score += points;
     if (currentTeam)
+    {
         currentTeam->AddScore( points );
+        // 3D fork: the points of the player's own bots count for the bots
+        if ( eTeam::scoreHook3D && IsHuman() )
+        {
+            eTeam::scoreHook3D( *currentTeam, points );
+        }
+    }
 
     tColoredString name;
     name << *this << tColoredString::ColorString(-1,-1,-1);

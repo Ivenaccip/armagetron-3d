@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "tToDo.h"
 
 #include "ePlayer.h"
+#include "gCity3D.h"
 #include "gCycle.h"
 #include "eTimer.h"
 #include "eTeam.h"
@@ -1183,9 +1184,27 @@ void cCockpit::RenderCabina3D( REAL top )
         }
         char const * mineColor = mine > best ? "0x60ff80" : ( mine == best ? "0xffd060" : "0xffffff" );
         tOutput score;
-        score.SetTemplateParameter( 1, hud3d_Colored( mineColor, mine ) );
-        score.SetTemplateParameter( 2, best );
-        score << "$hud3d_score";
+        int const units = gCity3D::Units();
+        if ( units >= 0 )
+        {
+            // points are money here; it flashes when there is more of it
+            static int last = -1;
+            static double since = 0;
+            double const now = tSysTimeFloat();
+            if ( units != last )
+            {
+                since = last >= 0 && units > last ? now : 0;
+                last = units;
+            }
+            score.SetTemplateParameter( 1, hud3d_Colored( now - since < 1.5 && fmod( now * 5, 1 ) < .6 ? "0xffffff" : "0xffd060", units ) );
+            score << "$city3d_units";
+        }
+        else
+        {
+            score.SetTemplateParameter( 1, hud3d_Colored( mineColor, mine ) );
+            score.SetTemplateParameter( 2, best );
+            score << "$hud3d_score";
+        }
         tString text( score );
 
         glDisable( GL_TEXTURE_2D );

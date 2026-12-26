@@ -1622,7 +1622,23 @@ side3d_orange_help		B throws a ring that erases the floor for ten seconds.
 side3d_neutral_text		Neutral
 game_menu_city3d_text		War for the City
 game_menu_city3d_help		A city with nine zones and four sides. Challenge the zone next to yours: win the duel, and it is yours.
-city3d_title		WAR FOR THE CITY
+cycle_slip_3d		That was close!
+input_cycle_boost_text		Speed up
+input_cycle_boost_help		hold to go faster; burns nitro very quickly
+input_cycle_boost_tooltip		Hold \1 to burn nitro for speed.
+cycle_boost_cost_3d_help		3D: nitro per second that speeding up burns (0: off)
+cycle_boost_max_3d_help		3D: top speed while speeding up, times the normal one
+assist_rubber_3d_help		3D: help in local games: meters of extra rubber for the player
+assist_time_3d_help		3D: seconds that extra rubber holds at a wall
+assist_slip_3d_help		3D: help in local games: meters a cycle slips sideways to get past a wall (0: off)
+units_3d_help		3D: units to hire riders with
+sp_pace_3d_help		3D: 1 if the slower pace was set
+city3d_units		\1 units
+city3d_riders		Riders: \1
+city3d_against		\1 against \2
+city3d_hire		HIRE
+city3d_price		one rider: \1 units
+city3d_hire_full		No room for more here
 city3d_zone_0		South Levels
 city3d_zone_1		South Alleys
 city3d_zone_2		East Bridges

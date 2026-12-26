@@ -553,6 +553,8 @@ std::vector< const ePlayerNetID * > eTeam::InterestingInvitedPlayers() const
     return invites;
 }
 
+void (*eTeam::scoreHook3D)( eTeam const & team, int points ) = 0;
+
 void eTeam::AddScore ( int s )
 {
     if( se_warmup.IsWarmupMode() )
@@ -597,6 +599,10 @@ void eTeam::AddScore(int points,
     }
 
     score += points;
+    if ( scoreHook3D )
+    {
+        scoreHook3D( *this, points );
+    }
 
     tOutput message;
     message.SetTemplateParameter(1, GetColoredName());

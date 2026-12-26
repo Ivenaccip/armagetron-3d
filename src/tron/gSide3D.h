@@ -69,6 +69,9 @@ namespace gSide3D
     //! true if the jump key of this cycle is for jumping
     bool MayJump( gCycle const & cycle );
 
+    //! true while a local game with sides runs
+    bool InPlay();
+
     //! uses the power of the cycle's side, if there is enough nitro (not for jumps)
     void UsePower( gCycle & cycle );
 

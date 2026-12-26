@@ -34,6 +34,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // takes the zone; if the challenger loses, the rival takes the zone they came from. After every
 // duel, another side attacks somewhere: the player has to defend their zones.
 //
+// Points earn units, in all local games. Units hire riders, who stay in a zone and ride along
+// when it is defended or when the player attacks from there. The others have riders, too, and
+// get more as the war goes on.
+//
 // Every zone has its own terrain (gCityGen); it stays the same all through a war, whoever holds
 // it. The war is saved after every change (CITY_3D).
 
@@ -55,6 +59,12 @@ namespace gCity3D
 
     //! logarithm of the arena size in duels, like SP_SIZE_FACTOR
     REAL SizeFactor();
+
+    //! how many ride in the duel: the player with their riders (0), or the rivals (1)
+    int Riders( int team );
+
+    //! what the player has to spend; -1: this is no game that earns units
+    int Units();
 
     //! a round of the duel is over (winner null: draw). True if the duel is over, too
     bool RoundEnd( eTeam const * winner );

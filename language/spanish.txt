@@ -1004,7 +1004,23 @@ side3d_orange_help            Con B lanzas un aro que borra el piso diez segundo
 side3d_neutral_text           Neutral
 game_menu_city3d_text         Guerra de zonas
 game_menu_city3d_help         Una ciudad de nueve zonas y cuatro bandos. Reta a la zona de al lado: si ganas el duelo, es tuya.
-city3d_title                  GUERRA DE ZONAS
+cycle_slip_3d                 ¡Por un pelo!
+input_cycle_boost_text        Acelerar
+input_cycle_boost_help        Mantén presionado para ir más rápido; gasta nitro muy rápido
+input_cycle_boost_tooltip     Mantén \1 para acelerar con nitro.
+cycle_boost_cost_3d_help      3D: nitro por segundo que gasta acelerar (0: no se puede)
+cycle_boost_max_3d_help       3D: velocidad máxima al acelerar, en veces la normal
+assist_rubber_3d_help         3D: ayuda en juegos locales: metros de goma extra para el jugador
+assist_time_3d_help           3D: segundos que aguanta esa goma extra contra un muro
+assist_slip_3d_help           3D: ayuda en juegos locales: metros que la moto se hace a un lado para librar un muro (0: no)
+units_3d_help                 3D: unidades para contratar motociclistas
+sp_pace_3d_help               3D: 1 si ya se puso el ritmo lento
+city3d_units                  \1 unidades
+city3d_riders                 Motociclistas: \1
+city3d_against                Van \1 contra \2
+city3d_hire                   CONTRATAR
+city3d_price                  un motociclista: \1 unidades
+city3d_hire_full              Ya no caben más aquí
 city3d_zone_0                 Niveles del Sur
 city3d_zone_1                 Callejones del Sur
 city3d_zone_2                 Puentes del Este

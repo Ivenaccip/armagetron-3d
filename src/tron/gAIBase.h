@@ -320,6 +320,7 @@ public:
     virtual nNetObjectDescriptorBase const & DoGetDescriptor() const;
 
     static void BalanceWithAIs(bool doBalance = balanceWithAIs);	// fill empty team positions with AI players
+    static int rivalSize3D; //!< 3D fork: the same for the team without humans, if it is to have another size (0: the same)
     static int teamSize3D; //!< 3D fork, blue against red: fill every team with AIs up to this size (0: off)
     virtual bool PlayerMayJoin(const ePlayerNetID* player) const;	// may player join this team?
 
