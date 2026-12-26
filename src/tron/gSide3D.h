@@ -34,7 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 //   red     throws a ball that breaks the first wall in its way
 //   green   makes its walls grow so high that nobody can jump over them, for some seconds
 //   orange  throws a ring that takes a piece of the floor away, for some seconds
-// The rivals get the opposite color. Without sides (SIDES_3D 0, tutorials, network games, no
+// The rivals get the opposite color, or in a duel for a zone of the city, their own. Without sides (SIDES_3D 0, tutorials, network games, no
 // two teams) everybody jumps, as before.
 
 #include "defs.h"
@@ -48,6 +48,17 @@ namespace gSide3D
 
     //! true if the player is to pick a side before a local game (SIDES_3D)
     bool Enabled();
+
+    //! from now on, these two fight each other (rival None: neutral cycles, white and with the
+    //! same power), whatever the player picked, until EndDuel
+    void StartDuel( Side mine, Side rival );
+    void EndDuel();
+
+    //! color of the cycles, each part 0 to 1; None: gray
+    void TeamColor( Side side, REAL rgb[3] );
+
+    //! what to call it (a language string)
+    char const * Name( Side side );
 
     //! puts the sides in play, or not: team colors and the button on the screen
     void Apply( bool inPlay );
@@ -72,6 +83,9 @@ namespace gSide3D
 #ifndef DEDICATED
     //! lets the player pick a side; false if they went back
     bool Choose();
+
+    //! the side picked last
+    Side Picked();
 #endif
 }
 

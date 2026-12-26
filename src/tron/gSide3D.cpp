@@ -41,8 +41,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #ifndef DEDICATED
 #include "rRender.h"
-#include "uMenu.h"
+#include "rScreen.h"
+#include "gScreen3D.h"
+#include "rViewport.h"
 #include "uTouch.h"
+#include "tSysTime.h"
 #endif
 
 #include <algorithm>
@@ -67,24 +70,40 @@ namespace
         char const * button;        // name on the button on the screen
         float r, g, b;              // color of the button and of what the power throws
         char const * text;
+        char const * power;
         char const * help;
     };
 
     SideInfo const sg_infos[ gSide3D::Count ] =
     {
         { eTeam::ForcedBlue,   gSide3D::Red,    1,   "salto", "SALTO", .15f, .45f, 1,
-          "$side3d_blue_text",   "$side3d_blue_help" },
+          "$side3d_blue_text", "$side3d_blue_power", "$side3d_blue_help" },
         { eTeam::ForcedRed,    gSide3D::Blue,   1,   "bola",  "BOLA",  .95f, .15f, .12f,
-          "$side3d_red_text",    "$side3d_red_help" },
+          "$side3d_red_text", "$side3d_red_power", "$side3d_red_help" },
         { eTeam::ForcedGreen,  gSide3D::Orange, 2,   "muro",  "MURO",  .05f, .7f,  .2f,
-          "$side3d_green_text",  "$side3d_green_help" },
+          "$side3d_green_text", "$side3d_green_power", "$side3d_green_help" },
         { eTeam::ForcedOrange, gSide3D::Green,  1.5, "aro",   "ARO",   1,    .45f, .02f,
-          "$side3d_orange_text", "$side3d_orange_help" },
+          "$side3d_orange_text", "$side3d_orange_power", "$side3d_orange_help" },
     };
 
     gSide3D::Side Chosen()
     {
         return sg_side >= 0 && sg_side < gSide3D::Count ? static_cast< gSide3D::Side >( sg_side ) : gSide3D::Blue;
+    }
+
+    // who fights whom: the side picked and the one opposite to it, or two others in a duel
+    bool sg_duel = false;
+    gSide3D::Side sg_duelSides[2] = { gSide3D::Blue, gSide3D::Red };
+
+    gSide3D::Side Mine()
+    {
+        return sg_duel ? sg_duelSides[0] : Chosen();
+    }
+
+    // None: neutral
+    gSide3D::Side Rival()
+    {
+        return sg_duel ? sg_duelSides[1] : sg_infos[ Chosen() ].rival;
     }
 
     REAL const sg_growSeconds = 6;      // green: how long the walls stay high
@@ -330,13 +349,43 @@ bool gSide3D::Enabled()
     return sg_sides;
 }
 
+void gSide3D::StartDuel( Side mine, Side rival )
+{
+    sg_duel = true;
+    sg_duelSides[0] = mine;
+    sg_duelSides[1] = rival;
+}
+
+void gSide3D::EndDuel()
+{
+    sg_duel = false;
+}
+
+void gSide3D::TeamColor( Side side, REAL rgb[3] )
+{
+    // (the same as in eTeam.cpp, TEAM_RED_1 and so on)
+    static REAL const colors[ Count ][3] = { { 4, 8, 15 }, { 15, 1, 1 }, { 0, 15, 4 }, { 15, 6, 0 } };
+    for ( int i = 0; i < 3; ++i )
+    {
+        rgb[i] = side == None ? .8 : colors[ side ][i] / 15;
+    }
+}
+
+char const * gSide3D::Name( Side side )
+{
+    return side == None ? "$side3d_neutral_text" : sg_infos[ side ].text;
+}
+
 void gSide3D::Apply( bool inPlay )
 {
     sg_inPlay = inPlay;
-    Side mine = inPlay ? Chosen() : Blue;
+    Side const mine = inPlay ? Mine() : Blue, rival = inPlay ? Rival() : Red;
     eTeam::forcedColor[0] = sg_infos[ mine ].color;
-    eTeam::forcedColor[1] = sg_infos[ sg_infos[ mine ].rival ].color;
-    eTerrain::SetCoolColors( mine == Green || mine == Orange );
+    eTeam::forcedColor[1] = rival == None ? eTeam::ForcedWhite : sg_infos[ rival ].color;
+    // decks in colors that are not those of the teams
+    bool const blue = mine == Blue || rival == Blue;
+    bool const warm = mine == Green || mine == Orange || rival == Green || rival == Orange;
+    eTerrain::SetPalette( !warm ? eTerrain::Warm : blue ? eTerrain::Neutral : eTerrain::Cool );
 #ifndef DEDICATED
 #if SDL_VERSION_ATLEAST(2,0,0)
     if ( inPlay )
@@ -358,7 +407,8 @@ gSide3D::Side gSide3D::Of( gCycle const & cycle )
     {
         return None;
     }
-    return cycle.Team()->NumHumanPlayers() > 0 ? Chosen() : sg_infos[ Chosen() ].rival;
+    // neutral cycles have the same power as those they fight
+    return cycle.Team()->NumHumanPlayers() > 0 || Rival() == None ? Mine() : Rival();
 }
 
 bool gSide3D::MayJump( gCycle const & cycle )
@@ -525,47 +575,208 @@ ePlayerNetID * gSide3D::PitMaker( gCycle const & cycle, int id )
 }
 
 #ifndef DEDICATED
-static uMenu * sg_sideMenu = 0;
-static bool sg_sideChosen = false;
-
-static void sg_PickSide( int side )
-{
-    sg_side = side;
-    sg_sideChosen = true;
-    sg_sideMenu->Exit();
-}
-
-// a side in the menu, in its own color; the marked one stands between arrows
-class gSideItem: public uMenuItemFunctionInt
+// four panels next to each other, each one with a cycle in its color
+class gSideScreen: public gScreen3D
 {
 public:
-    gSideItem( uMenu * menu, gSide3D::Side side )
-    : uMenuItemFunctionInt( menu, sg_infos[ side ].text, sg_infos[ side ].help, &sg_PickSide, side ), info_( sg_infos[ side ] ) {}
+    explicit gSideScreen( int side ): side_( side ) {}
 
-    void Render( REAL x, REAL y, REAL alpha, bool selected ) override
+    bool chosen = false;
+    int Side() const { return side_; }
+
+protected:
+    void Draw() override
     {
-        tColoredString text;
-        text << tColoredString::ColorString( .3 + .7 * info_.r, .3 + .7 * info_.g, .3 + .7 * info_.b );
-        text << ( selected ? "> " : "" ) << tOutput( info_.text ) << ( selected ? " <" : "" );
-        DisplayTextSpecial( x, y, text, selected, alpha, 0 );
+        // big enough to show the whole cycle in a quarter of the screen
+        double const now = tSysTimeFloat();
+        Flat();
+        for ( int i = 0; i < gSide3D::Count; ++i )
+        {
+            SideInfo const & info = sg_infos[i];
+            Tint const color = { info.r, info.g, info.b };
+            bool const marked = i == side_;
+            REAL & grown = grown_[i];
+            grown += ( ( marked ? 1 : 0 ) - grown ) * std::min( 1.0, ( now - last_ ) * 10 );
+            Box( Left( i ), -1, Left( i + 1 ), 1, Tint{ 0, 0, 0 }, .75f );
+            Box( Left( i ), -1, Left( i + 1 ), 1, color, .1f + .12f * grown, .3f + .25f * grown );
+        }
+        last_ = now;
+
+        for ( int i = 0; i < gSide3D::Count; ++i )
+        {
+            Cycle( i, now );
+        }
+
+        Flat();
+        Tint const white = { 1, 1, 1 };
+        float const width = .5f;
+        for ( int i = 0; i < gSide3D::Count; ++i )
+        {
+            SideInfo const & info = sg_infos[i];
+            float const x = ( Left( i ) + Left( i + 1 ) ) / 2, g = grown_[i];
+            Tint const light = { .35f + .65f * info.r, .35f + .65f * info.g, .35f + .65f * info.b };
+            Text( x, -.3f, .2f, tOutput( info.text ), light, 0, width * .85f );
+            Text( x, -.47f, .12f, tOutput( info.power ), white, 0, width * .85f );
+            Lines( x, -.57f, .08f, tOutput( info.help ), Tint{ .85f, .88f, .92f }, width * .86f );
+            Glow( i, g );
+        }
+        Box( -1, .78f, 1, 1, Tint{ 0, 0, 0 }, 0, .7f );
+        Text( 0, .87f, .15f, tOutput( "$side3d_menu_text" ), white, 0, 1.2f );
+        glColor4f( 1, 1, 1, 1 );
+    }
+
+    void Key( SDL_Keycode key ) override
+    {
+        switch ( key )
+        {
+        case SDLK_LEFT:
+        case SDLK_UP:
+            side_ = ( side_ + gSide3D::Count - 1 ) % gSide3D::Count;
+            break;
+        case SDLK_RIGHT:
+        case SDLK_DOWN:
+            side_ = ( side_ + 1 ) % gSide3D::Count;
+            break;
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+        case SDLK_SPACE:
+            Pick();
+            break;
+        default:
+            break;
+        }
+    }
+
+    void Tap( float x, float, bool down ) override
+    {
+        int const side = std::max( 0, std::min( gSide3D::Count - 1, static_cast< int >( ( x + 1 ) * gSide3D::Count / 2 ) ) );
+        if ( down )
+        {
+            side_ = touched_ = side;
+        }
+        else
+        {
+            // (a finger that slid to another panel changed its mind)
+            if ( touched_ == side )
+            {
+                Pick();
+            }
+            touched_ = -1;
+        }
     }
 
 private:
-    SideInfo const & info_;
+    static float Left( int side ) { return side * 2.0f / gSide3D::Count - 1; }
+
+    void Pick()
+    {
+        chosen = true;
+        Close();
+    }
+
+    void Glow( int side, float alpha )
+    {
+        SideInfo const & info = sg_infos[ side ];
+        Tint const light = { .4f + .6f * info.r, .4f + .6f * info.g, .4f + .6f * info.b };
+        if ( alpha > .02f )
+        {
+            Frame( Left( side ), -1, Left( side + 1 ), 1, light, alpha, .009f );
+        }
+    }
+
+    void Cycle( int side, double now )
+    {
+        SideInfo const & info = sg_infos[ side ];
+        rViewport port( side / REAL( gSide3D::Count ), .36, 1 / REAL( gSide3D::Count ), .56 );
+        port.Select();
+
+        sr_ResetRenderState( false );
+        glClear( GL_DEPTH_BUFFER_BIT );
+        glEnable( GL_DEPTH_TEST );
+        glDepthMask( GL_TRUE );
+        glDisable( GL_CULL_FACE );
+        glDisable( GL_BLEND );
+        port.Perspective( 40, .1, 50 );
+        ModelMatrix();
+        IdentityMatrix();
+        REAL const zoom = REAL( 3.1 ) - REAL( .35 ) * grown_[ side ];
+        gluLookAt( zoom * .94, 0, zoom * .5, 0, 0, .25, 0, 0, 1 );
+        // the marked one turns, the others show their side
+        turn_[ side ] += grown_[ side ] * std::min( .1, now - lastTurn_[ side ] ) * 60;
+        lastTurn_[ side ] = now;
+        glRotatef( 55 + turn_[ side ], 0, 0, 1 );
+
+        // the floor it stands on, adding light to the panel
+        glDisable( GL_TEXTURE_2D );
+        glDisable( GL_LIGHTING );
+        glEnable( GL_BLEND );
+        glBlendFunc( GL_ONE, GL_ONE );
+        glDepthMask( GL_FALSE );
+        glBegin( GL_LINES );
+        for ( int i = -4; i <= 4; ++i )
+        {
+            for ( int j = 0; j < 4; ++j )
+            {
+                REAL const at = i * REAL( .4 ), a = j == 0 ? -1.6 : j == 1 || j == 2 ? 0 : 1.6;
+                float const alpha = j == 1 || j == 2 ? .7f * ( 1 - std::abs( i ) / 5.0f ) : 0;
+                glColor4f( info.r * alpha, info.g * alpha, info.b * alpha, 1 );
+                glVertex3f( a, at, 0 );
+                glVertex3f( at, a, 0 );
+            }
+        }
+        glEnd();
+        glDisable( GL_BLEND );
+        glDepthMask( GL_TRUE );
+
+        GLfloat const ambient[4] = { .45f, .45f, .45f, 1 }, light[4] = { 1, 1, 1, 1 }, soft[4] = { .45f, .5f, .6f, 1 };
+        GLfloat const from[4] = { 5, 3, 6, 0 }, back[4] = { -5, -4, 3, 0 };
+        glMaterialfv( GL_FRONT_AND_BACK, GL_SPECULAR, soft );
+        glMaterialfv( GL_FRONT_AND_BACK, GL_DIFFUSE, light );
+        glMaterialfv( GL_FRONT_AND_BACK, GL_AMBIENT, light );
+        glLightfv( GL_LIGHT0, GL_AMBIENT, ambient );
+        glLightfv( GL_LIGHT0, GL_DIFFUSE, light );
+        glLightfv( GL_LIGHT0, GL_POSITION, from );
+        glLightfv( GL_LIGHT1, GL_DIFFUSE, soft );
+        glLightfv( GL_LIGHT1, GL_POSITION, back );
+        glEnable( GL_LIGHT0 );
+        glEnable( GL_LIGHT1 );
+        glEnable( GL_LIGHTING );
+        gRealColor color;
+        REAL rgb[3];
+        gSide3D::TeamColor( static_cast< gSide3D::Side >( side ), rgb );
+        color.r_ = rgb[0];
+        color.g_ = rgb[1];
+        color.b_ = rgb[2];
+        // turning around its middle
+        glTranslatef( .3, 0, 0 );
+        sg_RenderCycleModel3D( color, turn_[ side ] * 4 );
+        glDisable( GL_LIGHT0 );
+        glDisable( GL_LIGHT1 );
+        glDisable( GL_LIGHTING );
+        rViewport::s_viewportFullscreen.Select();
+    }
+
+    int side_;
+    int touched_ = -1;
+    REAL grown_[ gSide3D::Count ] = {};     // how much each panel stands out, 0 to 1
+    REAL turn_[ gSide3D::Count ] = {};
+    double lastTurn_[ gSide3D::Count ] = {};
+    double last_ = 0;
 };
 
 bool gSide3D::Choose()
 {
-    uMenu menu( "$side3d_menu_text" );
-    // the last one stands on top
-    gSideItem orange( &menu, Orange ), green( &menu, Green ), red( &menu, Red ), blue( &menu, Blue );
-    uMenuItem * items[ Count ] = { &blue, &red, &green, &orange };
-    menu.SetSelected( items[ Chosen() ]->GetID() );
+    gSideScreen screen( Chosen() );
+    screen.Show();
+    if ( screen.chosen )
+    {
+        sg_side = screen.Side();
+    }
+    return screen.chosen;
+}
 
-    sg_sideMenu = &menu;
-    sg_sideChosen = false;
-    menu.Enter();
-    sg_sideMenu = 0;
-    return sg_sideChosen;
+gSide3D::Side gSide3D::Picked()
+{
+    return Chosen();
 }
 #endif

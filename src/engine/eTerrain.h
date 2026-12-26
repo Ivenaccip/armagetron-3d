@@ -279,8 +279,14 @@ public:
     //! below the ground (valleys): teal shallow, violet middle, magenta deep
     static void HeightColor( REAL height, REAL & r, REAL & g, REAL & b );
 
-    //! switches the floors above the ground to blue and violet, for teams in orange and green
-    static void SetCoolColors( bool cool );
+    //! colors of the floors above the ground: never those of the teams
+    enum Palette
+    {
+        Warm,       //!< amber and green, for blue against red
+        Cool,       //!< blue and violet, for teams in orange, green or red
+        Neutral     //!< violet and pink, for blue against orange or green
+    };
+    static void SetPalette( Palette palette );
 
 private:
     std::vector< eTerrainSurface > surfaces_;

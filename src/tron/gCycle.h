@@ -478,6 +478,12 @@ bool sg_CycleSlopeEnabled();
 //! switches slope inertia on or off for the coming rounds (3D fork, game menu)
 void sg_ApplyCycleSlope( bool slope );
 
+#ifndef DEDICATED
+//! draws a cycle like the ones in the game, standing in the origin and facing along x (3D fork,
+//! menus). wheels: how far it has rolled, in degrees times meters
+void sg_RenderCycleModel3D( gRealColor const & color, REAL wheels );
+#endif
+
 // 3D fork: help to find the enemies. Far away, an arrow on the edge of the screen (or a mark
 // over them while they are on it) and a wedge on a ring around your cycle; closer, only the
 // wedge; very close, nothing: by then you see them.

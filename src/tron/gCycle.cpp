@@ -71,6 +71,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include <stdlib.h>
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <atomic>
 
@@ -2477,6 +2478,44 @@ struct gCycleVisuals
 #endif
 
 #ifndef DEDICATED
+void sg_RenderCycleModel3D( gRealColor const & color, REAL wheels )
+{
+    // textures mixed with the color are kept, there are only a few colors
+    static std::map< int, gCycleVisuals * > all;
+    gCycleVisuals * & visuals = all[ int( color.r_ * 15 ) * 256 + int( color.g_ * 15 ) * 16 + int( color.b_ * 15 ) ];
+    if ( !visuals )
+    {
+        visuals = tNEW( gCycleVisuals )( color );
+    }
+    // the models are not ours: the cache they are in is cleared after every game
+    visuals->customModel = visuals->bodyModel = visuals->frontModel = visuals->rearModel = 0;
+    if ( !visuals->LoadModel( false ) || visuals->mpType )
+    {
+        return;
+    }
+
+    glEnable( GL_TEXTURE_2D );
+    glColor3f( 1, 1, 1 );
+    TexMatrix();
+    IdentityMatrix();
+    ModelMatrix();
+    glPushMatrix();
+    glScalef( .5f, .5f, .5f );
+    glTranslatef( -1.5, 0, 0 );
+    visuals->bodyTexture->Select();
+    visuals->bodyModel->Render();
+    visuals->wheelTexture->Select();
+    glPushMatrix();
+    glTranslatef( 0, 0, .73 );
+    glRotatef( wheels / .73, 0, 1, 0 );
+    visuals->rearModel->Render();
+    glPopMatrix();
+    glTranslatef( 1.84, 0, .43 );
+    glRotatef( wheels / .43, 0, 1, 0 );
+    visuals->frontModel->Render();
+    glPopMatrix();
+}
+
 // renders a cycle even after it died
 class gCycleWallRenderer: public eReferencableGameObject
 {

@@ -761,11 +761,11 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
 // display color of a surface by its height, in three clearly different bands:
 // blue up to 1.8, amber up to 3, coral above (no blends, they turn gray in between).
 // Valleys get their own three bands by depth: teal, violet, magenta.
-static bool se_coolColors = false;
+static eTerrain::Palette se_palette = eTerrain::Warm;
 
-void eTerrain::SetCoolColors( bool cool )
+void eTerrain::SetPalette( Palette palette )
 {
-    se_coolColors = cool;
+    se_palette = palette;
 }
 
 void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
@@ -791,7 +791,11 @@ void eTerrain::HeightColor( REAL height, REAL & r, REAL & g, REAL & b )
     {
         r = .82; g = .86; b = .92;
     }
-    else if ( se_coolColors )
+    else if ( se_palette == Neutral )
+    {
+        r = height <= 3 ? .72 : 1; g = height <= 3 ? .5 : .55; b = height <= 3 ? 1 : .85;
+    }
+    else if ( se_palette == Cool )
     {
         r = height <= 3 ? .35 : .8; g = height <= 3 ? .62 : .45; b = 1;
     }

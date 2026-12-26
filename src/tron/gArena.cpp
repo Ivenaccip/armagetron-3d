@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gCycle.h"
 #include "eTerrain.h"
 #include "gArenaGen.h"
+#include "gCity3D.h"
 #include "gGame.h"
 #include "tConsole.h"
 #include "tConfiguration.h"
@@ -59,7 +60,8 @@ static void sg_BuildTerrain()
     eTerrain & terrain = eTerrain::Current();
     terrain.Clear();
     std::string errors;
-    terrain.AddSurfaces( std::string( sg_arenaSurfaces.c_str() ), sizeMultiplier, errors );
+    gCityGen::Zone const * city = gCity3D::Arena();
+    terrain.AddSurfaces( city ? city->surfaces : std::string( sg_arenaSurfaces.c_str() ), sizeMultiplier, errors );
     if ( errors.size() > 0 )
     {
         con << "ARENA_SURFACES: " << errors.c_str() << "\n";
@@ -356,6 +358,38 @@ eCoord gArena::GetRandomPos(REAL factor) const
     return eWallRim::GetBounds().GetPoint( eCoord( x * factor + .5f * ( 1 - factor ), y * factor + .5f * ( 1 - factor ) ) );
 }
 
+// 3D fork: the buildings of a zone of the city, and where the two rivals start
+static void sg_BuildCity( eGrid * grid, gArena & arena, float sizeMultiplier )
+{
+    REAL color[3] = { 1, 1, 1 };
+    gCityGen::Zone const * city = gCity3D::Arena();
+    if ( city )
+    {
+        gCity3D::ArenaColor( color );
+    }
+    gWallRim::SetTint3D( color[0], color[1], color[2] );
+    if ( !city )
+    {
+        return;
+    }
+
+    REAL along = 0; // texture coordinate
+    for ( gCityGen::Wall const & w: city->walls )
+    {
+        eCoord const start = eCoord( w.x0, w.y0 ) * sizeMultiplier, stop = eCoord( w.x1, w.y1 ) * sizeMultiplier;
+        REAL const end = along + ( stop - start ).Norm();
+        tJUST_CONTROLLED_PTR< gWallRim > wall = tNEW( gWallRim )( grid, along, end, w.height );
+        grid->DrawLine( grid->Insert( start ), stop, wall, 0 );
+        along = end;
+    }
+
+    arena.RemoveAllSpawn();
+    for ( gCityGen::Start const & start: city->starts )
+    {
+        arena.NewSpawnPoint( eCoord( start.x, start.y ), eCoord( start.dx, start.dy ) );
+    }
+}
+
 void gArena::PrepareGrid(eGrid *grid, gParser *aParser)
 {
     RemoveAllSpawn();
@@ -366,6 +400,7 @@ void gArena::PrepareGrid(eGrid *grid, gParser *aParser)
 
     aParser->setSizeMultiplier(sizeMultiplier);
     aParser->Parse();
+    sg_BuildCity( grid, *this, sizeMultiplier );
 
     // 3D fork: the map may have changed the surface settings
     sg_BuildTerrain();

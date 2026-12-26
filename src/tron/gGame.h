@@ -245,6 +245,11 @@ public:
 
 extern gGameSettings* sg_currentSettings;
 
+#ifndef DEDICATED
+//! 3D fork: plays a duel for a zone of the city (see gCity3D), with the settings of local games
+void sg_CityDuel();
+#endif
+
 void rotate();
 // the 'start over' menu is defined in gArmagetron.cpp and needs to be injected
 void sg_RegisterStartupPlayerMenu(AA_VOIDFUNC* pFunc);

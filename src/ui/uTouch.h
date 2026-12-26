@@ -33,6 +33,10 @@ void su_TouchPower( char const * label, float red, float green, float blue );
 //! how far the thumb has to move to turn (TOUCH_TURN_DISTANCE), for the menu
 REAL & su_TouchTurn();
 
+//! menu screens where things are touched directly (their taps arrive as mouse buttons):
+//! no circle pad and no A button, only a small one to go back. True if there is a touch screen
+bool su_TouchTaps( bool on );
+
 //! narrows a range of x coordinates at the bottom of a menu to what the controls leave free
 void su_TouchFreeWidth( float & left, float & right );
 

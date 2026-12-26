@@ -50,6 +50,9 @@ public:
     gWallRim(eGrid *grid, REAL tBeg, REAL tEnd, REAL h=10000);
     virtual ~gWallRim();
 
+    //! 3D fork: color all rim walls are drawn in, on top of the configured one (white: as it is)
+    static void SetTint3D( REAL red, REAL green, REAL blue );
+
     virtual bool Splittable() const;
 
     virtual void Split(eWall *& w1,eWall *& w2,REAL a);

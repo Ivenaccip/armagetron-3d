@@ -1607,14 +1607,56 @@ game_menu_tutorials_help    Small training tasks to make you familiar with the b
 game_menu_start_text		Local Game
 game_menu_start_help		Enter the game grid! Only players configured on this computer will play.
 side3d_menu_text		Pick your side
-side3d_blue_text		Blue: Jump
-side3d_blue_help		B jumps over the walls. Your rivals are red.
-side3d_red_text		Red: Ball
-side3d_red_help		B throws a ball that breaks the first wall in its way. Drive through the hole! Your rivals are blue: they jump.
-side3d_green_text		Green: Giant wall
-side3d_green_help		B makes your walls grow for six seconds, too high to jump over. Your rivals are orange.
-side3d_orange_text		Orange: Rings
-side3d_orange_help		B throws a ring that erases the floor where it lands, for ten seconds. Whoever drives in falls, so turn away! Your rivals are green.
+side3d_blue_text		Blue
+side3d_blue_power		Jump
+side3d_blue_help		B jumps over the walls.
+side3d_red_text		Red
+side3d_red_power		Ball
+side3d_red_help		B throws a ball that breaks the first wall.
+side3d_green_text		Green
+side3d_green_power		Giant wall
+side3d_green_help		B makes your walls grow for six seconds, too high to jump.
+side3d_orange_text		Orange
+side3d_orange_power		Rings
+side3d_orange_help		B throws a ring that erases the floor for ten seconds.
+side3d_neutral_text		Neutral
+game_menu_city3d_text		War for the City
+game_menu_city3d_help		A city with nine zones and four sides. Challenge the zone next to yours: win the duel, and it is yours.
+city3d_title		WAR FOR THE CITY
+city3d_zone_0		South Levels
+city3d_zone_1		South Alleys
+city3d_zone_2		East Bridges
+city3d_zone_3		West Bridges
+city3d_zone_4		Great Plaza
+city3d_zone_5		East Avenues
+city3d_zone_6		North Avenues
+city3d_zone_7		North Levels
+city3d_zone_8		North Alleys
+city3d_terrain_0		Narrow streets with many corners.
+city3d_terrain_1		Floors, ramps and raised streets.
+city3d_terrain_2		Bridges over the streets.
+city3d_terrain_3		Long straight roads between towers.
+city3d_terrain_4		A big sunken square in the middle.
+city3d_yours		It is yours
+city3d_holder		Held by: \1
+city3d_challenge		CHALLENGE
+city3d_defend		DEFEND
+city3d_again		NEW WAR
+city3d_hint		Touch a zone next to yours to challenge it.
+city3d_far		Too far away: you can only challenge zones next to yours.
+city3d_restart		Start another war
+city3d_restart_sure		Touch again to erase this one
+city3d_won		THE CITY IS YOURS!
+city3d_lost		YOU HAVE NO ZONES LEFT
+city3d_score		Duel: \1 to \2
+city3d_news_begin		Conquer the city: challenge a zone next to yours.
+city3d_news_won		You won! \2 is yours now.
+city3d_news_defended		You held it! And you take \2, too.
+city3d_news_lost		You lost \2: it belongs to \1 now.
+city3d_news_neutral		You lost the duel, but no zone.
+city3d_news_attack		\1 attacks \2! Defend it.
+city3d_news_took		\1 took \2.
+city3d_news_failed		\1 attacked \2 and failed.
 
 network_menu_text		Multiplayer
 network_menu_help		This joins or creates a network multiplayer game.

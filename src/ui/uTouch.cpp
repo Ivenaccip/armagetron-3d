@@ -72,10 +72,24 @@ Button const menuButtons[] =
     {  1, .43f, .82f, .115f, .18f, "B", "ATRAS",   .80f, .62f, .08f, SDL_SCANCODE_ESCAPE, SDLK_ESCAPE },
 };
 
+Button const tapButtons[] =
+{
+    { -1, .13f, .075f, 0,    .15f, "",  "ATRAS",   .10f, .25f, .45f, SDL_SCANCODE_ESCAPE, SDLK_ESCAPE },
+};
+
+// a menu where things are touched directly
+bool su_taps = false;
+bool Tapping()
+{
+    return su_taps && uMenu::MenuActive();
+}
+
 struct Layout { Button const * buttons; int count; };
 
 Layout CurrentLayout()
 {
+    if ( Tapping() )
+        return { tapButtons, 1 };
     if ( uMenu::MenuActive() )
         return { menuButtons, int( sizeof( menuButtons ) / sizeof( Button ) ) };
     return { gameButtons, int( sizeof( gameButtons ) / sizeof( Button ) ) };
@@ -131,6 +145,7 @@ struct Finger
     float originX, originY; // pad: where its middle is for this finger
     float x, y;             // pad: position, length up to PadReach
     unsigned keys;          // pad: keys held down
+    bool tap;               // neither: touches the menu itself, x and y are where on the screen
 };
 std::map< SDL_FingerID, Finger > held;
 
@@ -156,6 +171,19 @@ SDL_Event MakeKey( Uint32 timestamp, SDL_Scancode scancode, SDL_Keycode key, boo
     event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
     event.key.keysym.scancode = scancode;
     event.key.keysym.sym = key;
+    return event;
+}
+
+SDL_Event MakeTap( Uint32 timestamp, float x, float y, bool down )
+{
+    SDL_Event event;
+    memset( &event, 0, sizeof( event ) );
+    event.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+    event.button.timestamp = timestamp;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.state = down ? SDL_PRESSED : SDL_RELEASED;
+    event.button.x = int( x / Aspect() * sr_screenWidth );
+    event.button.y = int( y * sr_screenHeight );
     return event;
 }
 
@@ -196,7 +224,9 @@ bool HitsButton( Button const & b, float x, float y )
 
 void Release( std::map< SDL_FingerID, Finger >::iterator finger, Uint32 timestamp )
 {
-    if ( Button const * b = finger->second.button )
+    if ( finger->second.tap )
+        pending.push_back( MakeTap( timestamp, finger->second.x, finger->second.y, false ) );
+    else if ( Button const * b = finger->second.button )
         pending.push_back( MakeKey( timestamp, b->scancode, b->key, false ) );
     else
         SetPadKeys( finger->second, 0, timestamp );
@@ -221,10 +251,16 @@ void HandleFinger( SDL_TouchFingerEvent const & e )
             Button const & b = layout.buttons[i];
             if ( HitsButton( b, x, y ) )
             {
-                held[ e.fingerId ] = { &b, false, 0, 0, 0, 0, 0 };
+                held[ e.fingerId ] = { &b, false, 0, 0, 0, 0, 0, false };
                 pending.push_back( MakeKey( e.timestamp, b.scancode, b.key, true ) );
                 return;
             }
+        }
+        if ( Tapping() )
+        {
+            held[ e.fingerId ] = { nullptr, true, 0, 0, x, y, 0, true };
+            pending.push_back( MakeTap( e.timestamp, x, y, true ) );
+            return;
         }
         for ( auto const & finger : held )
             if ( !finger.second.button )
@@ -233,13 +269,18 @@ void HandleFinger( SDL_TouchFingerEvent const & e )
         {
             // in a round, only the way of the thumb counts, not where it comes down
             bool const menu = uMenu::MenuActive();
-            Finger & finger = held[ e.fingerId ] = { nullptr, menu, menu ? padX : x, menu ? padY : y, 0, 0, 0 };
+            Finger & finger = held[ e.fingerId ] = { nullptr, menu, menu ? padX : x, menu ? padY : y, 0, 0, 0, false };
             MovePad( finger, x, y, e.timestamp );
         }
         return;
     }
     case SDL_FINGERMOTION:
-        if ( known != held.end() && !known->second.button )
+        if ( known != held.end() && known->second.tap )
+        {
+            known->second.x = x;
+            known->second.y = y;
+        }
+        else if ( known != held.end() && !known->second.button )
             MovePad( known->second, x, y, e.timestamp );
         return;
     case SDL_FINGERUP:
@@ -296,23 +337,26 @@ void RenderTouch()
     float knobX = 0, knobY = 0;
     bool padPressed = false;
     for ( auto const & finger : held )
-        if ( !finger.second.button )
+        if ( !finger.second.button && !finger.second.tap )
         {
             padPressed = true;
             knobX = finger.second.x / PadReach( finger.second.menu );
             knobY = finger.second.y / PadReach( finger.second.menu );
         }
 
-    glDisable( GL_TEXTURE_2D );
-    glColor4f( .05f, .07f, .1f, su_touchAlpha );
-    Disc( padX, padY, padR );
-    glColor4f( .7f, .75f, .8f, su_touchAlpha );
-    Disc( padX, padY, padR, padR * .95f );
-    float const x = padX + knobX * ( padR - padKnob * .6f ), y = padY + knobY * ( padR - padKnob * .6f );
-    glColor4f( .55f, .6f, .65f, padPressed ? .8f : su_touchAlpha + .1f );
-    Disc( x, y, padKnob );
-    glColor4f( .8f, .85f, .9f, padPressed ? .8f : su_touchAlpha + .1f );
-    Disc( x, y, padKnob, padKnob * .85f );
+    if ( !Tapping() )
+    {
+        glDisable( GL_TEXTURE_2D );
+        glColor4f( .05f, .07f, .1f, su_touchAlpha );
+        Disc( padX, padY, padR );
+        glColor4f( .7f, .75f, .8f, su_touchAlpha );
+        Disc( padX, padY, padR, padR * .95f );
+        float const x = padX + knobX * ( padR - padKnob * .6f ), y = padY + knobY * ( padR - padKnob * .6f );
+        glColor4f( .55f, .6f, .65f, padPressed ? .8f : su_touchAlpha + .1f );
+        Disc( x, y, padKnob );
+        glColor4f( .8f, .85f, .9f, padPressed ? .8f : su_touchAlpha + .1f );
+        Disc( x, y, padKnob, padKnob * .85f );
+    }
 
     Layout const layout = CurrentLayout();
     for ( int i = 0; i < layout.count; ++i )
@@ -412,6 +456,12 @@ tString su_TouchKeyName( int scancode )
         if ( b.scancode == scancode )
             return tString( b.letter[0] ? b.letter : b.label );
     return tString();
+}
+
+bool su_TouchTaps( bool on )
+{
+    su_taps = on;
+    return su_TouchMode() == 4;
 }
 
 void su_TouchFreeWidth( float & left, float & right )

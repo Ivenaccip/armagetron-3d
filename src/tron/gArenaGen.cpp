@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 */
 
 #include "gArenaGen.h"
+#include "gSeedRandom.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -49,41 +50,7 @@ namespace
     const int s_walkPad = 6;      // how far the landing at a walkway corner sticks out to each side
     const int s_walkBend = 80;    // a corner counts like this much extra length: straight routes come first
 
-    // small deterministic random generator (xorshift), the same on every computer
-    class Random
-    {
-    public:
-        explicit Random( unsigned int seed ): state_( seed ? seed : 0x9e3779b9u )
-        {
-            for ( int i = 0; i < 4; ++i )
-            {
-                Next();
-            }
-        }
-
-        unsigned int Next()
-        {
-            state_ ^= state_ << 13;
-            state_ ^= state_ >> 17;
-            state_ ^= state_ << 5;
-            return state_;
-        }
-
-        //! integer in [low, high]
-        int Range( int low, int high )
-        {
-            return high > low ? low + static_cast< int >( Next() % static_cast< unsigned int >( high - low + 1 ) ) : low;
-        }
-
-        //! true with the given chance in percent
-        bool Chance( int percent )
-        {
-            return Range( 0, 99 ) < percent;
-        }
-
-    private:
-        unsigned int state_;
-    };
+    using Random = gSeedRandom;
 
     struct Corner { int x, y; double z; };
 

@@ -989,14 +989,56 @@ game_menu_disconnect_help     Desconectar del servidor y volver al menú principa
 game_menu_start_text          Juego local
 game_menu_start_help          Entra en la rejilla de juego! Sólo los jugadores configurados en este equipo jugarán.
 side3d_menu_text              Elige tu bando
-side3d_blue_text              Azul: Salto
-side3d_blue_help              Con B saltas por encima de los muros. Tus rivales son rojos.
-side3d_red_text               Rojo: Bola
-side3d_red_help               Con B lanzas una bola que rompe el primer muro que encuentra. ¡Pasa por el hueco! Tus rivales son azules: ellos saltan.
-side3d_green_text             Verde: Muro gigante
-side3d_green_help             Con B tus muros crecen seis segundos y nadie los puede saltar. Tus rivales son naranjas.
-side3d_orange_text            Naranja: Aros
-side3d_orange_help            Con B lanzas un aro que borra el piso donde cae durante diez segundos. Quien pase por ahí se cae, así que ¡da vuelta! Tus rivales son verdes.
+side3d_blue_text              Azul
+side3d_blue_power             Salto
+side3d_blue_help              Con B saltas por encima de los muros.
+side3d_red_text               Rojo
+side3d_red_power              Bola
+side3d_red_help               Con B lanzas una bola que rompe el primer muro.
+side3d_green_text             Verde
+side3d_green_power            Muro gigante
+side3d_green_help             Con B tus muros crecen seis segundos y nadie los salta.
+side3d_orange_text            Naranja
+side3d_orange_power           Aros
+side3d_orange_help            Con B lanzas un aro que borra el piso diez segundos.
+side3d_neutral_text           Neutral
+game_menu_city3d_text         Guerra de zonas
+game_menu_city3d_help         Una ciudad de nueve zonas y cuatro bandos. Reta a la zona de al lado: si ganas el duelo, es tuya.
+city3d_title                  GUERRA DE ZONAS
+city3d_zone_0                 Niveles del Sur
+city3d_zone_1                 Callejones del Sur
+city3d_zone_2                 Puentes del Este
+city3d_zone_3                 Puentes del Oeste
+city3d_zone_4                 Gran Plaza
+city3d_zone_5                 Avenidas del Este
+city3d_zone_6                 Avenidas del Norte
+city3d_zone_7                 Niveles del Norte
+city3d_zone_8                 Callejones del Norte
+city3d_terrain_0              Calles angostas y muchas vueltas.
+city3d_terrain_1              Pisos, rampas y calles en alto.
+city3d_terrain_2              Puentes por encima de las calles.
+city3d_terrain_3              Rectas largas entre torres.
+city3d_terrain_4              Una gran plaza hundida al centro.
+city3d_yours                  Es tuya
+city3d_holder                 La tiene: \1
+city3d_challenge              RETAR
+city3d_defend                 DEFENDER
+city3d_again                  NUEVA GUERRA
+city3d_hint                   Toca una zona vecina para retarla.
+city3d_far                    Queda lejos: solo puedes retar a las zonas junto a las tuyas.
+city3d_restart                Empezar otra guerra
+city3d_restart_sure           Toca otra vez para borrar esta
+city3d_won                    ¡LA CIUDAD ES TUYA!
+city3d_lost                   TE QUEDASTE SIN ZONAS
+city3d_score                  Duelo: \1 a \2
+city3d_news_begin             Conquista la ciudad: reta a una zona vecina.
+city3d_news_won               ¡Ganaste! \2 ahora es tuya.
+city3d_news_defended          ¡Te defendiste! Además te quedas con \2.
+city3d_news_lost              Perdiste \2: ahora es de \1.
+city3d_news_neutral           Perdiste el duelo, pero no pierdes zonas.
+city3d_news_attack            ¡\1 ataca \2! Defiéndela.
+city3d_news_took              \1 conquistó \2.
+city3d_news_failed            \1 atacó \2 y no pudo.
 
 network_menu_text             Juego en red
 network_menu_help             Únete o crea un juego multijugador en red.

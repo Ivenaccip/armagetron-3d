@@ -99,6 +99,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "gArena.h"
 #include "gBrain3D.h"
+#include "gCity3D.h"
 #include "gSide3D.h"
 #include "uTouch.h"
 #include <memory>
@@ -762,6 +763,9 @@ gGameSettings multiPlayer(10,
 
 gGameSettings* sg_currentSettings = &singlePlayer;
 
+// 3D fork: settings of a duel for a zone of the city, while one is played
+static gGameSettings * sg_duelSettings = 0;
+
 // playing alone it's blue (you and your bots) against red
 static struct sgTwoTeamsDefault
 {
@@ -1091,7 +1095,8 @@ void sg_copySettings()
     }
 
     // the colors have powers only where one player picks a side: in a local game
-    gSide3D::Apply( gSide3D::Enabled() && sg_currentSettings->twoTeams && sg_currentSettings == &singlePlayer &&
+    gSide3D::Apply( gSide3D::Enabled() && sg_currentSettings->twoTeams &&
+                    ( sg_currentSettings == &singlePlayer || sg_currentSettings == sg_duelSettings ) &&
                     sn_GetNetState() == nSTANDALONE && !sg_tutorial );
 
     gCycle::SetWallsStayUpDelay	( sg_currentSettings->wallsStayUpDelay 	);
@@ -1171,7 +1176,7 @@ void update_settings( bool const * goon )
         sg_singlePlayer=newsg_singlePlayer;
 
         if (sg_singlePlayer)
-            sg_currentSettings = &singlePlayer;
+            sg_currentSettings = sg_duelSettings ? sg_duelSettings : &singlePlayer;
         else
             sg_currentSettings = &multiPlayer;
 
@@ -1680,6 +1685,60 @@ void sg_SinglePlayerGame(){
     own_game( nSTANDALONE );
     sr_SetWindowTitle(tOutput("$window_title_menu"));
 }
+
+#ifndef DEDICATED
+void sg_CityDuel()
+{
+    // the settings of the player stay as they are, those of the duel are thrown away
+    gGameSettings duel = singlePlayer;
+    duel.scoreWin = 10;
+    duel.limitTime = duel.limitRounds = 10000;
+    duel.limitScore = duel.maxBlowout = 1000000;
+    duel.numAIs = 1;
+    duel.minPlayers = 0;
+    duel.autoNum = false;
+    duel.gameType = gDUEL;
+    duel.finishType = gFINISH_IMMEDIATELY;
+    duel.twoTeams = true;
+    duel.arena3D = 0;
+    duel.sizeFactor = gCity3D::SizeFactor();
+    sg_duelSettings = &duel;
+
+    // the blue side has to jump
+    bool const jump = sg_CycleJumpEnabled();
+    auto setJump = []( bool on )
+    {
+        tCurrentAccessLevel level( tAccessLevel_Owner, true );
+        std::istringstream line( on ? "CYCLE_JUMP 1" : "CYCLE_JUMP 0" );
+        tConfItemBase::LoadLine( line );
+    };
+    if ( !jump )
+    {
+        setJump( true );
+    }
+
+    sn_SetNetState( nSTANDALONE );
+    update_settings();
+    ePlayerNetID::CompleteRebuild();
+    sr_SetWindowTitle( tOutput( "$window_title_local" ) );
+    own_game( nSTANDALONE );
+    sr_SetWindowTitle( tOutput( "$window_title_menu" ) );
+
+    if ( !jump )
+    {
+        setJump( false );
+    }
+    // the rivals still learn how good the player is
+    singlePlayer.AI_IQ = duel.AI_IQ;
+    sg_duelSettings = 0;
+    sg_currentSettings = &singlePlayer;
+}
+
+static void sg_CityMenu()
+{
+    gCity3D::Play();
+}
+#endif
 
 void sg_HostGame(){
     //we'll want to collect stats
@@ -2566,7 +2625,7 @@ void MainMenu(bool ingame){
 
     std::unique_ptr< uMenuItemFunction > tutorials;
 
-    if (ingame && sn_GetNetState()!=nCLIENT){
+    if (ingame && sn_GetNetState()!=nCLIENT && !gCity3D::InDuel()){
         reset=new uMenuItemFunction
               (&game_menu,"$game_menu_reset_text",
                "$game_menu_reset_help",
@@ -2589,6 +2648,7 @@ void MainMenu(bool ingame){
                    &GameSettingsCurrent);
 
     uMenuItemFunction *connect=NULL,*start=NULL,*sound=NULL;
+    std::unique_ptr< uMenuItemFunction > city; // 3D fork: the war for the city
 
     if (!ingame){
         if( sg_TutorialsCompleted() )
@@ -2607,6 +2667,10 @@ void MainMenu(bool ingame){
         if( !sg_TutorialsCompleted() )
         {
             tutorials.reset( tNEW(uMenuItemFunction)( &game_menu, "$game_menu_tutorials_text", "$game_menu_tutorials_help", &sg_TutorialMenu ) );
+        }
+        if ( gSide3D::Enabled() )
+        {
+            city.reset( tNEW(uMenuItemFunction)( &game_menu, "$game_menu_city3d_text", "$game_menu_city3d_help", &sg_CityMenu ) );
         }
     }
 
@@ -4486,6 +4550,15 @@ void gGame::Analysis(REAL time){
             {
                 sg_tutorial->RoundEnd( lastWinner );
                 goon = false;
+            }
+            else if ( gCity3D::InDuel() )
+            {
+                // (the last winner stays the same in a draw)
+                if ( gCity3D::RoundEnd( winner ? &*lastWinner : 0 ) )
+                {
+                    goon = false;
+                }
+                lastWinner = NULL;
             }
             SetState(GS_PLAY,GS_DELETE_OBJECTS);
         }

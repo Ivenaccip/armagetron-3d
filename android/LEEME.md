@@ -36,7 +36,7 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 
 ## Bandos
 
-Antes de una partida local se elige bando (`src/tron/gSide3D.cpp`, `SIDES_3D 1`). El poder gasta nitro; si no
+Antes de una partida local se elige bando en una pantalla dividida en cuatro, cada parte con su moto; se toca la que se quiere (`src/tron/gSide3D.cpp`, `SIDES_3D 1`). El poder gasta nitro; si no
 alcanza, B no hace nada.
 
 | Bando | B | Nitro |
@@ -56,6 +56,20 @@ Los bots de los dos equipos usan su poder (`gSide3D::BotPower`), no antes de 3 s
 
 También esquivan hoyos y trampas del piso (`sg_HoleAhead3D` en `src/tron/gAIBase.cpp`). De los aros de sus rivales no
 ven todos: entre 45 % y 95 %, según qué tan buenos son.
+
+## Guerra de zonas
+
+`src/tron/gCity3D.cpp`. Nueve zonas, cada una con terreno propio hecho con wave function collapse
+(`src/tron/gCityGen.cpp`), igual durante toda la guerra. Se reta a una zona vecina y se juega un duelo ahí, a dos
+rondas ganadas:
+
+- si ganas, la zona es tuya; si pierdes, el rival se queda con la zona desde la que retaste;
+- contra la zona neutral no se pierde nada; la defiende una moto blanca con tu mismo poder;
+- después de cada duelo ataca otro bando. Si es a ti, hay que defenderse: al ganar te quedas con la zona de donde vino;
+- salir del duelo por el menú no cambia nada.
+
+La guerra se guarda sola (`CITY_3D`). `CITY_TERRAIN_3D 0` a `4` arma siempre un terreno, para pruebas.
+Probado en PC; en Android todavía no.
 
 ## Probar en un emulador
 

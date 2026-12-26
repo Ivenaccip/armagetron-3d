@@ -192,6 +192,15 @@ gWallRim::gWallRim(eGrid *grid, REAL tBeg, REAL tEnd, REAL h)
     // std::cout << "create " << this << "\n";
 }
 
+static REAL sg_rimTint3D[3] = { 1, 1, 1 };
+
+void gWallRim::SetTint3D( REAL red, REAL green, REAL blue )
+{
+    sg_rimTint3D[0] = red;
+    sg_rimTint3D[1] = green;
+    sg_rimTint3D[2] = blue;
+}
+
 gWallRim::~gWallRim()
 {
     // std::cout << "destroy " << this << "\n";
@@ -454,9 +463,9 @@ void gWallRim::RenderReal(const eCamera *cam){
             
             REAL intensity = .3 * xs/(xs+ys+1E-30);
             
-            REAL rwr = (rim_wall_red * .7) + intensity;
-            REAL rwg = (rim_wall_green * .7) + intensity;
-            REAL rwb = (rim_wall_blue * .7) + intensity;
+            REAL rwr = (rim_wall_red * sg_rimTint3D[0] * .7) + intensity;
+            REAL rwg = (rim_wall_green * sg_rimTint3D[1] * .7) + intensity;
+            REAL rwb = (rim_wall_blue * sg_rimTint3D[2] * .7) + intensity;
             
             RenderEnd( true );
             Color(rwr, rwg, rwb);

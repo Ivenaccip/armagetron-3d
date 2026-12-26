@@ -58,7 +58,14 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gSensor.h             # Sensor logic header
 ├── gServerBrowser.cpp     # Server browser
 ├── gServerBrowser.h      # Server browser header
-├── gSide3D.cpp            # 3D fork: sides by color (blue jumps, red throws a ball that breaks walls, green grows its walls, orange erases floor) and when bots use those powers (BotPower); menu before a local game, SIDES_3D 1 (Android)
+├── gCity3D.cpp            # 3D fork: war for the city: map screen, rules, duels for the nine zones; saved in CITY_3D. CITY_TERRAIN_3D 0 to 4 builds one terrain for tests
+├── gCity3D.h             # 3D fork: war for the city header
+├── gCityGen.cpp           # 3D fork: wave function collapse generator for the terrain of a zone (alleys, levels, bridges, avenues, plaza)
+├── gCityGen.h            # 3D fork: zone generator header, depends on nothing of the game
+├── gScreen3D.cpp          # 3D fork: base of full screen menus that are touched directly (faction screen, city map)
+├── gScreen3D.h           # 3D fork: full screen menu header
+├── gSeedRandom.h         # 3D fork: random numbers from a seed, the same on every machine
+├── gSide3D.cpp            # 3D fork: sides by color (blue jumps, red throws a ball that breaks walls, green grows its walls, orange erases floor) and when bots use those powers (BotPower); screen with four panels before a local game, SIDES_3D 1 (Android)
 ├── gSide3D.h             # 3D fork: sides header; the jump key goes to UsePower
 ├── gSparks.cpp            # Spark effects
 ├── gSparks.h             # Spark effects header
