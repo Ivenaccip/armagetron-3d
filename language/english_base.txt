@@ -1655,11 +1655,11 @@ city3d_zone_5		East Avenues
 city3d_zone_6		North Avenues
 city3d_zone_7		North Levels
 city3d_zone_8		North Alleys
-city3d_terrain_0		Narrow streets with many corners.
-city3d_terrain_1		Floors, ramps and raised streets.
+city3d_terrain_0		Narrow streets, roofs to ride on.
+city3d_terrain_1		Ramps up to the third floor.
 city3d_terrain_2		Bridges over the streets.
-city3d_terrain_3		Long straight roads between towers.
-city3d_terrain_4		A big sunken square in the middle.
+city3d_terrain_3		Long straights with bridges.
+city3d_terrain_4		Sunken square with walkways.
 city3d_yours		It is yours
 city3d_holder		Held by: \1
 city3d_challenge		CHALLENGE

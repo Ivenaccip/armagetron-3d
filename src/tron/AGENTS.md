@@ -60,9 +60,9 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gServerBrowser.h      # Server browser header
 ├── gCity3D.cpp            # 3D fork: war for the city: map screen, rules, duels for the nine zones; saved in CITY_3D. Points earn units (UNITS_3D, by eTeam::scoreHook3D) that hire riders for a zone. Keeps where cycles crashed (CITY_MARKS_3D) and the news of the war (CITY_NEWS_3D). CITY_TERRAIN_3D 0 to 4 builds one terrain for tests
 ├── gCity3D.h             # 3D fork: war for the city header
-├── gCityGen.cpp           # 3D fork: generator for the terrain of a zone (alleys, levels, bridges, avenues, plaza): a street plan, then wave function collapse, then heights per building
+├── gCityGen.cpp           # 3D fork: generator for the terrain of a zone (alleys, levels, bridges, avenues, plaza): two plans per terrain (one for the plaza), drawn as text and mirrored by half a turn; the seed picks, turns and mirrors them and makes the towers. Low blocks are roofs to ride on (gWallRim::PassesOver3D), decks and ramps join three floors. Checked by test/gCityGen_test.cpp
 ├── gCityGen.h            # 3D fork: zone generator header, depends on nothing of the game
-├── gCityLook.cpp          # 3D fork: draws the city: facades painted in code, windows that go on and off (CITY_LIGHTS_3D), sidewalks, news screens, crash marks; called by se_cityHook3D. While it is shown, gWall does not draw the walls of the city
+├── gCityLook.cpp          # 3D fork: draws the city: facades and tops of the towers made in code, windows that go on and off (CITY_LIGHTS_3D), lines of light in the streets and on ramps, news screens, crash marks; called by se_cityHook3D. While it is shown, gWall does not draw the walls of the city
 ├── gCityLook.h           # 3D fork: city drawing header; Blocks() and MapColor() are for the maps of the cockpit
 ├── gScreen3D.cpp          # 3D fork: base of full screen menus that are touched directly (faction screen, city map)
 ├── gScreen3D.h           # 3D fork: full screen menu header

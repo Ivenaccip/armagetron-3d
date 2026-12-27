@@ -308,7 +308,7 @@ if BUILDTESTS
 unit_tests_SOURCES = thirdparty/doctest/doctest.h \
 	test/MockConsole.h test/Statics.h \
 	test/ConfItemTempValue.h test/ConfItemTempValue.cpp \
-	test/eCoord_test.cpp test/eTerrain_test.cpp test/eGameObject_test.cpp test/tArray_test.cpp \
+	test/eCoord_test.cpp test/eTerrain_test.cpp test/gCityGen_test.cpp test/eGameObject_test.cpp test/tArray_test.cpp \
 	test/tList_test.cpp test/tString_test.cpp test/tLinkedList_test.cpp \
 	test/tRing_test.cpp test/tHeap_test.cpp test/tMemStack_test.cpp \
 	test/tColor_test.cpp test/tException_test.cpp test/tCallback_test.cpp \

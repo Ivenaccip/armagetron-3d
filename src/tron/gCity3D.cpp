@@ -58,7 +58,7 @@ namespace
     int const s_wins = 2;       // rounds to win a duel
     int const s_hired = 3;      // most riders the player can have in a zone
     int const s_rivals = 4;     // and most the others can have
-    REAL const s_sizeFactor = -2.5;
+    REAL const s_sizeFactor = -3.25;
 
     // zone 0 is in the south west, zone 2 in the south east
     gCityGen::Terrain const s_terrains[ s_zones ] =
@@ -820,7 +820,7 @@ namespace
             Top( left, bottom + edge, left + edge, bottom + 1 - edge, z, line, glow );
             Top( left + 1 - edge, bottom + edge, left + 1, bottom + 1 - edge, z, line, glow );
 
-            float const meters = 1 / 210.0f;    // not to scale, a bit higher
+            float const meters = 1 / 190.0f;    // not to scale, a bit higher
             for ( int y = zone.size - 1; y >= 0; --y )
             {
                 for ( int x = 0; x < zone.size; ++x )
@@ -828,36 +828,36 @@ namespace
                     gCityGen::Cell const & c = zone.At( x, y );
                     float const x0 = left + x * cell, y0 = bottom + y * cell, x1 = x0 + cell, y1 = y0 + cell;
                     float const m = cell * .5f;
-                    float const high = lift + c.floor * 5 * meters, low = lift + ( c.floor - 1 ) * 5 * meters + .003f;
+                    float const floor = 5 * meters, high = lift + c.floor * floor, low = high - floor + .003f;
                     switch ( c.kind )
                     {
-                    case gCityGen::Building:
+                    case gCityGen::Tower:
                         Block( x0, y0, x1, y1, lift, lift + c.height * meters, base, shade );
                         break;
-                    case gCityGen::Deck:
-                        Block( x0, y0, x1, y1, high - .012f, high, Color( owner, .45f ), shade );
+                    case gCityGen::Roof:
+                        Block( x0, y0, x1, y1, lift, high, Color( owner, .3f + .2f * c.floor ), shade );
                         break;
-                    case gCityGen::Bridge:
-                    {
-                        float const w = c.side % 2 ? 0 : m * .45f, h = c.side % 2 ? m * .45f : 0;
-                        Block( x0 + w, y0 + h, x1 - w, y1 - h, high - .012f, high, Color( owner, .6f ), shade );
-                        break;
-                    }
                     case gCityGen::Ramp:
                     {
-                        float const w = c.side % 2 ? 0 : m * .3f, h = c.side % 2 ? m * .3f : 0;
                         // corners from the south west on, and which of them are up
                         bool const up[4] = { c.side == 2 || c.side == 3, c.side == 2 || c.side == 1, c.side == 0 || c.side == 1, c.side == 0 || c.side == 3 };
                         float const p[4][3] =
                         {
-                            { x0 + w, y0 + h, up[0] ? high : low }, { x1 - w, y0 + h, up[1] ? high : low },
-                            { x1 - w, y1 - h, up[2] ? high : low }, { x0 + w, y1 - h, up[3] ? high : low },
+                            { x0, y0, up[0] ? high : low }, { x1, y0, up[1] ? high : low }, { x1, y1, up[2] ? high : low }, { x0, y1, up[3] ? high : low },
                         };
-                        Quad( p, Color( owner, .75f ), shade * .75f );
+                        Quad( p, Color( owner, .8f ), shade * .75f );
                         break;
                     }
                     default:
                         break;
+                    }
+                    for ( int deck = 1; deck <= 2; ++deck )
+                    {
+                        if ( c.decks & deck )
+                        {
+                            float const w = m * ( 1 - zone.DeckWidth( x, y, deck, true ) ), h = m * ( 1 - zone.DeckWidth( x, y, deck, false ) ), top = lift + deck * floor;
+                            Block( x0 + w, y0 + h, x1 - w, y1 - h, top - .012f, top, Color( owner, .3f + .2f * deck ), shade );
+                        }
                     }
                 }
             }

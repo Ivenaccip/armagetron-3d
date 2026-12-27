@@ -142,8 +142,14 @@ protected:
     REAL nextHole3d_ = -1E10;
     REAL nextPower3d_ = -1E10;
 
+    // 3D fork: game time of the next look at the floors of the city, and the last cell a
+    // decision was made for
+    REAL nextFloor3d_ = -1E10;
+    int floorCell3d_ = -1;
+
     void DodgeHole3D( REAL time );  //!< turns away, or jumps, right before a hole in the floor
     void UsePower3D( REAL time );   //!< uses the power of its side when that helps
+    void RideCity3D( REAL time );   //!< takes ramps to the upper floors, and stays up there
 
     // log
     gAILog* log;

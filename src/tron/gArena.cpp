@@ -306,7 +306,10 @@ void gSpawnPoint::FindPos(eCoord &loc, eCoord &dir)
     }
 
     dir = direction;
-    loc = location * gArena::SizeMultiplier() - dir.Turn(sg_spawnBack,-d*sg_spawnSide) * away * gCycle::SpeedMultiplier();
+    // 3D fork: in the city, the streets are narrow; whoever starts right next to the leader
+    // cuts their way off with the first turn
+    REAL const back = gCity3D::Arena() ? 10 : sg_spawnBack;
+    loc = location * gArena::SizeMultiplier() - dir.Turn(back,-d*sg_spawnSide) * away * gCycle::SpeedMultiplier();
 }
 
 gArena::gArena():spawnPoints()
@@ -380,6 +383,8 @@ static void sg_BuildCity( eGrid * grid, gArena & arena, float sizeMultiplier )
         eCoord const start = eCoord( w.x0, w.y0 ) * sizeMultiplier, stop = eCoord( w.x1, w.y1 ) * sizeMultiplier;
         tJUST_CONTROLLED_PTR< gWallRim > wall = tNEW( gWallRim )( grid, 0, ( stop - start ).Norm(), w.height );
         wall->SetCityCell( w.inside );
+        wall->SetPassHeight3D( w.over ? w.height : 0 );
+        wall->SetLow3D( w.low );
         grid->DrawLine( grid->Insert( start ), stop, wall, 0 );
     }
 

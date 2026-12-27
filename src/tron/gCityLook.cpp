@@ -266,6 +266,17 @@ namespace
         }
     }
 
+    struct Point { REAL x, y, z; };
+    Point At( eCoord const & p, REAL z ) { return Point{ p.x, p.y, z }; }
+
+    void Quad( Mesh & mesh, Point const & a, Point const & b, Point const & c, Point const & d, Rgb const & low, Rgb const & high, float alpha = 1 )
+    {
+        Add( mesh, a.x, a.y, a.z, 0, 0, low, alpha );
+        Add( mesh, b.x, b.y, b.z, 0, 0, low, alpha );
+        Add( mesh, c.x, c.y, c.z, 0, 0, high, alpha );
+        Add( mesh, d.x, d.y, d.z, 0, 0, high, alpha );
+    }
+
     void Draw( Mesh const & mesh, bool textured )
     {
         if ( mesh.empty() )
@@ -329,7 +340,7 @@ namespace
             {
                 for ( int x = 0, begin = -1; x <= n; ++x )
                 {
-                    bool const solid = Solid( x, y );
+                    bool const solid = High( x, y );
                     if ( solid && begin < 0 )
                     {
                         begin = x;
@@ -342,6 +353,7 @@ namespace
                     }
                 }
             }
+            Towers();
             Streets();
             Screens();
             Marks();
@@ -382,6 +394,7 @@ namespace
             }
             glDisable( GL_TEXTURE_2D );
             Draw( solid_, false );
+            Draw( signs_, false );
             Draw( frames_, false );
 
             glEnable( GL_BLEND );
@@ -407,8 +420,10 @@ namespace
     private:
         bool Solid( int x, int y ) const
         {
-            return x >= 0 && y >= 0 && x < zone_.size && y < zone_.size && zone_.At( x, y ).kind == gCityGen::Building;
+            return x >= 0 && y >= 0 && x < zone_.size && y < zone_.size && zone_.At( x, y ).kind != gCityGen::Street;
         }
+
+        bool High( int x, int y ) const { return Inside( x, y ) && zone_.At( x, y ).kind == gCityGen::Tower; }
 
         // ground to drive on, not under or on anything
         bool Clear( int x, int y ) const
@@ -418,7 +433,7 @@ namespace
                 return false;
             }
             gCityGen::Cell const & c = zone_.At( x, y );
-            return c.kind != gCityGen::Building && c.kind != gCityGen::Ramp && c.floor == 0;
+            return c.kind == gCityGen::Street && !c.decks;
         }
 
         bool Inside( int x, int y ) const { return x >= 0 && y >= 0 && x < zone_.size && y < zone_.size; }
@@ -429,101 +444,129 @@ namespace
         struct Window { bool on; int look; };
         struct Blinking { double at; int style, window; bool on; };
 
+        Rgb Neon() const { return color_ * .82f + Rgb{ .16f, .17f, .18f }; }
+
+        // cold lights, those of the owner, and here and there a warm one
         Rgb Shine( int look ) const
         {
-            static Rgb const lights[6] = { { 1, .84f, .52f }, { 1, .9f, .68f }, { .95f, .74f, .42f }, { .8f, .92f, 1 }, { 1, .84f, .52f }, { .62f, .8f, 1 } };
+            Rgb const own = color_ * .62f + Rgb{ .34f, .36f, .38f };
+            Rgb const lights[6] = { { .74f, .93f, 1 }, own, { .9f, .97f, 1 }, own, { .74f, .93f, 1 }, { 1, .82f, .52f } };
             return lights[ look % 6 ];
         }
 
+        // one window and the wall around it. all: only where light can come from, for the glow
         void PaintWindow( Picture & picture, int style, int bay, int floor, bool lit, int look, bool all )
         {
             int const x = bay * s_tile, y = floor * s_tile;
             Rgb const black = { 0, 0, 0 };
-            Rgb const wall = all ? black : color_ * .17f + Rgb{ .035f, .04f, .05f };
-            Rgb const line = all ? black : color_ * .42f;
-            Rgb const glass = all ? black : color_ * .05f + Rgb{ .015f, .025f, .045f };
+            Rgb const wall = all ? black : color_ * .035f + Rgb{ .014f, .018f, .026f };
+            Rgb const panel = all ? black : color_ * .055f + Rgb{ .024f, .03f, .042f };
+            Rgb const seam = all ? black : color_ * .16f + Rgb{ .02f, .025f, .035f };
+            Rgb const glass = all ? black : color_ * .07f + Rgb{ .02f, .03f, .05f };
+            Rgb const neon = all ? Rgb{ .4f, .4f, .4f } : Neon();
             Rgb const shine = all ? Rgb{ 1, 1, 1 } : Shine( look );
-            picture.Box( x, y, x + s_tile, y + s_tile, wall );
+            auto box = [&]( int x0, int y0, int x1, int y1, Rgb const & c ) { picture.Box( x + x0, y + y0, x + x1, y + y1, c ); };
+
+            // plates with a gap around them
+            box( 0, 0, s_tile, s_tile, wall );
+            box( 1, 1, s_tile - 1, s_tile - 1, panel );
+
+            auto slit = [&]( int x0, int y0, int x1, int y1 )
+            {
+                box( x0 - 1, y0 - 1, x1 + 1, y1 + 1, seam );
+                for ( int dy = y0; dy < y1; ++dy )
+                {
+                    float const up = float( dy - y0 + 1 ) / ( y1 - y0 );
+                    box( x0, dy, x1, dy + 1, lit ? shine * ( .66f + .34f * up ) : glass * ( .7f + up ) );
+                }
+                if ( lit && look % 7 == 3 && y1 - y0 > 6 )
+                {
+                    // somebody looks out
+                    int const m = x0 + 2 + look % std::max( 1, x1 - x0 - 5 );
+                    box( m, y0, m + 3, y0 + 4, shine * .12f );
+                    box( m + 1, y0 + 4, m + 2, y0 + 6, shine * .12f );
+                }
+            };
 
             if ( floor == 0 )
             {
-                // the street floor: shops and entrances
-                picture.Box( x, y + 29, x + s_tile, y + 31, line );
                 if ( bay % 4 == 1 )
                 {
-                    // an entrance: two doors, light behind them, a roof
-                    picture.Box( x + 5, y, x + 27, y + 24, line );
-                    for ( int dy = 0; dy < 22; ++dy )
+                    // the entrance: a gate of light, narrower at the top
+                    for ( int dy = 0; dy < 25; ++dy )
                     {
-                        picture.Box( x + 7, y + dy, x + 25, y + dy + 1, shine * ( .62f + .016f * dy ) );
+                        int const in = 5 + dy / 5;
+                        box( in, dy, s_tile - in, dy + 1, neon );
+                        if ( dy < 22 )
+                        {
+                            box( in + 2, dy, s_tile - in - 2, dy + 1, black );
+                            box( in + 3, dy, s_tile - in - 3, dy + 1, shine * ( .95f - .026f * dy ) );
+                        }
                     }
-                    picture.Box( x + 15, y, x + 17, y + 18, all ? black : wall );
-                    picture.Box( x + 7, y + 17, x + 25, y + 18, all ? black : wall );
-                    picture.Box( x + 13, y + 7, x + 14, y + 11, black );
-                    picture.Box( x + 18, y + 7, x + 19, y + 11, black );
-                    picture.Box( x + 2, y + 24, x + 30, y + 27, all ? Rgb{ 1, 1, 1 } : color_ * .8f + Rgb{ .2f, .2f, .2f } );
+                    // two doors
+                    box( 15, 0, 17, 22, all ? black : wall );
+                    box( 13, 8, 14, 12, black );
+                    box( 18, 8, 19, 12, black );
+                    // the way in
+                    box( 0, 27, s_tile, 28, neon * .7f );
                 }
                 else if ( bay % 4 == 3 )
                 {
-                    // plain wall with pillars
-                    picture.Box( x + 3, y, x + 6, y + 29, line * .6f );
-                    picture.Box( x + 26, y, x + 29, y + 29, line * .6f );
+                    // lines like on a circuit board
+                    box( 0, 27, 13, 28, neon * .7f );
+                    for ( int i = 0; i < 6; ++i )
+                    {
+                        box( 12 + i, 27 - i, 14 + i, 28 - i, neon * .7f );
+                    }
+                    box( 17, 6, 18, 23, neon * .7f );
+                    box( 15, 3, 20, 7, neon );
+                    box( 17, 4, 18, 6, black );
+                    box( 24, 27, s_tile, 28, neon * .7f );
+                    box( 23, 12, 24, 28, neon * .5f );
+                    box( 22, 9, 26, 13, neon * .8f );
                 }
                 else
                 {
-                    // a shop: a wide window and a sign
-                    picture.Box( x + 1, y + 3, x + 31, y + 21, line );
-                    for ( int dy = 5; dy < 20; ++dy )
-                    {
-                        picture.Box( x + 3, y + dy, x + 29, y + dy + 1, lit ? shine * ( .35f + .02f * dy ) : glass );
-                    }
-                    for ( int i = 0; i < 4; ++i )
-                    {
-                        // things for sale
-                        picture.Box( x + 4 + i * 6, y + 5, x + 8 + i * 6, y + 8 + ( look * ( i + 3 ) ) % 5, lit ? shine * .12f : glass * .5f );
-                    }
-                    picture.Box( x + 4, y + 23, x + 28, y + 27, all ? Rgb{ .6f, .6f, .6f } : ( look % 2 ? color_ : Rgb{ .9f, .3f, .55f } ) * ( lit ? .85f : .3f ) );
+                    slit( 4, 12, 28, 20 );
+                    box( 0, 27, s_tile, 28, neon * .7f );
+                    box( 4, 5, 28, 6, seam );
                 }
                 return;
             }
 
-            picture.Box( x, y, x + s_tile, y + 1, line );
-            auto pane = [&]( int x0, int y0, int x1, int y1 )
-            {
-                picture.Box( x + x0 - 1, y + y0 - 1, x + x1 + 1, y + y1 + 1, line * .8f );
-                for ( int dy = y0; dy < y1; ++dy )
-                {
-                    float const up = float( dy - y0 ) / ( y1 - y0 );
-                    picture.Box( x + x0, y + dy, x + x1, y + dy + 1, lit ? shine * ( .6f + .4f * up ) : glass * ( 1 + up ) );
-                }
-                if ( lit && look % 5 == 0 )
-                {
-                    // half closed blinds
-                    for ( int dy = ( y0 + y1 ) / 2; dy < y1; dy += 2 )
-                    {
-                        picture.Box( x + x0, y + dy, x + x1, y + dy + 1, shine * .45f );
-                    }
-                }
-                if ( lit && look % 7 == 3 )
-                {
-                    // somebody
-                    int const m = ( x0 + x1 ) / 2;
-                    picture.Box( x + m - 2, y + y0, x + m + 2, y + y0 + 7, shine * .15f );
-                    picture.Box( x + m - 1, y + y0 + 7, x + m + 1, y + y0 + 10, shine * .15f );
-                }
-            };
             switch ( style )
             {
-            case 0:     // homes
-                pane( 7, 9, 15, 25 );
-                pane( 17, 9, 25, 25 );
+            case 0:     // low blocks
+                slit( 3, 13, 29, 19 );
+                box( 0, 27, s_tile, 28, neon * .7f );
                 break;
-            case 1:     // offices, bands of glass
-                pane( 1, 10, 31, 24 );
+            case 1:     // bands of light around the tower
+                if ( floor % 4 == 3 )
+                {
+                    box( 0, 13, s_tile, 15, neon );
+                    box( 0, 18, s_tile, 19, neon * .5f );
+                }
+                else
+                {
+                    slit( 0, 11, s_tile, 20 );
+                    box( 0, 10, 1, 21, wall );
+                }
                 break;
-            default:    // towers, high and narrow
-                pane( 4, 4, 13, 29 );
-                pane( 19, 4, 28, 29 );
+            default:    // ribs from the bottom to the top
+                if ( bay % 4 == 0 )
+                {
+                    box( 13, 0, 15, s_tile, neon );
+                    box( 17, 0, 19, s_tile, neon );
+                }
+                else
+                {
+                    slit( 6, 3, 13, 29 );
+                    box( 15, 0, 17, s_tile, seam );
+                    if ( ( look + floor ) % 3 )
+                    {
+                        slit( 19, 3, 26, 29 );
+                    }
+                }
                 break;
             }
         }
@@ -616,17 +659,13 @@ namespace
         }
 
         // ---- the buildings
-        static int Style( gCityGen::Cell const & c )
-        {
-            // towers are high
-            return c.height > 24 ? 1 + c.lot / 2 % 2 : c.lot / 2 % 3 == 2 ? 1 : c.lot / 2 % 3;
-        }
+        static int Style( gCityGen::Cell const & c ) { return c.kind == gCityGen::Tower ? 1 + c.lot / 2 % 2 : 0; }
         static REAL Shift( gCityGen::Cell const & c ) { return ( c.lot / 8 % s_bays ) / REAL( s_bays ); }
 
-        struct Front { eCoord p, q, out; REAL u0, u1, h; int style; Rgb shade; };
+        struct Front { eCoord p, q, out; REAL u0, u1, z0, h; int style; Rgb shade; };
 
         // begin and end: where the wall is in the whole front, in meters; length: of that
-        Front MakeFront( eCoord const & p, eCoord const & q, REAL begin, REAL end, REAL length, REAL h, int inside ) const
+        Front MakeFront( eCoord const & p, eCoord const & q, REAL begin, REAL end, REAL length, REAL z0, REAL h, int inside ) const
         {
             gCityGen::Cell const & c = zone_.cells[ inside ];
             int const n = zone_.size;
@@ -644,29 +683,184 @@ namespace
             REAL const bays = std::max( REAL( 1 ), REAL( floor( length / s_floor + REAL( .5 ) ) ) );
             f.u0 = Shift( c ) + begin / length * bays / s_bays;
             f.u1 = Shift( c ) + end / length * bays / s_bays;
+            f.z0 = z0;
             f.h = h;
             f.style = Style( c );
-            f.shade = Rgb{ 1, 1, 1 } * ( fabs( f.out.x ) > .5 ? 1.f : .8f );
+            f.shade = Rgb{ 1, 1, 1 } * ( fabs( f.out.x ) > .5 ? 1.f : .84f );
             return f;
         }
 
-        void AddFront( Front const & f, REAL z0, bool street )
+        void AddFront( Front const & f )
         {
             REAL const v = 1 / ( s_floor * s_floors );
-            Rgb const top = f.shade * .8f, bare = ( color_ * .2f + Rgb{ .04f, .05f, .06f } );
+            Rgb const bare = color_ * .06f + Rgb{ .02f, .026f, .036f };
             Mesh & mesh = fronts_[ f.style ];
-            Add( mesh, f.p.x, f.p.y, z0, f.u0, z0 * v, f.shade );
-            Add( mesh, f.q.x, f.q.y, z0, f.u1, z0 * v, f.shade );
-            Add( mesh, f.q.x, f.q.y, f.h, f.u1, f.h * v, top );
-            Add( mesh, f.p.x, f.p.y, f.h, f.u0, f.h * v, top );
-            Upright( bare_[ f.style ], f.p, f.q, z0, f.h, Rgb{ bare.r * f.shade.r, bare.g * f.shade.g, bare.b * f.shade.b } );
-            // the edge of the roof shines
-            eCoord const out = f.out * REAL( .06 );
-            Upright( solid_, f.p + out, f.q + out, f.h - REAL( .3 ), f.h, color_ * .85f );
-            if ( street && z0 == 0 )
+            Add( mesh, f.p.x, f.p.y, f.z0, f.u0, f.z0 * v, f.shade );
+            Add( mesh, f.q.x, f.q.y, f.z0, f.u1, f.z0 * v, f.shade );
+            Add( mesh, f.q.x, f.q.y, f.h, f.u1, f.h * v, f.shade );
+            Add( mesh, f.p.x, f.p.y, f.h, f.u0, f.h * v, f.shade );
+            Upright( bare_[ f.style ], f.p, f.q, f.z0, f.h, bare );
+            // the edges at the top and at the bottom shine
+            eCoord const out = f.out * REAL( .05 );
+            Upright( solid_, f.p + out, f.q + out, f.h - REAL( .2 ), f.h, Neon() );
+            Upright( solid_, f.p + out, f.q + out, f.z0, f.z0 + REAL( .12 ), Neon() * .6f );
+        }
+
+        // ---- what is on top of the towers: narrower blocks, points, blades, rings
+        struct Body { int x0, y0, x1, y1, height, lot; std::vector< int > cells; };
+        struct Rect
+        {
+            REAL x0, y0, x1, y1;
+            Rect In( REAL d ) const { return Rect{ x0 + d, y0 + d, x1 - d, y1 - d }; }
+            eCoord At( int i ) const { return eCoord( i % 4 == 1 || i % 4 == 2 ? x1 : x0, i % 4 >= 2 ? y1 : y0 ); }
+        };
+
+        void Towers()
+        {
+            bodies_.clear();
+            int const n = zone_.size;
+            for ( int c = 0; c < n * n; ++c )
             {
-                eCoord const curb = f.out * REAL( .05 );
-                Upright( solid_, f.p + curb, f.q + curb, 0, REAL( .18 ), color_ * .6f );
+                gCityGen::Cell const & cell = zone_.cells[c];
+                if ( cell.kind != gCityGen::Tower )
+                {
+                    continue;
+                }
+                Body * body = 0;
+                for ( Body & other: bodies_ )
+                {
+                    if ( other.lot == cell.lot )
+                    {
+                        body = &other;
+                    }
+                }
+                if ( !body )
+                {
+                    bodies_.push_back( Body{ c % n, c / n, c % n, c / n, cell.height, cell.lot, {} } );
+                    body = &bodies_.back();
+                }
+                body->x1 = std::max( body->x1, c % n );
+                body->y1 = std::max( body->y1, c / n );
+                body->cells.push_back( c );
+            }
+        }
+
+        // four walls between two rectangles, with bright corners. style -1: no windows
+        void Storey( Rect const & low, REAL z0, Rect const & high, REAL z1, int style, REAL shift )
+        {
+            Rgb const dark = color_ * .05f + Rgb{ .018f, .023f, .032f }, neon = Neon();
+            REAL const v = 1 / ( s_floor * s_floors );
+            for ( int i = 0; i < 4; ++i )
+            {
+                eCoord const a = low.At( i ), b = low.At( i + 1 ), c = high.At( i + 1 ), d = high.At( i );
+                float const shade = i % 2 ? 1.f : .84f;
+                if ( style >= 0 )
+                {
+                    REAL const u = std::max( REAL( 1 ), REAL( floor( ( b - a ).Norm() / s_floor + REAL( .5 ) ) ) ) / s_bays;
+                    Rgb const white = Rgb{ 1, 1, 1 } * shade;
+                    Mesh & mesh = fronts_[ style ];
+                    Add( mesh, a.x, a.y, z0, shift, z0 * v, white );
+                    Add( mesh, b.x, b.y, z0, shift + u, z0 * v, white );
+                    Add( mesh, c.x, c.y, z1, shift + u, z1 * v, white );
+                    Add( mesh, d.x, d.y, z1, shift, z1 * v, white );
+                    Quad( bare_[ style ], At( a, z0 ), At( b, z0 ), At( c, z1 ), At( d, z1 ), dark, dark );
+                }
+                else
+                {
+                    Quad( solid_, At( a, z0 ), At( b, z0 ), At( c, z1 ), At( d, z1 ), dark * shade, dark * ( shade * 1.8f ) );
+                }
+                // along the corner and along the top
+                eCoord side = b - a, up = c - d;
+                side = side * ( REAL( .16 ) / std::max( REAL( .01 ), side.Norm() ) );
+                eCoord const out = side.Turn( 0, REAL( -.3 ) );
+                Quad( solid_, At( a + out, z0 ), At( a + side + out, z0 ), At( d + side + out, z1 ), At( d + out, z1 ), neon, neon );
+                Quad( solid_, At( b - side + out, z0 ), At( b + out, z0 ), At( c + out, z1 ), At( c - side + out, z1 ), neon, neon );
+                if ( up.Norm() > REAL( .4 ) )
+                {
+                    Quad( solid_, At( d + out, z1 - REAL( .2 ) ), At( c + out, z1 - REAL( .2 ) ), At( c + out, z1 ), At( d + out, z1 ), neon, neon );
+                }
+            }
+        }
+
+        void Lid( Rect const & r, REAL z )
+        {
+            Flat( solid_, r.At( 0 ), r.At( 1 ), r.At( 2 ), r.At( 3 ), z, color_ * .07f + Rgb{ .02f, .026f, .036f } );
+        }
+
+        // a light on a mast
+        void Mast( Rect const & r, REAL z, REAL height )
+        {
+            eCoord const m = ( r.At( 0 ) + r.At( 2 ) ) * REAL( .5 );
+            Upright( solid_, m - eCoord( .14, 0 ), m + eCoord( .14, 0 ), z, z + height, Neon() );
+            Upright( solid_, m - eCoord( 0, .14 ), m + eCoord( 0, .14 ), z, z + height, Neon() );
+        }
+
+        void Crown( Body const & b )
+        {
+            Rect const full = { b.x0 * cell_, b.y0 * cell_, ( b.x1 + 1 ) * cell_, ( b.y1 + 1 ) * cell_ };
+            REAL const h = b.height, shift = ( b.lot / 8 % s_bays ) / REAL( s_bays );
+            int const style = 1 + b.lot / 2 % 2;
+            bool const middle = b.lot == 1 << 22;
+            switch ( middle ? 1 : b.lot / 4 % 4 )
+            {
+            case 0:
+            {
+                // steps
+                Rect const one = full.In( 2 ), two = full.In( REAL( 4.5 ) );
+                REAL const z = h + REAL( floor( h / 9 + 1 ) ) * 3;
+                Storey( full, h, one, h + REAL( 1.5 ), -1, 0 );
+                Storey( one, h + REAL( 1.5 ), one, z, style, shift );
+                Storey( one, z, two, z + 1, -1, 0 );
+                Storey( two, z + 1, two, z + 7, style, shift );
+                Lid( two, z + 7 );
+                Mast( two, z + 7, 7 );
+                break;
+            }
+            case 1:
+            {
+                // a point, with rings of light
+                REAL const high = middle ? 34 : 9 + h * REAL( .6 ), most = std::min( full.x1 - full.x0, full.y1 - full.y0 ) * REAL( .42 );
+                Rect below = full;
+                for ( int i = 1; i <= 4; ++i )
+                {
+                    Rect const above = full.In( most * i / 4 );
+                    Storey( below, h + high * ( i - 1 ) / 4, above, h + high * i / 4, -1, 0 );
+                    below = above;
+                }
+                Lid( below, h + high );
+                Mast( below, h + high, middle ? 22 : 9 );
+                break;
+            }
+            case 2:
+            {
+                // two blades
+                bool const wide = full.x1 - full.x0 > full.y1 - full.y0;
+                for ( int i = 0; i < 2; ++i )
+                {
+                    Rect r = full;
+                    ( wide ? ( i ? r.x0 : r.x1 ) : ( i ? r.y0 : r.y1 ) ) = wide ? full.x0 + ( full.x1 - full.x0 ) * ( i ? REAL( .6 ) : REAL( .4 ) )
+                                                                               : full.y0 + ( full.y1 - full.y0 ) * ( i ? REAL( .6 ) : REAL( .4 ) );
+                    REAL const z = h + ( ( i + b.lot / 16 ) % 2 ? 15 : 9 );
+                    Storey( r, h, r, z, style, shift );
+                    Storey( r, z, r.In( REAL( 1.4 ) ), z + 3, -1, 0 );
+                    Lid( r.In( REAL( 1.4 ) ), z + 3 );
+                }
+                Lid( full, h );
+                break;
+            }
+            default:
+                // plates that float over each other
+                Lid( full, h );
+                for ( int i = 0; i < 3; ++i )
+                {
+                    REAL const z = h + 1 + i * REAL( 3.2 );
+                    Rect const plate = full.In( REAL( .4 ) + i * REAL( 1.5 ) ), neck = full.In( 3 + i );
+                    Storey( neck, z - 1, neck, z + REAL( .8 ), -1, 0 );
+                    Lid( plate, z + REAL( .8 ) );
+                    Storey( plate, z + REAL( .8 ), plate, z + REAL( 2.2 ), -1, 0 );
+                    Lid( plate, z + REAL( 2.2 ) );
+                }
+                break;
             }
         }
 
@@ -713,36 +907,40 @@ namespace
                 {
                     low[ inside ] = 1;
                 }
-                walls_.push_back( MakeFront( wall->EndPoint( 0 ), wall->EndPoint( 1 ), wall->Begin(), wall->End(), wall->CityLength(), h, inside ) );
-                AddFront( walls_.back(), 0, true );
+                if ( h > wall->Low3D() + REAL( .05 ) )
+                {
+                    walls_.push_back( MakeFront( wall->EndPoint( 0 ), wall->EndPoint( 1 ), wall->Begin(), wall->End(), wall->CityLength(), wall->Low3D(), h, inside ) );
+                    AddFront( walls_.back() );
+                }
             }
 
-            // roofs, and the walls over the roofs next door. Not where a wall is down: what is
-            // behind it would hang in the air
-            for ( bool more = true; more; )
+            // the towers over their walls. Not where a wall is down: what is behind it would hang
+            // in the air
+            for ( Body const & body: bodies_ )
             {
-                more = false;
-                for ( int c = 0; c < n * n; ++c )
+                bool down = false;
+                for ( int c: body.cells )
                 {
-                    for ( int next: { c - 1, c + 1, c - n, c + n } )
-                    {
-                        if ( low[c] && zone_.cells[c].lot && next >= 0 && next < n * n && !low[ next ] && zone_.cells[ next ].lot == zone_.cells[c].lot )
-                        {
-                            low[ next ] = 1;
-                            more = true;
-                        }
-                    }
+                    down = down || low[c];
+                }
+                for ( int c: body.cells )
+                {
+                    low[c] = down;
+                }
+                if ( !down )
+                {
+                    Crown( body );
                 }
             }
             for ( int c = 0; c < n * n; ++c )
             {
                 gCityGen::Cell const & cell = zone_.cells[c];
-                if ( cell.kind != gCityGen::Building || low[c] )
+                if ( cell.kind != gCityGen::Tower || low[c] )
                 {
                     continue;
                 }
+                // over the tower next door
                 int const x = c % n, y = c / n;
-                Flat( solid_, Corner( x, y ), Corner( x + 1, y ), Corner( x + 1, y + 1 ), Corner( x, y + 1 ), cell.height, color_ * .13f + Rgb{ .02f, .025f, .03f } );
                 eCoord const ends[4][2] =
                 {
                     { Corner( x + 1, y ), Corner( x + 1, y + 1 ) }, { Corner( x, y + 1 ), Corner( x + 1, y + 1 ) },
@@ -752,71 +950,118 @@ namespace
                 for ( int i = 0; i < 4; ++i )
                 {
                     gCityGen::Cell const & other = zone_.cells[ next[i] ];
-                    if ( other.kind == gCityGen::Building && other.height < cell.height )
+                    if ( other.kind == gCityGen::Tower && other.lot != cell.lot && ( other.height < cell.height || low[ next[i] ] ) )
                     {
-                        AddFront( MakeFront( ends[i][0], ends[i][1], 0, cell_, cell_, cell.height, c ), low[ next[i] ] ? 0 : other.height, false );
+                        AddFront( MakeFront( ends[i][0], ends[i][1], 0, cell_, cell_, low[ next[i] ] ? 0 : other.height, cell.height, c ) );
                     }
                 }
             }
         }
 
-        // ---- the streets: sidewalks, lines in the middle, crossings
+        // ---- the floor: light along the walls, lines in the middle of the streets, and arrows
+        // up the ramps
         void Streets()
         {
             ground_.clear();
+            signs_.clear();
             int const n = zone_.size;
-            Rgb const paint = color_ * .3f + Rgb{ .55f, .58f, .62f }, stone = color_ * .3f + Rgb{ .14f, .15f, .17f };
-            REAL const z = REAL( .02 ), side = REAL( 1.3 );
+            Rgb const neon = Neon(), white = color_ * .3f + Rgb{ .6f, .64f, .68f };
+            REAL const z = REAL( .03 );
             for ( gCityGen::Wall const & w: zone_.walls )
             {
                 eCoord const p = eCoord( w.x0, w.y0 ) * scale_, q = eCoord( w.x1, w.y1 ) * scale_;
-                Front const f = MakeFront( p, q, 0, 1, 1, 1, w.inside );
-                eCoord const out = f.out * side, edge = f.out * REAL( .12 );
-                Flat( ground_, p, q, q + out, p + out, z, stone, .8f );
-                Flat( ground_, p + out, q + out, q + out + edge, p + out + edge, z, paint, .6f );
+                Front const f = MakeFront( p, q, 0, 1, 1, w.low, w.height, w.inside );
+                // (not on ramps)
+                eCoord const next = ( p + q ) * REAL( .5 ) + f.out * REAL( .5 );
+                int const x = int( floor( next.x / cell_ ) ), y = int( floor( next.y / cell_ ) );
+                if ( Inside( x, y ) && zone_.At( x, y ).kind == gCityGen::Ramp )
+                {
+                    continue;
+                }
+                eCoord const near = f.out * REAL( .1 ), far = f.out * REAL( 1.5 ), line = f.out * REAL( .8 ), edge = f.out * REAL( .92 );
+                for ( auto const & v: { std::make_pair( p + near, .34f ), std::make_pair( q + near, .34f ), std::make_pair( q + far, 0.f ), std::make_pair( p + far, 0.f ) } )
+                {
+                    Add( ground_, v.first.x, v.first.y, w.low + z, 0, 0, neon, v.second );
+                }
+                if ( w.low )
+                {
+                    // (roofs are drawn later, over everything that leaves no depth)
+                    Flat( signs_, p + line, q + line, q + edge, p + edge, w.low + z * 2, neon * .5f );
+                }
+                else
+                {
+                    Flat( ground_, p + line, q + line, q + edge, p + edge, w.low + z, neon, .55f );
+                }
             }
 
-            // straight on: 1 from south to north, 2 from west to east; 0: a crossing, a corner, a square
-            auto straight = [&]( int x, int y )
-            {
-                if ( !Clear( x, y ) )
-                {
-                    return 0;
-                }
-                bool const v = Way( x, y - 1 ) && Way( x, y + 1 ), h = Way( x - 1, y ) && Way( x + 1, y );
-                bool const v1 = Way( x, y - 1 ) || Way( x, y + 1 ), h1 = Way( x - 1, y ) || Way( x + 1, y );
-                return v && !h1 ? 1 : h && !v1 ? 2 : 0;
-            };
+            gSeedRandom random( 77 );
             for ( int y = 0; y < n; ++y )
             {
                 for ( int x = 0; x < n; ++x )
                 {
-                    int const way = straight( x, y );
-                    if ( !way )
+                    gCityGen::Cell const & cell = zone_.At( x, y );
+                    eCoord const middle = Corner( x + REAL( .5 ), y + REAL( .5 ) );
+                    if ( cell.kind == gCityGen::Ramp )
+                    {
+                        static int const dx[4] = { 0, 1, 0, -1 }, dy[4] = { 1, 0, -1, 0 };
+                        eCoord const up = eCoord( dx[ cell.side ], dy[ cell.side ] ), side = up.Turn( 0, 1 );
+                        auto on = [&]( REAL along, REAL aside )
+                        {
+                            REAL const height = cell.height - s_floor * ( REAL( .5 ) - along / cell_ ) + REAL( .07 );
+                            return At( middle + up * along + side * aside, height );
+                        };
+                        for ( int i = -1; i <= 1; ++i )
+                        {
+                            REAL const at = i * cell_ * REAL( .28 ), wide = cell_ * REAL( .2 );
+                            float const alpha = .5f + .18f * i;
+                            for ( int s = -1; s <= 1; s += 2 )
+                            {
+                                Quad( signs_, on( at + REAL( 1.2 ), 0 ), on( at - REAL( .9 ), s * wide ), on( at - REAL( .2 ), s * wide ), on( at + REAL( 1.9 ), 0 ), white * alpha, white * alpha );
+                            }
+                        }
+                        continue;
+                    }
+                    if ( cell.kind != gCityGen::Street )
                     {
                         continue;
                     }
-                    eCoord const along = way == 1 ? eCoord( 0, 1 ) : eCoord( 1, 0 ), across = way == 1 ? eCoord( 1, 0 ) : eCoord( 0, 1 );
-                    eCoord const middle = Corner( x + REAL( .5 ), y + REAL( .5 ) );
-                    auto stripe = [&]( REAL at, REAL aside, REAL halfLength, REAL halfWidth, float alpha )
+                    // half a line to every side where the street goes on
+                    bool const open[4] = { Way( x, y + 1 ), Way( x + 1, y ), Way( x, y - 1 ), Way( x - 1, y ) };
+                    int const count = open[0] + open[1] + open[2] + open[3];
+                    bool const straight = count == 2 && open[0] == open[2];
+                    REAL const from = straight ? 0 : REAL( 1.7 );
+                    for ( int d = 0; d < 4; ++d )
                     {
-                        eCoord const m = middle + along * at + across * aside, a = along * halfLength, b = across * halfWidth;
-                        Flat( ground_, m - a - b, m + a - b, m + a + b, m - a + b, z, paint, alpha );
-                    };
-                    for ( int i = -1; i <= 1; ++i )
-                    {
-                        stripe( i * cell_ / 3, 0, cell_ / 12, REAL( .11 ), .55f );
-                    }
-                    // where people cross
-                    for ( int end = -1; end <= 1; end += 2 )
-                    {
-                        int const nx = x + end * int( along.x ), ny = y + end * int( along.y );
-                        if ( Clear( nx, ny ) && straight( nx, ny ) == 0 && nx > 0 && ny > 0 && nx < n - 1 && ny < n - 1 )
+                        if ( !open[d] )
                         {
-                            for ( REAL aside = -cell_ / 2 + side + REAL( .9 ); aside < cell_ / 2 - side - REAL( .4 ); aside += REAL( 1.2 ) )
-                            {
-                                stripe( end * ( cell_ / 2 - REAL( 1.2 ) ), aside, 1, REAL( .3 ), .32f );
-                            }
+                            continue;
+                        }
+                        eCoord const along = d == 0 ? eCoord( 0, 1 ) : d == 1 ? eCoord( 1, 0 ) : d == 2 ? eCoord( 0, -1 ) : eCoord( -1, 0 );
+                        eCoord const across = along.Turn( 0, 1 );
+                        for ( int s = -1; s <= 1; s += 2 )
+                        {
+                            eCoord const a = middle + along * from + across * ( s * REAL( .3 ) ), b = middle + along * ( cell_ / 2 ) + across * ( s * REAL( .3 ) ), w = across * REAL( .06 );
+                            Flat( ground_, a - w, b - w, b + w, a + w, z, white, .5f );
+                        }
+                        // a line that leaves for the wall, like on a circuit board
+                        if ( straight && random.Chance( 70 ) )
+                        {
+                            REAL const at = random.Range( 5, 40 ) * cell_ / 100, aside = random.Chance( 50 ) ? 1 : -1, far = cell_ * REAL( .3 );
+                            eCoord const s = across * aside, w = along * REAL( .07 );
+                            eCoord const a = middle + along * at + s * REAL( .4 ), b = a + s * REAL( 1.6 ) + along * REAL( 1.6 ), c = middle + along * ( at + REAL( 1.6 ) ) + s * far;
+                            Flat( ground_, a - w, b - w, b + w, a + w, z, neon, .4f );
+                            Flat( ground_, b - w, c - w, c + w, b + w, z, neon, .4f );
+                            eCoord const l = along * REAL( .35 ), m = s * REAL( .35 );
+                            Flat( ground_, c - l, c + m, c + l, c - m, z, neon, .7f );
+                        }
+                    }
+                    if ( !straight )
+                    {
+                        // where streets meet: a diamond
+                        for ( int d = 0; d < 4; ++d )
+                        {
+                            eCoord const a = d == 0 ? eCoord( 0, 1 ) : d == 1 ? eCoord( 1, 0 ) : d == 2 ? eCoord( 0, -1 ) : eCoord( -1, 0 ), b = a.Turn( 0, 1 );
+                            Flat( ground_, middle + a * REAL( 1.7 ), middle + b * REAL( 1.7 ), middle + b * REAL( 1.5 ), middle + a * REAL( 1.5 ), z, white, .6f );
                         }
                     }
                 }
@@ -864,9 +1109,9 @@ namespace
             for ( gCityGen::Wall const & w: zone_.walls )
             {
                 eCoord p = eCoord( w.x0, w.y0 ) * scale_, q = eCoord( w.x1, w.y1 ) * scale_;
-                Front const f = MakeFront( p, q, 0, 1, 1, 1, w.inside );
+                Front const f = MakeFront( p, q, 0, 1, 1, w.low, w.height, w.inside );
                 REAL const length = ( q - p ).Norm();
-                if ( w.height < 10 || length < 10 )
+                if ( w.height < w.low + 9 || length < 10 )
                 {
                     continue;
                 }
@@ -877,7 +1122,7 @@ namespace
                 {
                     eCoord const at = middle + f.out * ( cell_ * ( run + REAL( .5 ) ) ) - ( q - p ) * REAL( .01 );
                     int const x = int( floor( at.x / cell_ ) ), y = int( floor( at.y / cell_ ) );
-                    if ( !Way( x, y ) || zone_.At( x, y ).floor )
+                    if ( w.low ? !zone_.HasFloor( x, y, w.low / gCityGen::FloorHeight ) : !Clear( x, y ) )
                     {
                         break;
                     }
@@ -889,7 +1134,7 @@ namespace
                 eCoord const right = eCoord( f.out.x, f.out.y ).Turn( 0, 1 );   // for who looks at the wall
                 REAL const half = std::min( length - REAL( 1.5 ), REAL( 14 ) ) / 2;
                 eCoord const m = middle + f.out * REAL( .55 );
-                places.push_back( Place{ run * 8 + ( w.inside * 37 + w.height ) % 8, m - right * half, m + right * half, REAL( 4.6 ) } );
+                places.push_back( Place{ run * 8 + ( w.inside * 37 + w.height ) % 8, m - right * half, m + right * half, w.low + REAL( 3.6 ) } );
             }
             std::stable_sort( places.begin(), places.end(), []( Place const & a, Place const & b ) { return a.score > b.score; } );
             for ( Place const & place: places )
@@ -905,29 +1150,35 @@ namespace
                 }
             }
 
-            // over the street, where the two start
+            // over the street, in sight of both starts
             for ( gCityGen::Start const & start: zone_.starts )
             {
-                for ( int i = 2; i < 6; ++i )
+                int const x = int( start.x / zone_.cell ) + start.dx * 3, y = int( start.y / zone_.cell ) + start.dy * 3;
+                int const sx = start.dy, sy = start.dx;     // to the sides
+                bool const held = High( x + sx, y + sy ) && High( x - sx, y - sy ), top = High( x, y );
+                eCoord const m = Corner( x + REAL( .5 ), y + REAL( .5 ) ), right = eCoord( start.dy, -start.dx ), ahead = eCoord( start.dx, start.dy );
+                REAL const half = std::min( cell_ - 2, REAL( 14 ) ) / 2, z = held ? REAL( 8 ) : REAL( 11 );
+                bool fine = !top;
+                for ( Screen const & other: screens_ )
                 {
-                    int const x = int( start.x / zone_.cell ) + start.dx * i, y = int( start.y / zone_.cell ) + start.dy * i;
-                    int const sx = start.dy, sy = start.dx;     // to the sides
-                    if ( !Clear( x, y ) || !Solid( x + sx, y + sy ) || !Solid( x - sx, y - sy ) )
-                    {
-                        continue;
-                    }
-                    eCoord const m = Corner( x + REAL( .5 ), y + REAL( .5 ) ), right = eCoord( start.dy, -start.dx ), ahead = eCoord( start.dx, start.dy );
-                    REAL const half = std::min( cell_ - 2, REAL( 14 ) ) / 2, z = REAL( 7.5 );
-                    AddScreen( m - right * half, m + right * half, z );
-                    eCoord const other = m + ahead;
-                    AddScreen( other + right * half, other - right * half, z );
-                    // it hangs on beams from wall to wall
+                    // (the other start may look at the back of the same one)
+                    fine = fine && ( ( other.left + other.right ) * REAL( .5 ) - m ).Norm() > 3;
+                }
+                if ( !fine )
+                {
+                    continue;
+                }
+                AddScreen( m - right * half, m + right * half, z );
+                eCoord const other = m + ahead;
+                AddScreen( other + right * half, other - right * half, z );
+                if ( held )
+                {
+                    // it hangs on beams from wall to wall; the others float
                     for ( REAL h: { REAL( .4 ), half * 2 * 40 / 128 - REAL( .4 ) } )
                     {
                         eCoord const a = m + ahead * REAL( .5 ) - right * ( cell_ / 2 ), b = m + ahead * REAL( .5 ) + right * ( cell_ / 2 );
                         Upright( frames_, a, b, z + h - REAL( .12 ), z + h + REAL( .12 ), color_ * .3f );
                     }
-                    break;
                 }
             }
         }
@@ -1149,7 +1400,11 @@ namespace
                 for ( gCityGen::Wall const & w: zone_.walls )
                 {
                     eCoord const p = eCoord( w.x0, w.y0 ) * scale_, q = eCoord( w.x1, w.y1 ) * scale_;
-                    Front const f = MakeFront( p, q, 0, 1, 1, 1, w.inside );
+                    if ( fabs( w.low - m.z ) > 1 )
+                    {
+                        continue;
+                    }
+                    Front const f = MakeFront( p, q, 0, 1, 1, w.low, w.height, w.inside );
                     REAL const length = ( q - p ).Norm(), away = eCoord::F( f.out, at - p );
                     eCoord const along = ( q - p ) * ( 1 / length );
                     REAL const s = eCoord::F( along, at - p );
@@ -1162,7 +1417,7 @@ namespace
                         wreck.side = along * f.out > 0 ? 1 : -1;
                     }
                 }
-                if ( best < 5 && m.z < 1 )
+                if ( best < 5 )
                 {
                     wreck.z = m.z;
                     wreck.color.r_ = m.rgb[0] * REAL( .45 );
@@ -1209,7 +1464,7 @@ namespace
                 for ( Front const & f: walls_ )
                 {
                     REAL const away = eCoord::F( f.out, at - f.p );
-                    if ( away <= 0 || away > reach )
+                    if ( away <= 0 || away > reach || base < f.z0 - 1 || base > f.h )
                     {
                         continue;
                     }
@@ -1237,17 +1492,18 @@ namespace
                         eCoord const p = f.p + along * a + out, q = f.p + along * b + out;
                         REAL const u0 = f.u0 + ( f.u1 - f.u0 ) * a / length, u1 = f.u0 + ( f.u1 - f.u0 ) * b / length;
                         Mesh & mesh = windows[ f.style ];
-                        Add( mesh, p.x, p.y, 0, u0, 0, c, light( a ) );
-                        Add( mesh, q.x, q.y, 0, u1, 0, c, light( b ) );
+                        Add( mesh, p.x, p.y, f.z0, u0, f.z0 * v, c, light( a ) );
+                        Add( mesh, q.x, q.y, f.z0, u1, f.z0 * v, c, light( b ) );
                         Add( mesh, q.x, q.y, high, u1, high * v, c, light( b ) * up );
                         Add( mesh, p.x, p.y, high, u0, high * v, c, light( a ) * up );
-                        if ( base < 1 )
+                        if ( base < f.z0 + 1 )
                         {
+                            REAL const floor = f.z0 + REAL( .04 );
                             eCoord const wide = f.out * REAL( 1.3 );
-                            Add( stones, p.x, p.y, .03, 0, 0, c, light( a ) * .35f );
-                            Add( stones, q.x, q.y, .03, 0, 0, c, light( b ) * .35f );
-                            Add( stones, q.x + wide.x, q.y + wide.y, .03, 0, 0, c, light( b ) * .35f );
-                            Add( stones, p.x + wide.x, p.y + wide.y, .03, 0, 0, c, light( a ) * .35f );
+                            Add( stones, p.x, p.y, floor, 0, 0, c, light( a ) * .35f );
+                            Add( stones, q.x, q.y, floor, 0, 0, c, light( b ) * .35f );
+                            Add( stones, q.x + wide.x, q.y + wide.y, floor, 0, 0, c, light( b ) * .35f );
+                            Add( stones, p.x + wide.x, p.y + wide.y, floor, 0, 0, c, light( a ) * .35f );
                         }
                     }
                 }
@@ -1280,7 +1536,8 @@ namespace
         bool repaint_ = true, write_ = false;
 
         std::vector< Front > walls_;
-        Mesh fronts_[ s_styles ], bare_[ s_styles ], solid_, ground_, frames_, scars_;
+        std::vector< Body > bodies_;
+        Mesh fronts_[ s_styles ], bare_[ s_styles ], solid_, ground_, signs_, frames_, scars_;
         REAL heights_ = -1;     // tells if walls have changed
         std::vector< Screen > screens_;
         std::vector< gCity3D::Page > pages_;

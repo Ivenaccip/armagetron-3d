@@ -56,6 +56,14 @@ public:
     //! 3D fork: makes this the wall of a building of the city, in that cell (gCityLook draws it)
     void SetCityCell( int cell ) { cityCell_ = cell; cityLength_ = tEnd_ - tBeg_; }
     int CityCell() const { return cityCell_; }          //!< -1: no building
+
+    //! 3D fork: from that height on one gets over the wall, onto the roof behind it (0: never)
+    void SetPassHeight3D( REAL height ) { passHeight3D_ = height; }
+    bool PassesOver3D( REAL z ) const { return passHeight3D_ > 0 && z > passHeight3D_ - REAL( .2 ); }
+
+    //! 3D fork: height of what is solid on the lower side
+    void SetLow3D( REAL low ) { low3D_ = low; }
+    REAL Low3D() const { return low3D_; }
     REAL CityLength() const { return cityLength_; }     //!< length of the wall before it was split
     REAL Begin() const { return tBeg_; }
     REAL End() const { return tEnd_; }
@@ -82,6 +90,7 @@ private:
     REAL tBeg_, tEnd_;          //!< begin and end texture coordinates
     int cityCell_ = -1;
     REAL cityLength_ = 0;
+    REAL passHeight3D_ = 0, low3D_ = 0;
 };
 
 //! vertical extent of cycles (3D fork, setting CYCLE_HEIGHT_3D)

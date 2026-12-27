@@ -3919,6 +3919,13 @@ bool gCycle::EdgeIsDangerous(const eWall* ww, REAL time, REAL a) const{
         }
     }
 
+    else if ( gWallRim const * rim = dynamic_cast< gWallRim const * >( ww ) )
+    {
+        // 3D fork: low buildings are roofs to ride on
+        if ( rim->PassesOver3D( edgeTestZ3d_ > -1E+19 ? edgeTestZ3d_ : Z3D() ) )
+            return false;
+    }
+
     return gCycleMovement::EdgeIsDangerous( ww, time, a );
 }
 

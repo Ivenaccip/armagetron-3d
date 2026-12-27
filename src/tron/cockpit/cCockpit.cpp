@@ -1321,7 +1321,7 @@ void cCockpit::RenderCabina3D( REAL top )
             }
             REAL r, g, b;
             eTerrain::HeightColor( height, r, g, b );
-            glColor4f( r, g, b, city ? .3 : .45 );
+            glColor4f( r, g, b, city ? .5 : .45 );
             glBegin( GL_TRIANGLE_FAN );
             for ( auto const & p: poly )
             {

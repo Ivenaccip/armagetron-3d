@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gAIBase.h"
 #include "gArena.h"
 #include "gBrain3D.h"
+#include "gCity3D.h"
 #include "gObserve.h"
 #include "eGrid.h"
 #include "ePath.h"
@@ -3390,6 +3391,263 @@ void gAIPlayer::UsePower3D( REAL time )
     }
 }
 
+void gAIPlayer::RideCity3D( REAL time )
+{
+    gCityGen::Zone const * city = gCity3D::Arena();
+    if ( nextFloor3d_ - time > 1 )
+    {
+        nextFloor3d_ = time; // the clock went back: a new round
+        floorCell3d_ = -1;
+    }
+    gCycle * cycle = Object();
+    if ( !city || time < nextFloor3d_ || cycle->Airborne3D() || !character )
+    {
+        return;
+    }
+    nextFloor3d_ = time + .05;
+
+    static int const dx[4] = { 0, 1, 0, -1 }, dy[4] = { 1, 0, -1, 0 };
+    REAL const size = city->cell * gArena::SizeMultiplier(), speed = std::max( cycle->Speed(), REAL( 5 ) );
+    eCoord const pos = cycle->Position(), dir = cycle->Direction();
+    int const x = static_cast< int >( floor( pos.x / size ) ), y = static_cast< int >( floor( pos.y / size ) );
+    int heading = -1;
+    for ( int d = 0; d < 4; ++d )
+    {
+        if ( dir.x * dx[d] + dir.y * dy[d] > .99 )
+        {
+            heading = d;
+        }
+    }
+    if ( heading < 0 || !city->Inside( x, y ) )
+    {
+        return;
+    }
+
+    // after a turn to that side
+    auto headingAt = [&]( int side )
+    {
+        int winding = cycle->Grid()->DirectionWinding( dir );
+        cycle->Grid()->Turn( winding, side );
+        eCoord const next = cycle->Grid()->GetDirection( winding );
+        return ( heading + ( next.x * dy[ heading ] - next.y * dx[ heading ] > 0 ? 1 : 3 ) ) % 4;
+    };
+    auto freeWay = [&]( int d, REAL range )
+    {
+        gSensor sensor( cycle, pos, eCoord( dx[d], dy[d] ) );
+        sensor.detect( range );
+        return !sensor.ehit || sensor.hit >= range;
+    };
+
+    // on the way up? No second thoughts, unless something is in the way
+    gCityGen::Cell const & here = city->At( x, y );
+    int const level = static_cast< int >( floor( cycle->Z3D() / gCityGen::FloorHeight + REAL( .5 ) ) );
+    bool const flat = fabs( cycle->Z3D() - level * gCityGen::FloorHeight ) < REAL( .3 );
+    if ( !flat || level < 0 || level > 2 )
+    {
+        if ( here.kind == gCityGen::Ramp && here.side == heading && freeWay( heading, speed * REAL( .7 ) ) )
+        {
+            nextTime = std::max( nextTime, time + REAL( .1 ) );
+        }
+        return;
+    }
+
+    auto stands = [&]( int cx, int cy )
+    {
+        return city->Inside( cx, cy ) && ( level ? city->HasFloor( cx, cy, level ) : city->At( cx, cy ).kind == gCityGen::Street );
+    };
+    // cells to the next ramp that goes up in direction d, 0: none
+    auto rampAt = [&]( int d )
+    {
+        for ( int k = 1; k <= 4; ++k )
+        {
+            int const cx = x + dx[d] * k, cy = y + dy[d] * k;
+            if ( city->Inside( cx, cy ) && city->At( cx, cy ).kind == gCityGen::Ramp && city->At( cx, cy ).side == d && city->At( cx, cy ).floor == level + 1 )
+            {
+                return k;
+            }
+            if ( !stands( cx, cy ) )
+            {
+                return 0;
+            }
+        }
+        return 0;
+    };
+    // how far the floor goes on in direction d, ramps down included
+    auto floorAhead = [&]( int d )
+    {
+        REAL const middle = ( ( d % 2 ? x : y ) + REAL( .5 ) ) * size, at = d % 2 ? pos.x : pos.y;
+        REAL ahead = size / 2 - ( at - middle ) * ( dx[d] + dy[d] );
+        for ( int k = 1; k <= 4; ++k )
+        {
+            int const cx = x + dx[d] * k, cy = y + dy[d] * k;
+            bool const ramp = city->Inside( cx, cy ) && city->At( cx, cy ).kind == gCityGen::Ramp && city->At( cx, cy ).side % 2 == d % 2;
+            if ( !stands( cx, cy ) && !ramp )
+            {
+                break;
+            }
+            ahead += size;
+        }
+        return ahead;
+    };
+
+    // where the next enemy is
+    int foe = level, foeCell = -1;
+    bool near = false;
+    REAL least = 1E+20;
+    for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+    {
+        gCycle const * other = dynamic_cast< gCycle const * >( se_PlayerNetIDs( i )->Object() );
+        if ( !other || !other->Alive() || other->Team() == cycle->Team() )
+        {
+            continue;
+        }
+        REAL const away = ( other->Position() - pos ).Norm();
+        if ( away < least )
+        {
+            least = away;
+            foe = static_cast< int >( floor( other->Z3D() / gCityGen::FloorHeight + REAL( .5 ) ) );
+            near = away < size * 2;
+            int const fx = static_cast< int >( floor( other->Position().x / size ) ), fy = static_cast< int >( floor( other->Position().y / size ) );
+            foeCell = city->Inside( fx, fy ) ? fy * city->size + fx : -1;
+        }
+    }
+
+    gRandomController random( randomizer_ );
+
+    // one that is right ahead
+    int const ahead = rampAt( heading );
+    if ( ahead && freeWay( heading, ( ahead + 1 ) * size ) )
+    {
+        nextTime = std::max( nextTime, time + REAL( .1 ) );
+        return;
+    }
+
+    // up here, the edge is no wall, but whoever rides over it is down again
+    REAL const edge = level ? floorAhead( heading ) : size * 9;
+    int const cell = ( y * city->size + x ) * 3 + level;
+    if ( edge < speed * REAL( .35 ) && floorCell3d_ != -2 - cell )
+    {
+        floorCell3d_ = -2 - cell;
+        int best = 0;
+        REAL most = 6;
+        for ( int side = -1; side <= 1; side += 2 )
+        {
+            int const d = headingAt( side );
+            REAL const room = floorAhead( d );
+            if ( room > most && freeWay( d, std::min( room, speed ) ) && cycle->CanMakeTurn( side ) )
+            {
+                most = room;
+                best = side;
+            }
+        }
+        if ( best && Random() < ( foe < level && near ? REAL( .4 ) : REAL( .85 ) ) )
+        {
+            cycle->Turn( best );
+            nextTime = std::max( nextTime, time + REAL( .3 ) );
+        }
+        return;
+    }
+
+    // Once for every cell, in the middle of it: most of the time they ride to the next enemy, on
+    // whatever floor that is, and in between to the next ramp up
+    REAL const along = ( pos.x - ( x + REAL( .5 ) ) * size ) * dx[ heading ] + ( pos.y - ( y + REAL( .5 ) ) * size ) * dy[ heading ];
+    if ( cell == floorCell3d_ || fabs( along ) > size * REAL( .3 ) )
+    {
+        return;
+    }
+    floorCell3d_ = cell;
+    if ( near && foe == level )
+    {
+        return;
+    }
+    unsigned int const mood = ( static_cast< unsigned int >( time / 5 ) * 7919u + cycle->ID() * 104729u ) * 2654435761u >> 16;
+    bool const up = foeCell < 0 || ( level < 2 && mood % 100 < 30 );
+    if ( Random() > ( up ? REAL( .7 ) : REAL( .85 ) ) || ( up && level > 1 ) )
+    {
+        return;
+    }
+
+    // steps to there from everywhere. Four places for every cell: the three floors, and a ramp
+    int const n = city->size, far = n * n * 4;
+    auto place = [&]( int c, int floor )
+    {
+        gCityGen::Cell const & at = city->cells[c];
+        if ( at.kind == gCityGen::Ramp && floor > at.floor - 2 && floor <= at.floor )
+        {
+            return c * 4 + 3;
+        }
+        return ( floor ? city->HasFloor( c % n, c / n, floor ) : at.kind == gCityGen::Street ) ? c * 4 + floor : -1;
+    };
+    auto next = [&]( int from, int d )
+    {
+        int const c = from / 4, nx = c % n + dx[d], ny = c / n + dy[d];
+        gCityGen::Cell const & at = city->cells[c];
+        int floor = from % 4;
+        if ( floor == 3 )
+        {
+            if ( d % 2 != at.side % 2 )
+            {
+                return -1;
+            }
+            floor = d == at.side ? at.floor : at.floor - 1;
+        }
+        if ( !city->Inside( nx, ny ) )
+        {
+            return -1;
+        }
+        int const to = place( ny * n + nx, floor );
+        gCityGen::Cell const & other = city->At( nx, ny );
+        if ( to >= 0 && to % 4 == 3 && !( ( other.side == d && other.floor == floor + 1 ) || ( ( other.side + 2 ) % 4 == d && other.floor == floor ) ) )
+        {
+            return -1;
+        }
+        return to;
+    };
+    std::vector< int > steps( n * n * 4, far ), queue;
+    for ( int c = 0; c < n * n; ++c )
+    {
+        int const goal = up ? ( city->cells[c].kind == gCityGen::Ramp && city->cells[c].floor == level + 1 ? c * 4 + 3 : -1 )
+                            : ( c == foeCell ? place( c, foe ) : -1 );
+        if ( goal >= 0 )
+        {
+            steps[ goal ] = 0;
+            queue.push_back( goal );
+        }
+    }
+    for ( size_t i = 0; i < queue.size(); ++i )
+    {
+        for ( int d = 0; d < 4; ++d )
+        {
+            int const to = next( queue[i], d );
+            if ( to >= 0 && steps[ to ] > steps[ queue[i] ] + 1 )
+            {
+                steps[ to ] = steps[ queue[i] ] + 1;
+                queue.push_back( to );
+            }
+        }
+    }
+    auto stepsTo = [&]( int d )
+    {
+        int const to = next( ( y * n + x ) * 4 + level, d );
+        return to >= 0 ? steps[ to ] : far;
+    };
+    int turn = 0, fewest = stepsTo( heading );
+    for ( int side = -1; side <= 1; side += 2 )
+    {
+        int const d = headingAt( side ), count = stepsTo( d );
+        if ( count < fewest && freeWay( d, size * REAL( 1.4 ) ) && cycle->CanMakeTurn( side ) )
+        {
+            fewest = count;
+            turn = side;
+        }
+    }
+    if ( turn )
+    {
+        cycle->Turn( turn );
+        nextTime = std::max( nextTime, time + REAL( .3 ) );
+    }
+}
+
 const REAL relax=25;
 
 void gAIPlayer::Timestep(REAL time){
@@ -3433,6 +3691,7 @@ void gAIPlayer::Timestep(REAL time){
     if ( Object() && Object()->Alive() )
     {
         DodgeHole3D( time );
+        RideCity3D( time );
     }
 
     REAL ts=time-lastTime;

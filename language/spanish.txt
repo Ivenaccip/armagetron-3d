@@ -1037,11 +1037,11 @@ city3d_zone_5                 Avenidas del Este
 city3d_zone_6                 Avenidas del Norte
 city3d_zone_7                 Niveles del Norte
 city3d_zone_8                 Callejones del Norte
-city3d_terrain_0              Calles angostas y muchas vueltas.
-city3d_terrain_1              Pisos, rampas y calles en alto.
+city3d_terrain_0              Calles angostas y techos en alto.
+city3d_terrain_1              Rampas hasta el tercer piso.
 city3d_terrain_2              Puentes por encima de las calles.
-city3d_terrain_3              Rectas largas entre torres.
-city3d_terrain_4              Una gran plaza hundida al centro.
+city3d_terrain_3              Rectas largas con puentes.
+city3d_terrain_4              Plaza hundida con pasarelas.
 city3d_yours                  Es tuya
 city3d_holder                 La tiene: \1
 city3d_challenge              RETAR
