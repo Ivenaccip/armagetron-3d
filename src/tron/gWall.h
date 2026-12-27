@@ -53,6 +53,14 @@ public:
     //! 3D fork: color all rim walls are drawn in, on top of the configured one (white: as it is)
     static void SetTint3D( REAL red, REAL green, REAL blue );
 
+    //! 3D fork: makes this the wall of a building of the city, in that cell (gCityLook draws it)
+    void SetCityCell( int cell ) { cityCell_ = cell; cityLength_ = tEnd_ - tBeg_; }
+    int CityCell() const { return cityCell_; }          //!< -1: no building
+    REAL CityLength() const { return cityLength_; }     //!< length of the wall before it was split
+    REAL Begin() const { return tBeg_; }
+    REAL End() const { return tEnd_; }
+    REAL RenderHeight() const { return renderHeight_; }
+
     virtual bool Splittable() const;
 
     virtual void Split(eWall *& w1,eWall *& w2,REAL a);
@@ -72,6 +80,8 @@ private:
     mutable REAL lastRenderHeight_; //!< the last height the wall was rendered with
 
     REAL tBeg_, tEnd_;          //!< begin and end texture coordinates
+    int cityCell_ = -1;
+    REAL cityLength_ = 0;
 };
 
 //! vertical extent of cycles (3D fork, setting CYCLE_HEIGHT_3D)

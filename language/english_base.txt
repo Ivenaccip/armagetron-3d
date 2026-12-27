@@ -1622,6 +1622,12 @@ side3d_orange_help		B throws a ring that erases the floor for ten seconds.
 side3d_neutral_text		Neutral
 game_menu_city3d_text		War for the City
 game_menu_city3d_help		A city with nine zones and four sides. Challenge the zone next to yours: win the duel, and it is yours.
+game_menu_citylights_text		City Lights:
+game_menu_citylights_help		Windows go on and off, and light up when you pass them.
+game_menu_citylights_on_text		Alive
+game_menu_citylights_on_help		They go on and off from time to time.
+game_menu_citylights_off_text		Still
+game_menu_citylights_off_help		They do not change. Choose this if the game is slow.
 cycle_slip_3d		That was close!
 input_cycle_boost_text		Speed up
 input_cycle_boost_help		hold to go faster; burns nitro very quickly
@@ -1630,6 +1636,9 @@ cycle_boost_cost_3d_help		3D: nitro per second that speeding up burns (0: off)
 cycle_boost_max_3d_help		3D: top speed while speeding up, times the normal one
 assist_slip_3d_help		3D: help in local games: meters a cycle slips sideways to get past a wall (0: off)
 units_3d_help		3D: units to hire riders with
+city_lights_3d_help		3D: moving lights in the city
+city_marks_3d_help		3D: what is left of crashes in each zone
+city_news_3d_help		3D: news of the war on the screens
 sp_pace_3d_help		3D: 1 if the slower pace was set
 city3d_units		\1 units
 city3d_riders		Riders: \1
@@ -1671,6 +1680,10 @@ city3d_news_neutral		You lost the duel, but no zone.
 city3d_news_attack		\1 attacks \2! Defend it.
 city3d_news_took		\1 took \2.
 city3d_news_failed		\1 attacked \2 and failed.
+city3d_screen_zone		\2\nzone of \1
+city3d_screen_free		\2\nfree zone
+city3d_screen_took		\1 took\n\2
+city3d_screen_kept		\1 defended\n\2
 
 network_menu_text		Multiplayer
 network_menu_help		This joins or creates a network multiplayer game.

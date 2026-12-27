@@ -30,6 +30,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 // 3D fork: the zones of the city, made with Wave Function Collapse.
 //
+// First come the streets: a plan with straight streets and blocks between them, like in a real
+// city; each terrain has its own way to lay them. Then the pieces.
+//
 // A zone is a square grid of pieces: buildings, streets (with the sides they leave through),
 // open squares, decks on two floors, ramps and skyways. Every cell starts out as "any piece";
 // one cell at a time gets one, and what can't stand next to it is taken off its neighbours.
@@ -70,10 +73,11 @@ namespace gCityGen
         int side = 0;       //!< ramps: the side it climbs to; bridges: a side it ends at (0 north, 1 east, 2 south, 3 west)
         int floor = 0;      //!< decks and bridges: 1 or 2; ramps: the floor it climbs to
         int height = 0;     //!< buildings, in meters
+        int lot = 0;        //!< buildings: a number for each; cells with the same one are one building
     };
 
     //! all coordinates are those of the default square map, 0 to 500
-    struct Wall  { double x0, y0, x1, y1; int height; };
+    struct Wall  { double x0, y0, x1, y1; int height; int inside; };   //!< inside: the cell of the building
     struct Start { double x, y; int dx, dy; };
 
     struct Zone

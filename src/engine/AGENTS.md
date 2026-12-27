@@ -34,7 +34,7 @@ The engine heavily uses the tools library for data structures and utilities. It 
 ├── eCoord.h               # Coordinate system
 ├── eDebugLine.cpp         # Debug visualization lines
 ├── eDebugLine.h          # Debug visualization lines header
-├── eDisplay.cpp           # Display management
+├── eDisplay.cpp           # Display management (3D fork: se_cityHook3D draws the city after the rim walls)
 ├── eFloor.cpp             # Floor/terrain rendering
 ├── eFloor.h              # Floor/terrain rendering header
 ├── eGameObject.cpp        # Base game object class

@@ -1004,6 +1004,12 @@ side3d_orange_help            Con B lanzas un aro que borra el piso diez segundo
 side3d_neutral_text           Neutral
 game_menu_city3d_text         Guerra de zonas
 game_menu_city3d_help         Una ciudad de nueve zonas y cuatro bandos. Reta a la zona de al lado: si ganas el duelo, es tuya.
+game_menu_citylights_text     Luces de la ciudad:
+game_menu_citylights_help     Las ventanas se prenden y se apagan, y se iluminan cuando pasas junto a ellas.
+game_menu_citylights_on_text  Con vida
+game_menu_citylights_on_help  Se prenden y se apagan de vez en cuando.
+game_menu_citylights_off_text Quietas
+game_menu_citylights_off_help No cambian. Elige esto si el juego va lento.
 cycle_slip_3d                 ¡Por un pelo!
 input_cycle_boost_text        Acelerar
 input_cycle_boost_help        Mantén presionado para ir más rápido; gasta nitro muy rápido
@@ -1012,6 +1018,9 @@ cycle_boost_cost_3d_help      3D: nitro por segundo que gasta acelerar (0: no se
 cycle_boost_max_3d_help       3D: velocidad máxima al acelerar, en veces la normal
 assist_slip_3d_help           3D: ayuda en juegos locales: metros que la moto se hace a un lado para librar un muro (0: no)
 units_3d_help                 3D: unidades para contratar motociclistas
+city_lights_3d_help           3D: luces de la ciudad que cambian
+city_marks_3d_help            3D: restos de choques en cada zona
+city_news_3d_help             3D: noticias de la guerra en las pantallas
 sp_pace_3d_help               3D: 1 si ya se puso el ritmo lento
 city3d_units                  \1 unidades
 city3d_riders                 Motociclistas: \1
@@ -1053,6 +1062,10 @@ city3d_news_neutral           Perdiste el duelo, pero no pierdes zonas.
 city3d_news_attack            ¡\1 ataca \2! Defiéndela.
 city3d_news_took              \1 conquistó \2.
 city3d_news_failed            \1 atacó \2 y no pudo.
+city3d_screen_zone            \2\nzona de \1
+city3d_screen_free            \2\nzona libre
+city3d_screen_took            \1 conquistó\n\2
+city3d_screen_kept            \1 defendió\n\2
 
 network_menu_text             Juego en red
 network_menu_help             Únete o crea un juego multijugador en red.

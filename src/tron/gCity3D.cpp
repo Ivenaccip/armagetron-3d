@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gCity3D.h"
 
 #include "eTeam.h"
+#include "gArena.h"
 #include "gSide3D.h"
 #include "tConfiguration.h"
 #include "tLocale.h"
@@ -35,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "nNetwork.h"
 
 #ifndef DEDICATED
+#include "gCycle.h"
 #include "gGame.h"
 #include "gScreen3D.h"
 #include "rRender.h"
@@ -85,11 +87,74 @@ namespace
     {
         bool on = false;
         gCityGen::Zone zone;
+        int where = 0;              // which zone
         int owner = gSide3D::None;  // of the zone
         int wins[2] = { 0, 0 };     // of the player and the rival
         int riders[2] = { 1, 1 };
         bool Over() const { return wins[0] >= s_wins || wins[1] >= s_wins; }
     } sg_duel;
+
+    // what is left of crashes in this war, the oldest first: "zone,x,y,z,color/...", x and y in
+    // the coordinates of the zone, the color three hexadecimal digits
+    tString sg_marks;
+    tConfItem< tString > sg_marksConf( "CITY_MARKS_3D", sg_marks );
+    size_t const s_marks = 16;  // most of them in one zone
+
+    // the latest news of the war, for the screens: "kind,side,zone/..."; kinds are 1: took it,
+    // 2: defended it, 3: stays free
+    tString sg_news;
+    tConfItem< tString > sg_newsConf( "CITY_NEWS_3D", sg_news );
+    size_t const s_news = 4;
+
+    std::vector< std::string > Parts( tString const & text )
+    {
+        std::vector< std::string > parts( 1 );
+        for ( char const * c = text.c_str(); *c; ++c )
+        {
+            if ( *c == '/' )
+            {
+                parts.push_back( "" );
+            }
+            else
+            {
+                parts.back() += *c;
+            }
+        }
+        if ( parts.back().empty() )
+        {
+            parts.pop_back();
+        }
+        return parts;
+    }
+
+    tString Join( std::vector< std::string > const & parts )
+    {
+        std::string text;
+        for ( std::string const & part: parts )
+        {
+            text += ( text.empty() ? "" : "/" ) + part;
+        }
+        return tString( text.c_str() );
+    }
+
+    // the zone of a mark; -1: it makes no sense
+    int ReadMark( std::string const & text, gCity3D::Mark & mark )
+    {
+        int zone = -1, x = 0, y = 0, z = 0;
+        unsigned int color = 0;
+        if ( std::sscanf( text.c_str(), "%d,%d,%d,%d,%3x", &zone, &x, &y, &z, &color ) != 5 )
+        {
+            return -1;
+        }
+        mark.x = x;
+        mark.y = y;
+        mark.z = z;
+        for ( int i = 0; i < 3; ++i )
+        {
+            mark.rgb[i] = ( color >> ( 8 - 4 * i ) & 15 ) / REAL( 15 );
+        }
+        return zone;
+    }
 
     int sg_units = 20;
     tConfItem< int > sg_unitsConf( "UNITS_3D", sg_units );
@@ -177,10 +242,64 @@ bool gCity3D::RoundEnd( eTeam const * winner )
     return sg_duel.Over();
 }
 
+void gCity3D::Crash( eCoord const & pos, eCoord const & dir, REAL z, rColor const & color )
+{
+    if ( !sg_duel.on || z < -.5 )
+    {
+        return;
+    }
+    std::vector< std::string > marks = Parts( sg_marks );
+    size_t here = 1;
+    for ( size_t i = marks.size(); i > 0; --i )
+    {
+        Mark mark;
+        if ( ReadMark( marks[ i - 1 ], mark ) == sg_duel.where && ++here > s_marks )
+        {
+            marks.erase( marks.begin() + ( i - 1 ) );
+        }
+    }
+    REAL const scale = 1 / gArena::GetSizeMultiplier();
+    // (not inside of the wall that was hit)
+    eCoord const place = ( pos - dir * REAL( .5 ) ) * scale;
+    auto digit = []( REAL part ) { return std::max( 0, std::min( 15, int( part * 15 + .5 ) ) ); };
+    char text[80];
+    std::snprintf( text, sizeof( text ), "%d,%d,%d,%d,%x%x%x", sg_duel.where, int( place.x + .5 ), int( place.y + .5 ), int( z + .5 ),
+                   digit( color.r_ ), digit( color.g_ ), digit( color.b_ ) );
+    marks.push_back( text );
+    sg_marks = Join( marks );
+}
+
+std::vector< gCity3D::Mark > gCity3D::Marks()
+{
+    std::vector< Mark > marks;
+    for ( std::string const & text: Parts( sg_marks ) )
+    {
+        Mark mark;
+        if ( sg_duel.on && ReadMark( text, mark ) == sg_duel.where )
+        {
+            marks.push_back( mark );
+        }
+    }
+    return marks;
+}
+
 #ifndef DEDICATED
 
 namespace
 {
+    void Tell( int kind, int side, int zone )
+    {
+        std::vector< std::string > news = Parts( sg_news );
+        char text[40];
+        std::snprintf( text, sizeof( text ), "%d,%d,%d", kind, side, zone );
+        news.push_back( text );
+        while ( news.size() > s_news )
+        {
+            news.erase( news.begin() );
+        }
+        sg_news = Join( news );
+    }
+
     int Random( int count )
     {
         return tRandomizer::GetInstance().Get( count );
@@ -224,6 +343,7 @@ namespace
             std::copy( s_owners, s_owners + s_zones, owners );
             NewRiders();
             from = to = -1;
+            sg_marks = sg_news = "";
             Save();
         }
 
@@ -382,10 +502,12 @@ namespace
             else if ( Random( 100 ) < 50 + 15 * ( riders[ border.first ] - riders[ border.second ] ) )
             {
                 Take( border.second, who );
+                Tell( 1, who, border.second );
                 message << "$city3d_news_took";
             }
             else
             {
+                Tell( owners[ border.second ] < 0 ? 3 : 2, owners[ border.second ], border.second );
                 message << "$city3d_news_failed";
             }
             news.push_back( tString( message ) );
@@ -747,6 +869,9 @@ namespace
             }
         }
 
+        static float ParkX( int zone, int rider ) { return ZoneX( zone ) - .37f + .245f * rider; }
+        static float ParkY( int zone ) { return ZoneY( zone ) - .385f; }
+
         void City( double now )
         {
             glClear( GL_DEPTH_BUFFER_BIT );
@@ -771,28 +896,53 @@ namespace
             }
             glEnd();
 
-            // the riders in every zone, one arrow each
+            // the riders in every zone, parked in front of it
             glDisable( GL_DEPTH_TEST );
             glBegin( GL_TRIANGLES );
             for ( int i = 0; i < s_zones; ++i )
             {
-                Tint const c = Color( war_.owners[i], .75f );
-                float const y = ZoneY( i ) - .4f, z = .1f;
+                Tint const c = Color( war_.owners[i], .3f );
                 for ( int j = 0; j < war_.riders[i]; ++j )
                 {
-                    float const x = ZoneX( i ) - .38f + .2f * j;
-                    glColor4f( 0, .02f, .05f, .85f );
-                    glVertex3f( x - .1f, y - .1f, z );
-                    glVertex3f( x + .1f, y - .1f, z );
-                    glVertex3f( x, y + .2f, z );
-                    glColor4f( c.r, c.g, c.b, 1 );
-                    glVertex3f( x - .065f, y - .075f, z );
-                    glVertex3f( x + .065f, y - .075f, z );
-                    glVertex3f( x, y + .14f, z );
+                    // a dark spot in a ring of light
+                    float const x = ParkX( i, j ), y = ParkY( i ), z = .07f;
+                    for ( int k = 0; k < 16; ++k )
+                    {
+                        float const a = k * float( M_PI ) / 8, b = a + float( M_PI ) / 8;
+                        for ( int part = 0; part < 2; ++part )
+                        {
+                            float const r = part ? .098f : .112f;
+                            glColor4f( part ? .01f : c.r, part ? .02f : c.g, part ? .05f : c.b, .95f );
+                            glVertex3f( x, y, z );
+                            glVertex3f( x + r * std::cos( a ), y + r * std::sin( a ), z );
+                            glVertex3f( x + r * std::cos( b ), y + r * std::sin( b ), z );
+                        }
+                    }
                 }
             }
             glEnd();
             glEnable( GL_DEPTH_TEST );
+            glClear( GL_DEPTH_BUFFER_BIT );
+            for ( int i = 0; i < s_zones; ++i )
+            {
+                Tint const c = Color( war_.owners[i], .15f );
+                gRealColor color;
+                color.r_ = c.r;
+                color.g_ = c.g;
+                color.b_ = c.b;
+                for ( int j = 0; j < war_.riders[i]; ++j )
+                {
+                    glPushMatrix();
+                    glTranslatef( ParkX( i, j ), ParkY( i ) - .04f, .075f );
+                    glRotatef( 205, 0, 0, 1 );
+                    glScalef( .14f, .14f, .14f );
+                    glTranslatef( .3f, 0, 0 );
+                    sg_RenderCycleModel3D( color, 0 );
+                    glPopMatrix();
+                }
+            }
+            glDisable( GL_TEXTURE_2D );
+            glDisable( GL_CULL_FACE );
 
             // where an attack goes
             if ( war_.Attacked() || Possible() == Challenge )
@@ -948,6 +1098,7 @@ namespace
         sg_duel = Duel();
         sg_duel.on = true;
         sg_duel.zone = zone;
+        sg_duel.where = where;
         sg_duel.owner = war.owners[ where ];
         sg_duel.riders[0] = 1 + war.riders[ mine ];
         sg_duel.riders[1] = std::max( 1, war.riders[ theirs ] );
@@ -967,6 +1118,46 @@ namespace
         message << key;
         return tString( message );
     }
+}
+
+std::vector< gCity3D::Page > gCity3D::Pages()
+{
+    std::vector< Page > pages;
+    if ( !sg_duel.on )
+    {
+        return pages;
+    }
+    auto add = [&]( int side, tString const & text )
+    {
+        Page page;
+        page.text = text;
+        gSide3D::TeamColor( static_cast< gSide3D::Side >( side ), page.rgb );
+        for ( REAL & part: page.rgb )
+        {
+            part = REAL( .15 ) + REAL( .85 ) * part;
+        }
+        pages.push_back( page );
+    };
+    add( sg_duel.owner, News( sg_duel.owner < 0 ? "$city3d_screen_free" : "$city3d_screen_zone", sg_duel.owner, sg_duel.where ) );
+    if ( sg_duel.wins[0] + sg_duel.wins[1] > 0 )
+    {
+        tOutput score;
+        score.SetTemplateParameter( 1, sg_duel.wins[0] );
+        score.SetTemplateParameter( 2, sg_duel.wins[1] );
+        score << "$city3d_score";
+        add( gSide3D::None, tString( score ) );
+    }
+    std::vector< std::string > const news = Parts( sg_news );
+    for ( size_t i = news.size(); i > 0; --i )
+    {
+        int kind = 0, side = 0, zone = 0;
+        if ( std::sscanf( news[ i - 1 ].c_str(), "%d,%d,%d", &kind, &side, &zone ) == 3 && kind >= 1 && kind <= 3 && side >= -1 && side < gSide3D::Count &&
+             zone >= 0 && zone < s_zones )
+        {
+            add( side, News( kind == 1 ? "$city3d_screen_took" : kind == 2 ? "$city3d_screen_kept" : "$city3d_screen_free", side, zone ) );
+        }
+    }
+    return pages;
 }
 
 void gCity3D::Play()
@@ -1048,6 +1239,7 @@ void gCity3D::Play()
             // the zone that was attacked, or the one the attack came from
             int const taken = defends ? other : where;
             war.Take( taken, war.side );
+            Tell( defends ? 2 : 1, war.side, where );
             if ( defends )
             {
                 news.push_back( News( "$city3d_news_defended", rival, taken ) );
@@ -1059,12 +1251,14 @@ void gCity3D::Play()
         }
         else if ( rival == gSide3D::None )
         {
+            Tell( 3, rival, where );
             news.push_back( News( "$city3d_news_neutral", rival, where ) );
         }
         else
         {
             int const lost = defends ? where : other;
             war.Take( lost, rival );
+            Tell( 1, rival, lost );
             news.push_back( News( "$city3d_news_lost", rival, lost ) );
         }
         war.from = war.to = -1;

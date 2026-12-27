@@ -97,11 +97,11 @@ namespace
     Weights const s_weights[ TerrainCount ] =
     {
         // size  bld  squ   straight corner tee cross   decks       bridge ramps       heights
-        {   15,  500,   4, {  60,    260,   160,  20 }, {   0,   0 },    0, {   0,   0 }, 12, 20 },
-        {   11,   60, 120, {  20,     20,    20,  20 }, { 130, 110 },   60, { 260, 220 }, 18, 28 },
-        {   11,  260,  60, {  60,     40,    60,  60 }, {  90,   0 },  520, { 160,   0 }, 16, 26 },
-        {   11,  420,   2, { 700,      4,    50,  90 }, {   0,   0 },    0, {   0,   0 }, 26, 42 },
-        {   13,  420,   6, { 160,     80,    80,  20 }, {   0,   0 },    0, {   0,   0 }, 10, 16 },
+        {   15,  500,   4, {  60,    260,   160,  20 }, {   0,   0 },    0, {   0,   0 }, 8, 20 },
+        {   11,   60,  30, {  60,     60,    60,  60 }, { 130, 110 },   60, { 260, 220 }, 14, 28 },
+        {   11,  260,  60, {  60,     40,    60,  60 }, {  90,   0 },  520, { 160,   0 }, 12, 26 },
+        {   11,  420,   2, { 700,      4,    50,  90 }, {   0,   0 },    0, {   0,   0 }, 18, 42 },
+        {   13,  420,   6, { 160,     80,    80,  20 }, {   0,   0 },    0, {   0,   0 }, 8, 18 },
     };
 
     std::vector< Piece > MakePieces()
@@ -189,6 +189,14 @@ namespace
         return 0;
     }
 
+    // what the plan of the streets wants in a cell
+    enum Use
+    {
+        Block,      // buildings
+        Way,        // anything one can drive on
+        Ground      // open ground
+    };
+
     typedef std::uint64_t Set; // of pieces
 
     class Collapse
@@ -236,8 +244,8 @@ namespace
             }
         }
 
-        //! puts a piece everywhere; false if it got stuck. squares: cells that have to be open ground
-        bool Run( std::vector< char > const & squares, std::vector< int > & result )
+        //! puts a piece everywhere; false if it got stuck. plan: what each cell has to be
+        bool Run( std::vector< Use > const & plan, std::vector< int > & result )
         {
             Set all = 0;
             for ( size_t i = 0; i < pieces_.size(); ++i )
@@ -259,9 +267,11 @@ namespace
             }
             for ( int c = 0; c < size_ * size_; ++c )
             {
-                if ( squares[c] )
+                // (the first piece is the building, the second one the square)
+                sets_[c] = plan[c] == Block ? Set( 1 ) : plan[c] == Ground ? Set( 1 ) << 1 : sets_[c] & ~Set( 1 );
+                if ( !sets_[c] )
                 {
-                    sets_[c] = Set( 1 ) << 1; // the second piece is the square
+                    return false;
                 }
                 queue_.push_back( c );
             }
@@ -394,6 +404,141 @@ namespace
         return x <= 2 && y <= 2 && x + y < 4;
     }
 
+    // The streets come first, like in a real city: straight ones from side to side, with blocks
+    // of buildings between them. Then some blocks join over a street, others get a park.
+    std::vector< Use > MakePlan( Terrain terrain, gSeedRandom & random )
+    {
+        // where streets may run, for each terrain; the same from both ends
+        static std::vector< std::vector< int > > const lines[ TerrainCount ] =
+        {
+            { { 3, 7, 11 }, { 2, 5, 9, 12 }, { 3, 6, 8, 11 }, { 4, 7, 10 } },
+            { { 3, 7 }, { 2, 5, 8 } },
+            { { 3, 7 }, { 2, 5, 8 }, { 3, 5, 7 } },
+            { { 3, 7 }, { 2, 5, 8 }, { 5 } },
+            { { 2, 6, 10 } },
+        };
+        // out of 100: stretches of street that are built over, blocks that are parks
+        static int const closed[ TerrainCount ] = { 38, 12, 12, 0, 18 }, parks[ TerrainCount ] = { 0, 14, 12, 0, 0 };
+
+        int const n = s_weights[ terrain ].size;
+        std::vector< std::vector< int > > const & choices = lines[ terrain ];
+        int const count = choices.size(), first = random.Range( 0, count - 1 );
+        // (not the same both ways if that would leave only a cross)
+        std::vector< int > const & columns = choices[ first ];
+        std::vector< int > const & rows = choices[ columns.size() == 1 ? random.Range( 0, count - 2 ) : random.Range( 0, count - 1 ) ];
+        std::vector< char > column( n, 0 ), row( n, 0 );
+        column[0] = column[ n - 1 ] = row[0] = row[ n - 1 ] = 1;
+        for ( int c: columns )
+        {
+            column[c] = 1;
+        }
+        for ( int c: rows )
+        {
+            row[c] = 1;
+        }
+
+        std::vector< Use > plan( n * n, Block );
+        for ( int c = 0; c < n * n; ++c )
+        {
+            int const x = c % n, y = c / n;
+            if ( x == 0 || y == 0 || x == n - 1 || y == n - 1 || ( terrain == Plaza && InPlaza( x, y, n ) ) )
+            {
+                plan[c] = Ground;
+            }
+            else if ( column[x] || row[y] )
+            {
+                plan[c] = Way;
+            }
+        }
+
+        // from crossing to crossing
+        auto exits = [&]( int c )
+        {
+            int open = 0;
+            for ( int d = 0; d < 4; ++d )
+            {
+                open += plan[ c + s_dy[d] * n + s_dx[d] ] != Block;
+            }
+            return open;
+        };
+        for ( int start = 0; start < n * n / 2; ++start )
+        {
+            int const x = start % n, y = start / n;
+            if ( !column[x] || !row[y] )
+            {
+                continue;
+            }
+            for ( int d = 0; d < 2; ++d )
+            {
+                std::vector< int > stretch;
+                int cx = x + s_dx[d], cy = y + s_dy[d];
+                while ( cx < n && cy < n && !( column[cx] && row[cy] ) )
+                {
+                    stretch.push_back( cy * n + cx );
+                    cx += s_dx[d];
+                    cy += s_dy[d];
+                }
+                if ( cx >= n || cy >= n || stretch.empty() || random.Range( 0, 99 ) >= closed[ terrain ] )
+                {
+                    continue;
+                }
+                bool fine = true;
+                for ( int c: stretch )
+                {
+                    fine = fine && plan[c] == Way;
+                }
+                if ( !fine )
+                {
+                    continue;
+                }
+                std::vector< Use > const before = plan;
+                for ( int c: stretch )
+                {
+                    plan[c] = plan[ n * n - 1 - c ] = Block;
+                }
+                // no dead ends: at both ends of it, streets have to go on
+                int const ends[4] = { start, cy * n + cx, n * n - 1 - start, n * n - 1 - cy * n - cx };
+                for ( int c: ends )
+                {
+                    fine = fine && ( plan[c] == Ground || exits( c ) >= 2 );
+                }
+                if ( !fine )
+                {
+                    plan = before;
+                }
+            }
+        }
+
+        for ( int start = 0; start < n * n / 2; ++start )
+        {
+            // the first cell of a block
+            if ( plan[ start ] != Block || plan[ start - 1 ] == Block || plan[ start - n ] == Block || random.Range( 0, 99 ) >= parks[ terrain ] )
+            {
+                continue;
+            }
+            std::vector< int > block( 1, start );
+            std::vector< Use > const before = plan;
+            plan[ start ] = plan[ n * n - 1 - start ] = Way;
+            for ( size_t i = 0; i < block.size(); ++i )
+            {
+                for ( int d = 0; d < 4; ++d )
+                {
+                    int const next = block[i] + s_dy[d] * n + s_dx[d];
+                    if ( plan[ next ] == Block )
+                    {
+                        plan[ next ] = plan[ n * n - 1 - next ] = Way;
+                        block.push_back( next );
+                    }
+                }
+            }
+            if ( block.size() > 6 )
+            {
+                plan = before;
+            }
+        }
+        return plan;
+    }
+
     // everything on the ground that can't be reached from the ring road gets solid, decks no
     // ramp leads to go away. Returns the number of cells changed
     int Repair( Zone & zone, std::vector< Piece > const & pieces, std::vector< int > const & chosen )
@@ -502,13 +647,13 @@ namespace
             score += bends * 2 - longest * 6 + near( solid * 100 / inside, 45 );
             break;
         case Levels:
-            score += std::min( ramps, 14 ) * 4 + std::min( decks, 26 ) + std::min( high, 12 ) * 3 + near( solid, 12 ) * 2;
+            score += std::min( ramps, 14 ) * 4 + std::min( decks, 26 ) + std::min( high, 12 ) * 3 + near( solid, 28 ) * 2;
             break;
         case Bridges:
-            score += std::min( bridges, 20 ) * 5 + touching + near( ramps, 8 ) * 4 + near( solid, 24 ) * 2;
+            score += std::min( bridges, 20 ) * 5 + touching + near( ramps, 8 ) * 4 + near( solid, 32 ) * 2;
             break;
         case Avenues:
-            score += std::min( straight, 6 ) * 15 - bends + near( solid * 100 / inside, 45 );
+            score += std::min( straight, 4 ) * 15;
             break;
         default:
             score += bends - longest + near( solid * 100 / inside, 45 );
@@ -517,38 +662,45 @@ namespace
         return score;
     }
 
-    // buildings that touch are one block, with one height
+    // every block is made of buildings that lean on each other, of one or two cells each
     void SetHeights( Zone & zone, Weights const & w, unsigned int seed )
     {
         int const n = zone.size;
-        for ( int start = 0; start < n * n; ++start )
+        gSeedRandom random( seed * 7919u + 13 );
+        for ( int c = 0; c <= n * n / 2; ++c )
         {
-            if ( zone.cells[ start ].kind != Building || zone.cells[ start ].height )
+            Cell & cell = zone.cells[c];
+            if ( cell.kind != Building )
             {
                 continue;
             }
-            // (the same height for both halves)
-            int const other = n * n - 1 - start;
-            gSeedRandom random( seed + start * 7919u );
-            int const height = zone.cells[ other ].height ? zone.cells[ other ].height : random.Range( w.low, w.high );
-            std::vector< int > block( 1, start );
-            zone.cells[ start ].height = height;
-            for ( size_t i = 0; i < block.size(); ++i )
+            // (floors of three meters, and a bit of wall above the last windows)
+            cell.height = random.Range( w.low / 3, w.high / 3 ) * 3 + 1;
+            cell.lot = random.Range( 1, 1 << 20 ) * 2;
+            // (never the same one twice, so buildings are not longer than two cells)
+            for ( int next: { c - 1, c - n } )
             {
-                for ( int d = 0; d < 4; ++d )
+                Cell const & other = zone.cells[ next ];
+                bool const alone = other.kind == Building && zone.cells[ next - 1 ].lot != other.lot && zone.cells[ next - n ].lot != other.lot &&
+                                   zone.cells[ next - n + 1 ].lot != other.lot;
+                if ( alone && random.Range( 0, 99 ) < 45 )
                 {
-                    Cell & next = zone.cells[ block[i] + s_dy[d] * n + s_dx[d] ];
-                    if ( next.kind == Building && !next.height )
-                    {
-                        next.height = height;
-                        block.push_back( block[i] + s_dy[d] * n + s_dx[d] );
-                    }
+                    cell.height = other.height;
+                    cell.lot = other.lot;
+                    break;
                 }
             }
         }
+        // (the same for both halves)
+        for ( int c = 0; c < n * n / 2; ++c )
+        {
+            Cell & other = zone.cells[ n * n - 1 - c ];
+            other.height = zone.cells[c].height;
+            other.lot = zone.cells[c].lot ? zone.cells[c].lot + 1 : 0;
+        }
     }
 
-    // the outlines of the blocks. A wall ends wherever another one touches it, so walls only
+    // the outlines of the blocks, building by building. A wall ends wherever another one touches it, so walls only
     // ever meet at their ends
     void MakeWalls( Zone & zone )
     {
@@ -558,19 +710,21 @@ namespace
         {
             // across 0: walls from west to east, on the south side of row 'line'
             auto cell = [&]( int along, int line ) { return across ? solid( line, along ) : solid( along, line ); };
+            auto lot = [&]( int along, int line ) { return across ? zone.At( line, along ).lot : zone.At( along, line ).lot; };
             for ( int line = 1; line < n; ++line )
             {
                 int begin = -1;
                 for ( int i = 0; i <= n; ++i )
                 {
                     bool const wall = i < n && cell( i, line ) != cell( i, line - 1 );
-                    bool const crossing = i > 0 && i < n && ( cell( i, line ) != cell( i - 1, line ) || cell( i, line - 1 ) != cell( i - 1, line - 1 ) );
+                    bool const crossing = i > 0 && i < n && ( cell( i, line ) != cell( i - 1, line ) || cell( i, line - 1 ) != cell( i - 1, line - 1 ) ||
+                                                              lot( i, line ) != lot( i - 1, line ) || lot( i, line - 1 ) != lot( i - 1, line - 1 ) );
                     if ( begin >= 0 && ( !wall || crossing ) )
                     {
                         int const row = cell( begin, line ) ? line : line - 1;
-                        int const height = ( across ? zone.At( row, begin ) : zone.At( begin, row ) ).height;
+                        int const inside = across ? begin * n + row : row * n + begin, height = zone.cells[ inside ].height;
                         double const a = begin * zone.cell, b = i * zone.cell, c = line * zone.cell;
-                        zone.walls.push_back( across ? Wall{ c, a, c, b, height } : Wall{ a, c, b, c, height } );
+                        zone.walls.push_back( across ? Wall{ c, a, c, b, height, inside } : Wall{ a, c, b, c, height, inside } );
                         begin = -1;
                     }
                     if ( wall && begin < 0 )
@@ -718,21 +872,13 @@ gCityGen::Zone gCityGen::Generate( Terrain terrain, unsigned int seed )
     gSeedRandom random( seed * 2654435761u + terrain * 40503u + 1 );
     Collapse collapse( pieces, terrain, random );
 
-    // open from the beginning: the ring road and the big square
-    std::vector< char > squares( n * n, 0 );
-    for ( int c = 0; c < n * n; ++c )
-    {
-        int const x = c % n, y = c / n;
-        squares[c] = x == 0 || y == 0 || x == n - 1 || y == n - 1 || ( terrain == Plaza && InPlaza( x, y, n ) );
-    }
-
     // the best of some tries (most of them don't get stuck)
     Zone best;
     int bestScore = -1000000;
     std::vector< int > chosen;
     for ( int attempt = 0, good = 0; good < 24 && attempt < 400; ++attempt )
     {
-        if ( !collapse.Run( squares, chosen ) )
+        if ( !collapse.Run( MakePlan( terrain, random ), chosen ) )
         {
             continue;
         }

@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 */
 #include "cockpit/cMap.h"
+#include "gCityLook.h"
 #include "cockpit/cCockpit.h"
 #include "nConfig.h"
 #include "tCoord.h"
@@ -418,6 +419,23 @@ void Map::DrawRimWalls( tList<eWallRim> &list ) {
         glEnd();
     }
     glDisable(GL_TEXTURE_2D);
+    if ( gCityLook::Shown() )
+    {
+        // 3D fork: buildings are solid
+        REAL rgb[3];
+        gCityLook::MapColor( rgb );
+        std::vector< eCoord > const & blocks = gCityLook::Blocks();
+        glBegin( GL_QUADS );
+        glColor4f( rgb[0], rgb[1], rgb[2], .8 );
+        for ( size_t i = 0; i + 1 < blocks.size(); i += 2 )
+        {
+            glVertex2f( blocks[i].x, blocks[i].y );
+            glVertex2f( blocks[ i + 1 ].x, blocks[i].y );
+            glVertex2f( blocks[ i + 1 ].x, blocks[ i + 1 ].y );
+            glVertex2f( blocks[i].x, blocks[ i + 1 ].y );
+        }
+        glEnd();
+    }
     glColor4f(1, 1, 1, .5);
     glBegin(GL_LINES);
     {

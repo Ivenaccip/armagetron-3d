@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "rSDL.h"
 
 #include "gWall.h"
+#include "gCityLook.h"
 #include "eTerrain.h"
 #include "gStuff.h"
 #include "eGrid.h"
@@ -212,8 +213,14 @@ void gWallRim::Split(eWall *& w1,eWall *& w2,REAL ratio)
     // std::cout << "split " << this << "\n";
 
     REAL tMid = tEnd_ * ratio + tBeg_ * ( 1 - ratio );
-    w1=tNEW(gWallRim(grid, tBeg_, tMid, height));
-    w2=tNEW(gWallRim(grid, tMid, tEnd_, height));
+    gWallRim * parts[2] = { tNEW(gWallRim(grid, tBeg_, tMid, height)), tNEW(gWallRim(grid, tMid, tEnd_, height)) };
+    for ( gWallRim * part: parts )
+    {
+        part->cityCell_ = cityCell_;
+        part->cityLength_ = cityLength_;
+    }
+    w1=parts[0];
+    w2=parts[1];
 }
 
 // do not allow walls to run parallel
@@ -471,7 +478,11 @@ void gWallRim::RenderReal(const eCamera *cam){
             Color(rwr, rwg, rwb);
         }
 
-        if (sg_MoviePack()){
+        if ( cityCell_ >= 0 && gCityLook::Shown() )
+        {
+            // 3D fork: drawn there, with windows and doors
+        }
+        else if (sg_MoviePack()){
             bool sw=false;
 
             if (tBeg>tEnd){

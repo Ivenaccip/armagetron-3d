@@ -58,10 +58,12 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gSensor.h             # Sensor logic header
 ├── gServerBrowser.cpp     # Server browser
 ├── gServerBrowser.h      # Server browser header
-├── gCity3D.cpp            # 3D fork: war for the city: map screen, rules, duels for the nine zones; saved in CITY_3D. Points earn units (UNITS_3D, by eTeam::scoreHook3D) that hire riders for a zone. CITY_TERRAIN_3D 0 to 4 builds one terrain for tests
+├── gCity3D.cpp            # 3D fork: war for the city: map screen, rules, duels for the nine zones; saved in CITY_3D. Points earn units (UNITS_3D, by eTeam::scoreHook3D) that hire riders for a zone. Keeps where cycles crashed (CITY_MARKS_3D) and the news of the war (CITY_NEWS_3D). CITY_TERRAIN_3D 0 to 4 builds one terrain for tests
 ├── gCity3D.h             # 3D fork: war for the city header
-├── gCityGen.cpp           # 3D fork: wave function collapse generator for the terrain of a zone (alleys, levels, bridges, avenues, plaza)
+├── gCityGen.cpp           # 3D fork: generator for the terrain of a zone (alleys, levels, bridges, avenues, plaza): a street plan, then wave function collapse, then heights per building
 ├── gCityGen.h            # 3D fork: zone generator header, depends on nothing of the game
+├── gCityLook.cpp          # 3D fork: draws the city: facades painted in code, windows that go on and off (CITY_LIGHTS_3D), sidewalks, news screens, crash marks; called by se_cityHook3D. While it is shown, gWall does not draw the walls of the city
+├── gCityLook.h           # 3D fork: city drawing header; Blocks() and MapColor() are for the maps of the cockpit
 ├── gScreen3D.cpp          # 3D fork: base of full screen menus that are touched directly (faction screen, city map)
 ├── gScreen3D.h           # 3D fork: full screen menu header
 ├── gSeedRandom.h         # 3D fork: random numbers from a seed, the same on every machine

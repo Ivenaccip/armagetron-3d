@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "cockpit/cCockpit.h"
 #include "eTerrain.h"
+#include "gCityLook.h"
 #include "tValue.h"
 #include "values/vParser.h"
 #include "cockpit/cGauges.h"
@@ -1268,7 +1269,34 @@ void cCockpit::RenderCabina3D( REAL top )
         glPushMatrix();
         glTranslatef( rx, ry, 0 );
 
-        // raised surfaces, filled in their height color
+        // buildings: solid, so everything dark is street
+        bool const city = gCityLook::Shown();
+        if ( city )
+        {
+            REAL rgb[3];
+            gCityLook::MapColor( rgb );
+            glColor4f( rgb[0], rgb[1], rgb[2], .9 );
+            std::vector< eCoord > const & blocks = gCityLook::Blocks();
+            for ( size_t i = 0; i + 1 < blocks.size(); i += 2 )
+            {
+                eCoord const a = blocks[i], b = blocks[ i + 1 ];
+                std::vector< eCoord > poly = { local( a ), local( eCoord( b.x, a.y ) ), local( b ), local( eCoord( a.x, b.y ) ) };
+                hud3d_ClipPolygon( poly, rad );
+                if ( poly.size() < 3 )
+                {
+                    continue;
+                }
+                glBegin( GL_TRIANGLE_FAN );
+                for ( auto const & p: poly )
+                {
+                    glVertex2f( p.x, p.y );
+                }
+                glEnd();
+            }
+        }
+
+        // raised surfaces, filled in their height color; in the city without outlines, there
+        // are a lot of them
         eTerrain const & terrain = eTerrain::Current();
         for ( int i = 0; i < terrain.SurfaceCount(); ++i )
         {
@@ -1293,13 +1321,17 @@ void cCockpit::RenderCabina3D( REAL top )
             }
             REAL r, g, b;
             eTerrain::HeightColor( height, r, g, b );
-            glColor4f( r, g, b, .45 );
+            glColor4f( r, g, b, city ? .3 : .45 );
             glBegin( GL_TRIANGLE_FAN );
             for ( auto const & p: poly )
             {
                 glVertex2f( p.x, p.y );
             }
             glEnd();
+            if ( city )
+            {
+                continue;
+            }
             glColor4f( r, g, b, .9 );
             glBegin( GL_LINE_LOOP );
             for ( auto const & p: poly )
@@ -1315,6 +1347,11 @@ void cCockpit::RenderCabina3D( REAL top )
         for ( int i = se_rimWalls.Len() - 1; i >= 0; --i )
         {
             eWallRim * wall = se_rimWalls[i];
+            gWallRim const * building = city ? dynamic_cast< gWallRim const * >( wall ) : 0;
+            if ( building && building->CityCell() >= 0 )
+            {
+                continue;
+            }
             eCoord p = local( wall->EndPoint( 0 ) ), q = local( wall->EndPoint( 1 ) );
             if ( hud3d_ClipSegment( p, q, rad ) )
             {

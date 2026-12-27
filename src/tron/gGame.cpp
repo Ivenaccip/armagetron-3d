@@ -100,6 +100,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gArena.h"
 #include "gBrain3D.h"
 #include "gCity3D.h"
+#include "gCityLook.h"
 #include "gSide3D.h"
 #include "uTouch.h"
 #include <memory>
@@ -566,6 +567,14 @@ void gGameSettings::Menu()
     brain3Dconf.NewChoice( "$game_menu_brain3d_classic_text", "$game_menu_brain3d_classic_help", 0 );
     brain3Dconf.NewChoice( "$game_menu_brain3d_hybrid_text", "$game_menu_brain3d_hybrid_help", 2 );
     brain3Dconf.NewChoice( "$game_menu_brain3d_network_text", "$game_menu_brain3d_network_help", 1 );
+
+    uMenuItemSelection<bool> lightsconf
+    (&GameSettings,
+     "$game_menu_citylights_text",
+     "$game_menu_citylights_help",
+     gCityLook::Lights());
+    lightsconf.NewChoice( "$game_menu_citylights_off_text", "$game_menu_citylights_off_help", false );
+    lightsconf.NewChoice( "$game_menu_citylights_on_text", "$game_menu_citylights_on_help", true );
 
     uMenuItemSelection<bool> driftconf
     (&GameSettings,

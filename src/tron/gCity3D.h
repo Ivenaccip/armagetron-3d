@@ -42,7 +42,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 // it. The war is saved after every change (CITY_3D).
 
 #include "defs.h"
+#include "eCoord.h"
 #include "gCityGen.h"
+#include "rColor.h"
+#include "tString.h"
+
+#include <vector>
 
 class eTeam;
 
@@ -65,6 +70,18 @@ namespace gCity3D
 
     //! what the player has to spend; -1: this is no game that earns units
     int Units();
+
+    //! somebody crashed there, in arena units; z: height of the floor, negative: into a hole
+    void Crash( eCoord const & pos, eCoord const & dir, REAL z, rColor const & color );
+
+    //! what is left of crashes in the zone of the duel, the oldest first; not of this round.
+    //! Coordinates of the zone, z in meters
+    struct Mark { REAL x, y, z; REAL rgb[3]; };
+    std::vector< Mark > Marks();
+
+    //! what the screens in the city tell: about this zone, the duel and the latest of the war
+    struct Page { tString text; REAL rgb[3]; };
+    std::vector< Page > Pages();
 
     //! a round of the duel is over (winner null: draw). True if the duel is over, too
     bool RoundEnd( eTeam const * winner );

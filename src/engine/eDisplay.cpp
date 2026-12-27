@@ -727,6 +727,9 @@ static void se_RenderPits()
     }
 }
 
+// draws the buildings of the city (gCityLook)
+void (*se_cityHook3D)( eCamera const * cam ) = 0;
+
 static void se_RenderTerrain( eCamera const * cam )
 {
     eTerrain const & terrain = eTerrain::Current();
@@ -1433,8 +1436,12 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
             eWallRim::RenderAll( cam );
         }
 
-        // 3D fork: raised surfaces
+        // 3D fork: the city, raised surfaces
         RenderEnd();
+        if ( se_cityHook3D )
+        {
+            se_cityHook3D( cam );
+        }
         se_RenderTerrain( cam );
         se_RenderZones3D( cam );
         se_RenderPits();

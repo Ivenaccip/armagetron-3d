@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eTerrain.h"
 #include "gArenaGen.h"
 #include "gCity3D.h"
+#include "gCityLook.h"
 #include "gGame.h"
 #include "tConsole.h"
 #include "tConfiguration.h"
@@ -368,19 +369,18 @@ static void sg_BuildCity( eGrid * grid, gArena & arena, float sizeMultiplier )
         gCity3D::ArenaColor( color );
     }
     gWallRim::SetTint3D( color[0], color[1], color[2] );
+    gCityLook::Build( city, sizeMultiplier, color );
     if ( !city )
     {
         return;
     }
 
-    REAL along = 0; // texture coordinate
     for ( gCityGen::Wall const & w: city->walls )
     {
         eCoord const start = eCoord( w.x0, w.y0 ) * sizeMultiplier, stop = eCoord( w.x1, w.y1 ) * sizeMultiplier;
-        REAL const end = along + ( stop - start ).Norm();
-        tJUST_CONTROLLED_PTR< gWallRim > wall = tNEW( gWallRim )( grid, along, end, w.height );
+        tJUST_CONTROLLED_PTR< gWallRim > wall = tNEW( gWallRim )( grid, 0, ( stop - start ).Norm(), w.height );
+        wall->SetCityCell( w.inside );
         grid->DrawLine( grid->Insert( start ), stop, wall, 0 );
-        along = end;
     }
 
     arena.RemoveAllSpawn();

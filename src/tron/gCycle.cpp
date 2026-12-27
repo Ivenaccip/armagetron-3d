@@ -55,6 +55,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gPlayLog.h"
 #include "gObserve.h"
 #include "gTrain3D.h"
+#include "gCity3D.h"
 #include "gSide3D.h"
 #include "nKrawall.h"
 #include "gAIBase.h"
@@ -3762,6 +3763,9 @@ void gCycle::KillAt( const eCoord& deathPos){
 
     // 3D fork: training mode, who got whom
     gTrain3D::Death( Player(), hunter );
+
+    // 3D fork: something of it stays in the zone, for later duels
+    gCity3D::Crash( deathPos, Direction(), diedInVoid3d_ ? -1 : Base3D(), color_ );
 
     // 3D fork: what happened to you, in the middle of the screen
     sg_AnnounceDeath3D( Player(), hunter, diedInVoid3d_ );

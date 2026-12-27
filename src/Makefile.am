@@ -152,7 +152,7 @@ libtron_a_SOURCES=tron/gAIBase.cpp tron/gAIBase.h tron/gAICharacter.cpp tron/gAI
 tron/gTrain3D.cpp tron/gTrain3D.h\
 tron/gBrain3D.cpp tron/gBrain3D.h\
 tron/gSide3D.cpp tron/gSide3D.h tron/gScreen3D.cpp tron/gScreen3D.h\
-tron/gCityGen.cpp tron/gCityGen.h tron/gCity3D.cpp tron/gCity3D.h tron/gSeedRandom.h\
+tron/gCityGen.cpp tron/gCityGen.h tron/gCity3D.cpp tron/gCity3D.h tron/gCityLook.cpp tron/gCityLook.h tron/gSeedRandom.h\
 	tron/gTutorial.h tron/gTutorial.cpp\
 	tron/gLanguageMenu.cpp tron/gLanguageMenu.h tron/gLogo.cpp tron/gLogo.h\
 	tron/gMenus.cpp tron/gMenus.h tron/gParser.cpp tron/gParser.h tron/gParticles.cpp tron/gParticles.h\

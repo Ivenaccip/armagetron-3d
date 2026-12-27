@@ -76,6 +76,13 @@ lugar de "Tú / Mejor". En el mapa sirven para contratar hasta 3 motociclistas p
 - los rivales tienen de 1 a 4 por zona y suman más con la guerra; el panel dice "Van 2 contra 3";
 - si chocas, los tuyos terminan la ronda, en cámara rápida; al perder una zona se van los que estaban ahí.
 
+La ciudad la dibuja `src/tron/gCityLook.cpp`: edificios con ventanas, puertas y tiendas, banquetas y cruces. Las
+calles salen de un plano en cuadrícula por terreno (`MakePlan` en `gCityGen.cpp`) y en el mapa los edificios van
+rellenos con el color de la zona. Las ventanas se prenden y se apagan solas y se iluminan al pasar;
+`CITY_LIGHTS_3D 0` (menú "Luces de la ciudad") las deja quietas. Donde alguien chocó quedan manchas, pedazos o la
+moto, y se ven en los duelos siguientes de esa zona (`CITY_MARKS_3D`, hasta 16 por zona). Las pantallas dan las
+últimas 4 noticias de la guerra (`CITY_NEWS_3D`). Las dos cosas se borran con una guerra nueva.
+
 La guerra se guarda sola (`CITY_3D`). `CITY_TERRAIN_3D 0` a `4` arma siempre un terreno, para pruebas.
 Probado en PC; en Android todavía no.
 
