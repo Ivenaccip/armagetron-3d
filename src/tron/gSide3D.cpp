@@ -230,7 +230,7 @@ public:
         if ( dynamic_cast< eWallRim const * >( w ) )
         {
             gWallRim const * building = dynamic_cast< gWallRim const * >( w );
-            if ( building && building->PassesOver3D( base_ ) )
+            if ( building && building->PassesOver3D( base_, a ) )
             {
                 return eContinue;
             }

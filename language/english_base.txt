@@ -1629,6 +1629,11 @@ game_menu_citylights_on_help		They go on and off from time to time.
 game_menu_citylights_off_text		Still
 game_menu_citylights_off_help		They do not change. Choose this if the game is slow.
 cycle_slip_3d		That was close!
+pad_nitro_3d		Nitro full
+pad_shield_3d		Shield: it breaks one wall of light
+shield_used_3d		Shield used!
+slope_drift_3d		Drift!
+slope_drift_3d_help		3D: braking on a slope makes turns drift, also that many seconds after it (0: off)
 input_cycle_boost_text		Speed up
 input_cycle_boost_help		hold to go faster; burns nitro very quickly
 input_cycle_boost_tooltip		Hold \1 to burn nitro for speed.

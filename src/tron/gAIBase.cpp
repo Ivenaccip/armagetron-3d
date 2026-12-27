@@ -3560,6 +3560,43 @@ void gAIPlayer::RideCity3D( REAL time )
     {
         return;
     }
+    // pads next to here that are of use, once the first fight is over
+    auto padAt = [&]( int d )
+    {
+        for ( gCityGen::Pad const & pad: city->pads )
+        {
+            if ( pad.floor != level || static_cast< int >( pad.x / city->cell ) != x + dx[d] || static_cast< int >( pad.y / city->cell ) != y + dy[d] )
+            {
+                continue;
+            }
+            switch ( pad.kind )
+            {
+            case gCityGen::Nitro: return cycle->NitroFraction3D() < .6;
+            case gCityGen::Shield: return !cycle->Shielded3D();
+            default: return pad.dx == dx[d] && pad.dy == dy[d];
+            }
+        }
+        return false;
+    };
+    if ( time > 9 && Random() < REAL( .75 ) )
+    {
+        if ( padAt( heading ) && freeWay( heading, size * REAL( 1.4 ) ) )
+        {
+            nextTime = std::max( nextTime, time + REAL( .5 ) );
+            return;
+        }
+        for ( int side = -1; side <= 1; side += 2 )
+        {
+            int const d = headingAt( side );
+            if ( padAt( d ) && freeWay( d, size * REAL( 1.4 ) ) && cycle->CanMakeTurn( side ) )
+            {
+                cycle->Turn( side );
+                nextTime = std::max( nextTime, time + REAL( .5 ) );
+                return;
+            }
+        }
+    }
+
     unsigned int const mood = ( static_cast< unsigned int >( time / 5 ) * 7919u + cycle->ID() * 104729u ) * 2654435761u >> 16;
     bool const up = foeCell < 0 || ( level < 2 && mood % 100 < 30 );
     if ( Random() > ( up ? REAL( .7 ) : REAL( .85 ) ) || ( up && level > 1 ) )

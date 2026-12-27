@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eCoord.h"
 #include "gCityGen.h"
 
+#include <utility>
 #include <vector>
 
 class eCamera;
@@ -60,6 +61,13 @@ namespace gCityLook
 
     //! draws everything, after the arena walls
     void Render( eCamera const * cam );
+
+    //! draws the pads and the shields, after the roofs; false if there is no city
+    bool RenderPads( eCamera const * cam );
+
+    //! the pads, for maps: the middle and the kind (gCityGen::PadKind), and the color of a kind
+    std::vector< std::pair< eCoord, int > > Pads();
+    void PadColor( int kind, REAL rgb[3] );
 
     //! the buildings from above, for maps: corners of rectangles, two by two
     std::vector< eCoord > const & Blocks();

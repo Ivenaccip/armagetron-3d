@@ -265,6 +265,18 @@ namespace
         return cell.kind == Ramp && side % 2 != cell.side % 2;
     }
 
+    // how high a cell is at a corner, ramps included
+    double HeightAt( Zone const & zone, int x, int y, double px, double py )
+    {
+        Cell const & cell = zone.At( x, y );
+        if ( cell.kind != Ramp )
+        {
+            return cell.height;
+        }
+        double const up = ( px / zone.cell - x - .5 ) * s_dx[ cell.side ] + ( py / zone.cell - y - .5 ) * s_dy[ cell.side ];
+        return cell.height - FloorHeight * ( .5 - up );
+    }
+
     // what is solid ends in walls. They end at the corners of the cells, so walls only ever meet
     // at their ends
     void MakeWalls( Zone & zone )
@@ -303,6 +315,19 @@ namespace
                     w.low = ( first ? tb : ta ) ? low.height - FloorHeight : std::min( ha, hb );
                     w.inside = first ? y * n + x : ny * n + nx;
                     w.over = high.kind != Tower;
+                    for ( int i = 0; i < 2; ++i )
+                    {
+                        double const px = i ? w.x1 : w.x0, py = i ? w.y1 : w.y0;
+                        double const ends[2] = { HeightAt( zone, x, y, px, py ), HeightAt( zone, nx, ny, px, py ) };
+                        w.foot[i] = ends[ first ];
+                        // (between two ramps that climb in different ways, as high as both)
+                        bool const slope = ( first ? ta : tb ) && !( ha == hb && ta && tb );
+                        w.top[i] = slope ? ends[ !first ] + RailHeight : w.height;
+                    }
+                    if ( w.Rail() )
+                    {
+                        w.height += 1;
+                    }
                     zone.walls.push_back( w );
                 }
             }
@@ -334,6 +359,167 @@ namespace
             { x + ax + bx, y + ay + by, z1 }, { x - ax + bx, y - ay + by, z0 },
         };
         AddSurface( text, corners );
+    }
+
+    // pads lie where they lead somewhere: turbos where it goes straight on for long, jumps before
+    // roofs and before gaps between them, the other two on the roofs, for who climbs
+    void MakePads( Zone & zone, gSeedRandom & random )
+    {
+        int const n = zone.size;
+        std::vector< char > taken( n * n, 0 );
+        auto take = [&]( int x, int y )
+        {
+            if ( zone.Inside( x, y ) )
+            {
+                taken[ y * n + x ] = taken[ n * n - 1 - y * n - x ] = 1;
+            }
+        };
+        for ( int i = -1; i <= 2; ++i )
+        {
+            Start const & s = zone.starts[0];
+            take( int( s.x / zone.cell ) + s.dx * i, int( s.y / zone.cell ) + s.dy * i );
+        }
+        auto stands = [&]( int x, int y, int floor )
+        {
+            return zone.Inside( x, y ) && ( floor ? zone.HasFloor( x, y, floor ) : zone.At( x, y ).kind == Street );
+        };
+        // nothing over that floor
+        auto open = [&]( int x, int y, int floor )
+        {
+            return zone.Inside( x, y ) && zone.At( x, y ).height <= floor * FloorHeight && zone.At( x, y ).decks >> floor == 0;
+        };
+        // room behind the place where a jump ends: more of that floor, or a way down
+        auto after = [&]( int x, int y, int floor )
+        {
+            return stands( x, y, floor ) || ( open( x, y, floor ) && zone.At( x, y ).kind != Ramp );
+        };
+        auto add = [&]( Pad pad )
+        {
+            zone.pads.push_back( pad );
+            pad.x = 500 - pad.x;
+            pad.y = 500 - pad.y;
+            pad.dx = -pad.dx;
+            pad.dy = -pad.dy;
+            zone.pads.push_back( pad );
+        };
+
+        struct Place { int x, y, d, floor, target, cells; };
+        static int const s_count[ PadCount ] = { 2, 2, 1, 1 };
+        for ( int kind: { Jump, Turbo, Nitro, Shield } )
+        {
+            std::vector< Place > places, less;
+            for ( int c = 0; c < n * n / 2; ++c )
+            {
+                int const x = c % n, y = c / n;
+                bool const ring = !x || !y || x == n - 1;
+                for ( int floor = 0; floor <= 2; ++floor )
+                {
+                    if ( !stands( x, y, floor ) )
+                    {
+                        continue;
+                    }
+                    if ( kind == Nitro || kind == Shield )
+                    {
+                        if ( floor )
+                        {
+                            ( floor == ( kind == Nitro ? 2 : 1 ) ? places : less ).push_back( Place{ x, y, 0, floor, floor, 0 } );
+                        }
+                        continue;
+                    }
+                    for ( int d = 0; d < 4; ++d )
+                    {
+                        auto cx = [&]( int i ) { return x + s_dx[d] * i; };
+                        auto cy = [&]( int i ) { return y + s_dy[d] * i; };
+                        if ( !stands( cx( -1 ), cy( -1 ), floor ) )
+                        {
+                            continue;
+                        }
+                        if ( kind == Turbo )
+                        {
+                            bool fine = true;
+                            for ( int i = 1; i <= 4; ++i )
+                            {
+                                fine = fine && stands( cx( i ), cy( i ), floor );
+                            }
+                            if ( fine )
+                            {
+                                ( ring ? less : places ).push_back( Place{ x, y, d, floor, floor, 0 } );
+                            }
+                            continue;
+                        }
+                        if ( !open( x, y, floor ) )
+                        {
+                            continue;
+                        }
+                        for ( int target = floor + 1; target <= 2; ++target )
+                        {
+                            // (two floors up, fast riders fly farther)
+                            bool const room = target == floor + 1 ? after( cx( 2 ), cy( 2 ), target ) : stands( cx( 2 ), cy( 2 ), target );
+                            if ( room && stands( cx( 1 ), cy( 1 ), target ) && open( cx( 1 ), cy( 1 ), target ) )
+                            {
+                                places.push_back( Place{ x, y, d, floor, target, 1 } );
+                            }
+                        }
+                        // over a street
+                        if ( floor && !stands( cx( 1 ), cy( 1 ), floor ) && open( cx( 1 ), cy( 1 ), floor ) &&
+                             zone.At( cx( 1 ), cy( 1 ) ).height < floor * FloorHeight &&
+                             stands( cx( 2 ), cy( 2 ), floor ) && after( cx( 3 ), cy( 3 ), floor ) && open( cx( 2 ), cy( 2 ), floor ) )
+                        {
+                            places.push_back( Place{ x, y, d, floor, floor, 2 } );
+                        }
+                    }
+                }
+            }
+            int count = s_count[ kind ];
+            for ( std::vector< Place > * list: { &places, &less } )
+            {
+                while ( count > 0 && !list->empty() )
+                {
+                    int const pick = random.Range( 0, int( list->size() ) - 1 );
+                    Place const p = ( *list )[ pick ];
+                    list->erase( list->begin() + pick );
+                    bool fine = true;
+                    for ( int i = 0; i <= p.cells; ++i )
+                    {
+                        fine = fine && !taken[ ( p.y + s_dy[ p.d ] * i ) * n + p.x + s_dx[ p.d ] * i ];
+                    }
+                    if ( !fine )
+                    {
+                        continue;
+                    }
+                    // (none right next to it)
+                    for ( int d = 0; d < 4; ++d )
+                    {
+                        take( p.x + s_dx[d], p.y + s_dy[d] );
+                    }
+                    for ( int i = 0; i <= p.cells; ++i )
+                    {
+                        take( p.x + s_dx[ p.d ] * i, p.y + s_dy[ p.d ] * i );
+                    }
+                    // jumps lie at the near end of their cell, to be high enough at the wall
+                    double const back = kind == Jump ? .3 : 0;
+                    add( Pad{ PadKind( kind ), ( p.x + .5 - back * s_dx[ p.d ] ) * zone.cell, ( p.y + .5 - back * s_dy[ p.d ] ) * zone.cell,
+                              s_dx[ p.d ], s_dy[ p.d ], p.floor, p.target, kind == Jump ? ( back + .5 + p.cells - 1 + .75 ) * zone.cell : 0 } );
+                    --count;
+                }
+            }
+        }
+    }
+
+    void AddPad( Zone & zone, Pad const & pad )
+    {
+        char buf[96];
+        switch ( pad.kind )
+        {
+        case Turbo: std::snprintf( buf, sizeof( buf ), ";@b0,0,0,%d,%d/", pad.dx, pad.dy ); break;
+        case Jump: std::snprintf( buf, sizeof( buf ), ";@l%d,%d,%.2f,%d/", pad.dx, pad.dy, pad.distance, pad.target * FloorHeight ); break;
+        case Nitro: std::snprintf( buf, sizeof( buf ), ";@n/" ); break;
+        default: std::snprintf( buf, sizeof( buf ), ";@s/" ); break;
+        }
+        std::string text;
+        int const d = pad.dx ? 1 : 0;
+        AddStrip( text, pad.x, pad.y, d, pad.Length() * zone.cell / 2, pad.Width() * zone.cell / 2, pad.floor * FloorHeight, pad.floor * FloorHeight );
+        zone.surfaces += buf + text;
     }
 
     void MakeSurfaces( Zone & zone, Terrain terrain )
@@ -467,5 +653,10 @@ gCityGen::Zone gCityGen::Generate( Terrain terrain, unsigned int seed )
     MakeTowers( zone, terrain, random );
     MakeWalls( zone );
     MakeSurfaces( zone, terrain );
+    MakePads( zone, random );
+    for ( Pad const & pad: zone.pads )
+    {
+        AddPad( zone, pad );
+    }
     return zone;
 }

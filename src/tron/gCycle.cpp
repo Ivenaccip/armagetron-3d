@@ -305,6 +305,8 @@ static tSettingItem<REAL> sg_assistSlip3DConf( "ASSIST_SLIP_3D", sg_assistSlip3D
 static const REAL sg_slipPause3D = 1.5; // seconds until it can happen again
 static const REAL sg_slipLean3D = .9;   // seconds it leans
 
+extern REAL sg_brakeCycle; // from gCycleMovement.cpp
+
 static bool sg_cycleDrift = false;
 static nSettingItem<bool> sg_cycleDriftConf( "CYCLE_DRIFT", sg_cycleDrift );
 static REAL sg_cycleDriftLength = 6;
@@ -313,6 +315,12 @@ static REAL sg_cycleDriftCost = .3;
 static nSettingItem<REAL> sg_cycleDriftCostConf( "CYCLE_DRIFT_COST", sg_cycleDriftCost );
 static REAL sg_cycleDriftBoost = 1.12;
 static nSettingItem<REAL> sg_cycleDriftBoostConf( "CYCLE_DRIFT_BOOST", sg_cycleDriftBoost );
+// a trick of the slopes, whatever CYCLE_DRIFT is: braking there hardly slows a player down,
+// but turns drift, for free. It still works that many seconds after the slope. 0: off
+static REAL sg_slopeDrift3D = .7;
+static nSettingItem<REAL> sg_slopeDrift3DConf( "SLOPE_DRIFT_3D", sg_slopeDrift3D );
+static const REAL sg_slopeDriftBoost3D = 1.35;
+static const REAL sg_slopeDriftNitro3D = .75;
 static int sg_cycleDriftBots = 0;
 static nSettingItem<int> sg_cycleDriftBotsConf( "CYCLE_DRIFT_BOTS", sg_cycleDriftBots );
 
@@ -3497,6 +3505,17 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
             }
         }
 
+        // 3D fork: sparks from both sides while a drift is ready
+        if ( !drifting3d_ && SlopeTrick3D() && animts > 0 )
+        {
+            driftSparks3d_ -= animts;
+            for ( int i = 0; driftSparks3d_ <= 0 && i < 4; ++i )
+            {
+                driftSparks3d_ += .025;
+                new gSpark( grid, pos - dir * .6, dir.Turn( 0, i % 2 ? 2.5 : -2.5 ) - dir * 2, currentTime, 1, .85, .3, color_.r_, color_.g_, color_.b_ );
+            }
+        }
+
         // 3D fork: sparks from the rear wheel while drifting
         if ( drifting3d_ && animts > 0 )
         {
@@ -3922,7 +3941,7 @@ bool gCycle::EdgeIsDangerous(const eWall* ww, REAL time, REAL a) const{
     else if ( gWallRim const * rim = dynamic_cast< gWallRim const * >( ww ) )
     {
         // 3D fork: low buildings are roofs to ride on
-        if ( rim->PassesOver3D( edgeTestZ3d_ > -1E+19 ? edgeTestZ3d_ : Z3D() ) )
+        if ( rim->PassesOver3D( edgeTestZ3d_ > -1E+19 ? edgeTestZ3d_ : Z3D(), a ) )
             return false;
     }
 
@@ -4334,7 +4353,17 @@ void gCycle::CalculateAcceleration()
         acceleration += slope;
     }
     acceleration += BoostAcceleration3D();
+    if ( braking && brakeUsage > 0 && sg_brakeCycle > 0 && lastTime <= slopeTime3d_ + REAL( .1 ) && SlopeTrick3D() )
+    {
+        acceleration += REAL( .8 ) * sg_brakeCycle * SpeedMultiplier();
+    }
     acceleration += KeyBoost3D();
+}
+
+bool gCycle::SlopeTrick3D() const
+{
+    return sg_slopeDrift3D > 0 && braking && !vertical_.airborne && !Inverted3D() && lastTime <= slopeTime3d_ + sg_slopeDrift3D &&
+           player && player->IsHuman() && sn_GetNetState() != nCLIENT;
 }
 
 REAL gCycle::KeyBoost3D() const
@@ -4452,7 +4481,9 @@ void gCycle::StartLaunch3D( REAL time, int index )
     REAL ahead = ( eCoord::F( zone.Middle() - pos, zone.dir ) + zone.distance ) / along;
     REAL speed = Speed() > 1 ? Speed() : 1;
     REAL t = ahead / speed;
-    t = t < .4 ? .4 : ( t > 2.5 ? 2.5 : t );
+    // (onto something higher, long enough to get over its edge)
+    REAL const least = zone.targetZ > z3d_ + 1 ? REAL( .5 ) + REAL( .1 ) * ( zone.targetZ - z3d_ ) : REAL( .4 );
+    t = t < least ? least : ( t > 2.5 ? 2.5 : t );
     REAL g = sg_cycleGravity3D > 0 ? sg_cycleGravity3D : 1;
 
     jumpFlight3d_ = true;
@@ -5081,6 +5112,12 @@ void gCycle::UpdateVertical3D( REAL time )
         }
     }
 
+    if ( !vertical_.airborne && support3d_ >= 0 && ceiling3d_ < 0 &&
+         fabs( terrain.SupportSlope( support3d_, eCoord( 1, 0 ) ) ) + fabs( terrain.SupportSlope( support3d_, eCoord( 0, 1 ) ) ) > .05 )
+    {
+        slopeTime3d_ = time;
+    }
+
     // special pieces of track: they act when a cycle drives onto them
     int zone = ( !vertical_.airborne && ceiling3d_ < 0 ) ? terrain.ZoneAt( pos, z3d_ ) : -1;
     if ( zone != zone3d_ )
@@ -5095,6 +5132,18 @@ void gCycle::UpdateVertical3D( REAL time )
                 break;
             case eTerrainZone::Invert:
                 StartInvert3D( time, zone );
+                break;
+            case eTerrainZone::Nitro:
+                nitro3d_ = sg_cycleNitro3D;
+                nitroTime3d_ = time;
+                brakingReservoir = 1;
+                sg_Trace3D( "nitro", time, pos, z3d_, 0 );
+                PadEffect3D( "$pad_nitro_3d", 1, .35, .85 );
+                break;
+            case eTerrainZone::Shield:
+                shield3d_ = true;
+                sg_Trace3D( "shield", time, pos, z3d_, 0 );
+                PadEffect3D( "$pad_shield_3d", .85, .95, 1 );
                 break;
             default:
                 break;
@@ -5294,6 +5343,8 @@ eCoord gCycle::DriftLookDir3D() const
 void gCycle::FinishDrift3D()
 {
     drifting3d_ = false;
+    bool const trick = trickDrift3d_;
+    trickDrift3d_ = false;
     if ( !Alive() )
     {
         return;
@@ -5303,7 +5354,14 @@ void gCycle::FinishDrift3D()
     AccelerationDiscontinuity();
     lastDirDrive = dirDrive;
     dirDrive = Grid()->GetDirection( windingNumberWrapped_ );
-    verletSpeed_ *= sg_cycleDriftBoost;
+    verletSpeed_ *= trick ? sg_slopeDriftBoost3D : sg_cycleDriftBoost;
+    if ( trick )
+    {
+        nitro3d_ = std::min( Nitro3D( lastTime ) + sg_slopeDriftNitro3D, sg_cycleNitro3D );
+        nitroTime3d_ = lastTime;
+        boostTime3d_ = lastTime; // what is too fast does not last
+        sn_CenterMessage( tOutput( "$slope_drift_3d" ) );
+    }
     refreshSpaceAhead_ = true;
     lastTurnPos_ = pos;
 
@@ -5325,8 +5383,56 @@ void gCycle::FinishDrift3D()
     lastDirDrive = lastDirDriveBack;
 }
 
+void gCycle::PadEffect3D( char const * message, REAL r, REAL g, REAL b )
+{
+#ifndef DEDICATED
+    for ( int i = 0; i < 24; ++i )
+    {
+        eCoord const out = eCoord( cos( i * M_PI / 12 ), sin( i * M_PI / 12 ) );
+        new gSpark( grid, pos + out * .5, out * 4 + dirDrive * .3, lastTime, r, g, b, 1, 1, 1 );
+    }
+    eSoundMixer::GetMixer().PushButton( CYCLE_TURN, *this, cycleTurnSoundVolume );
+#endif
+    if ( player && player->IsHuman() && player->Owner() == sn_myNetID )
+    {
+        sn_CenterMessage( tOutput( message ) );
+    }
+}
+
+bool gCycle::BreakWall3D()
+{
+    REAL const norm = dirDrive.Norm();
+    if ( !shield3d_ || !Alive() || !grid || norm <= 0 || sn_GetNetState() == nCLIENT )
+    {
+        return false;
+    }
+    gSensor front( this, pos, dirDrive * ( 1 / norm ) );
+    front.detect( 4 );
+    if ( !front.ehit || !dynamic_cast< gPlayerWall const * >( front.ehit->GetWall() ? front.ehit->GetWall() : front.ehit->Other() ? front.ehit->Other()->GetWall() : 0 ) )
+    {
+        return false; // nothing breaks buildings
+    }
+    shield3d_ = false;
+    sg_Trace3D( "shieldused", lastTime, pos, z3d_, 0 );
+    gRealColor color;
+    color.r_ = .85;
+    color.g_ = .95;
+    color.b_ = 1;
+    gExplosion * hole = tNEW( gExplosion )( grid, front.before_hit, lastTime, color, this, 4, z3d_ );
+    hole->Timestep( lastTime + 1 ); // all of the hole right now
+    refreshSpaceAhead_ = true;
+    AccelerationDiscontinuity();
+    PadEffect3D( "$shield_used_3d", .85, .95, 1 );
+    return true;
+}
+
 bool gCycle::Rescue3D()
 {
+    if ( BreakWall3D() )
+    {
+        return true;
+    }
+
     REAL const norm = dirDrive.Norm();
     if ( sg_assistSlip3D <= 0 || sn_GetNetState() != nSTANDALONE || !player || !player->IsHuman() || !Alive() || norm <= 0 ||
          Inverted3D() || drifting3d_ || !grid || lastTime < slipTime3d_ + sg_slipPause3D )
@@ -5457,6 +5563,10 @@ bool gCycle::DoTurn(int d)
             }
         }
 
+        // 3D fork: or is it a trick on a slope?
+        bool const trick = SlopeTrick3D();
+        drift = drift || trick;
+
         if ( gCycleMovement::DoTurn( d ) )
         {
             eSoundMixer& mixer = eSoundMixer::GetMixer();
@@ -5476,7 +5586,8 @@ bool gCycle::DoTurn(int d)
                     dirDrive = diagonal * ( 1 / len );
                     drifting3d_ = true;
                     driftStart3d_ = pos;
-                    brakingReservoir -= sg_cycleDriftCost;
+                    trickDrift3d_ = trick;
+                    brakingReservoir -= trick ? 0 : sg_cycleDriftCost;
                     if ( brakingReservoir < 0 )
                     {
                         brakingReservoir = 0;

@@ -1341,6 +1341,30 @@ void cCockpit::RenderCabina3D( REAL top )
             glEnd();
         }
 
+        // pads in the city, small diamonds in their color
+        if ( city )
+        {
+            glBegin( GL_TRIANGLES );
+            for ( auto const & pad: gCityLook::Pads() )
+            {
+                eCoord const p = local( pad.first );
+                if ( p.x * p.x + p.y * p.y > rad * rad * .85 )
+                {
+                    continue;
+                }
+                REAL rgb[3];
+                gCityLook::PadColor( pad.second, rgb );
+                for ( int k = 0; k < 2; ++k )
+                {
+                    REAL const r = k ? .009 : .013;
+                    glColor4f( rgb[0] * k, rgb[1] * k, rgb[2] * k, .95 );
+                    glVertex2f( p.x - r, p.y ); glVertex2f( p.x, p.y - r ); glVertex2f( p.x + r, p.y );
+                    glVertex2f( p.x - r, p.y ); glVertex2f( p.x + r, p.y ); glVertex2f( p.x, p.y + r );
+                }
+            }
+            glEnd();
+        }
+
         // arena border and light trails
         glBegin( GL_LINES );
         glColor4f( 1, 1, 1, .55 );

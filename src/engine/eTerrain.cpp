@@ -695,6 +695,12 @@ int eTerrain::AddSurfaces( std::string const & description, REAL scale, std::str
                         zone.dir = eCoord( v[1], v[2] );
                     }
                     break;
+                case 'n':
+                    zone.kind = eTerrainZone::Nitro;
+                    break;
+                case 's':
+                    zone.kind = eTerrainZone::Shield;
+                    break;
                 default:
                     bad = true;
                 }

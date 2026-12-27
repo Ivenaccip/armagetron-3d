@@ -1011,6 +1011,11 @@ game_menu_citylights_on_help  Se prenden y se apagan de vez en cuando.
 game_menu_citylights_off_text Quietas
 game_menu_citylights_off_help No cambian. Elige esto si el juego va lento.
 cycle_slip_3d                 ¡Por un pelo!
+pad_nitro_3d                  Nitro lleno
+pad_shield_3d                 Escudo: rompe un muro de luz
+shield_used_3d                ¡Escudo usado!
+slope_drift_3d                ¡Derrape!
+slope_drift_3d_help           3D: frenar en una subida hace que las vueltas derrapen, también esos segundos después (0: no)
 input_cycle_boost_text        Acelerar
 input_cycle_boost_help        Mantén presionado para ir más rápido; gasta nitro muy rápido
 input_cycle_boost_tooltip     Mantén \1 para acelerar con nitro.

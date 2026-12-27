@@ -59,11 +59,28 @@ public:
 
     //! 3D fork: from that height on one gets over the wall, onto the roof behind it (0: never)
     void SetPassHeight3D( REAL height ) { passHeight3D_ = height; }
-    bool PassesOver3D( REAL z ) const { return passHeight3D_ > 0 && z > passHeight3D_ - REAL( .2 ); }
+    //! place: how far along the wall, 0 to 1
+    bool PassesOver3D( REAL z, REAL place ) const
+    {
+        return passHeight3D_ > 0 && z > ( Rail3D() ? Along3D( top3D_, place ) : passHeight3D_ ) - REAL( .2 );
+    }
 
     //! 3D fork: height of what is solid on the lower side
     void SetLow3D( REAL low ) { low3D_ = low; }
     REAL Low3D() const { return low3D_; }
+
+    //! 3D fork: the same at the two ends of the wall, and how high it is there. Along a ramp, both climb
+    void SetEnds3D( double const top[2], double const foot[2] )
+    {
+        for ( int i = 0; i < 2; ++i )
+        {
+            top3D_[i] = top[i];
+            foot3D_[i] = foot[i];
+        }
+    }
+    bool Rail3D() const { return top3D_[0] != top3D_[1]; }
+    REAL Top3D( REAL place ) const { return Along3D( top3D_, place ); }
+    REAL Foot3D( REAL place ) const { return Along3D( foot3D_, place ); }
     REAL CityLength() const { return cityLength_; }     //!< length of the wall before it was split
     REAL Begin() const { return tBeg_; }
     REAL End() const { return tEnd_; }
@@ -90,7 +107,14 @@ private:
     REAL tBeg_, tEnd_;          //!< begin and end texture coordinates
     int cityCell_ = -1;
     REAL cityLength_ = 0;
-    REAL passHeight3D_ = 0, low3D_ = 0;
+    //! at a place of this piece, from the values at the ends of the wall it was split from
+    REAL Along3D( REAL const ends[2], REAL place ) const
+    {
+        REAL const at = cityLength_ > 0 ? ( tBeg_ + ( tEnd_ - tBeg_ ) * place ) / cityLength_ : 0;
+        return ends[0] + ( ends[1] - ends[0] ) * at;
+    }
+
+    REAL passHeight3D_ = 0, low3D_ = 0, top3D_[2] = { 0, 0 }, foot3D_[2] = { 0, 0 };
 };
 
 //! vertical extent of cycles (3D fork, setting CYCLE_HEIGHT_3D)

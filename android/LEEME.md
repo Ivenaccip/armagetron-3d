@@ -47,6 +47,9 @@ alcanza, B no hace nada.
 | Verde | sus muros crecen 6 s y no se pueden saltar | 2 |
 | Naranja | aro que borra el piso donde cae durante 10 s; el que lo lanza también se cae | 1.5 |
 
+En las rampas y en el tazón de la Plaza hay un truco más: con el freno sostenido la moto casi no pierde velocidad,
+y al girar derrapa: sale 35 % más rápida y recupera nitro. Sirve hasta 0.7 s después de la subida (`SLOPE_DRIFT_3D`).
+
 Los rivales llevan el color contrario (azul y rojo, verde y naranja). En los tutoriales no hay bandos: B salta.
 
 Los bots de los dos equipos usan su poder (`gSide3D::BotPower`), no antes de 3 s de ronda:
@@ -63,7 +66,20 @@ ven todos: entre 45 % y 95 %, según qué tan buenos son.
 `src/tron/gCity3D.cpp`. Nueve zonas, cada una con terreno propio (`src/tron/gCityGen.cpp`: planos dibujados
 como texto que la semilla elige, gira y completa con torres), igual durante toda la guerra. Hay tres pisos: calle, techos
 y puentes a 3 m y a 6 m, unidos por rampas; a las torres no se sube. Los dos rivales salen a unos 90 m, con una rampa
-cerca. Los bots buscan al rival en el piso donde esté y a veces suben por su cuenta (`gAIPlayer::RideCity3D`). Se reta a una zona vecina y se juega un duelo ahí, a dos
+cerca. Los bots buscan al rival en el piso donde esté y a veces suben por su cuenta (`gAIPlayer::RideCity3D`). 
+
+En el piso hay placas, con su símbolo de luz flotando encima; son iguales para los dos lados y no se gastan:
+
+| Placa | Color | Qué hace |
+|---|---|---|
+| Turbo | celeste | acelera en el sentido de las flechas |
+| Lanzador | amarillo | avienta a un techo; un aro marca dónde se cae |
+| Nitro | rosa | llena el nitro y el freno; está en los techos |
+| Escudo | blanco | el siguiente muro de luz se rompe en lugar de la moto; no sirve contra edificios |
+
+Los bots las buscan después de los primeros 9 s.
+
+Se reta a una zona vecina y se juega un duelo ahí, a dos
 rondas ganadas:
 
 - si ganas, la zona es tuya; si pierdes, el rival se queda con la zona desde la que retaste;

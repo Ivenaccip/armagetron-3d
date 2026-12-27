@@ -373,6 +373,10 @@ void gObserve::Observe( gCycle * cycle, REAL time, Result & result )
         for ( int i = terrain.ZoneCount() - 1; i >= 0; --i )
         {
             eTerrainZone const & zone = terrain.Zone( i );
+            if ( zone.kind > eTerrainZone::Invert )
+            {
+                continue; // the network never saw those
+            }
             eCoord middle = zone.Middle();
             eCoord to = middle - pos;
             REAL distance = to.Norm();

@@ -220,6 +220,11 @@ void gWallRim::Split(eWall *& w1,eWall *& w2,REAL ratio)
         part->cityLength_ = cityLength_;
         part->passHeight3D_ = passHeight3D_;
         part->low3D_ = low3D_;
+        for ( int i = 0; i < 2; ++i )
+        {
+            part->top3D_[i] = top3D_[i];
+            part->foot3D_[i] = foot3D_[i];
+        }
     }
     w1=parts[0];
     w2=parts[1];

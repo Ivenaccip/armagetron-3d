@@ -385,6 +385,7 @@ static void sg_BuildCity( eGrid * grid, gArena & arena, float sizeMultiplier )
         wall->SetCityCell( w.inside );
         wall->SetPassHeight3D( w.over ? w.height : 0 );
         wall->SetLow3D( w.low );
+        wall->SetEnds3D( w.top, w.foot );
         grid->DrawLine( grid->Insert( start ), stop, wall, 0 );
     }
 

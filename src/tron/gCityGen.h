@@ -84,8 +84,34 @@ namespace gCityGen
         int low;        //!< height of what is solid on the other side
         int inside;     //!< the cell of the building
         bool over;      //!< who is as high as the wall gets over it
+        double top[2];  //!< how high it is at its ends: along a ramp it climbs with it, as a rail
+        double foot[2]; //!< what is solid on the other side, at the ends
+
+        bool Rail() const { return top[0] != top[1]; }
     };
     struct Start { double x, y; int dx, dy; };
+
+    //! pieces of floor that do something to who rides over them (see eTerrainZone)
+    enum PadKind
+    {
+        Turbo,      //!< speed, along the arrows
+        Jump,       //!< throws riders onto a roof ahead, along the arrows
+        Nitro,      //!< fills the nitro up
+        Shield,     //!< the next wall of light breaks instead of the rider
+        PadCount
+    };
+    double const RailHeight = .9;
+    struct Pad
+    {
+        PadKind kind;
+        double x, y;        //!< the middle
+        int dx, dy;         //!< where it leads to
+        int floor;          //!< 0 to 2
+        int target;         //!< jumps: the floor they lead to
+        double distance;    //!< jumps: how far ahead of the middle they land
+        double Length() const { return kind == Turbo ? .9 : .34; }  //!< parts of a cell
+        double Width() const { return kind == Turbo || kind == Jump ? .6 : .34; }
+    };
 
     struct Zone
     {
@@ -94,7 +120,8 @@ namespace gCityGen
         std::vector< Cell > cells;      //!< row by row from the south west
         std::vector< Wall > walls;      //!< of the buildings
         Start starts[2];                //!< where the two rivals start
-        std::string surfaces;           //!< roofs, decks, ramps and sunken ground, in ARENA_SURFACES format
+        std::vector< Pad > pads;        //!< the same ones for both sides
+        std::string surfaces;           //!< roofs, decks, ramps, sunken ground and pads, in ARENA_SURFACES format
 
         Cell const & At( int x, int y ) const { return cells[ y * size + x ]; }
         bool Inside( int x, int y ) const { return x >= 0 && y >= 0 && x < size && y < size; }

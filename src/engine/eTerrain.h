@@ -117,7 +117,9 @@ public:
     {
         Boost,   //!< speeds up cycles driving along dir while it is switched on
         Launch,  //!< throws cycles driving along dir onto a deck further ahead
-        Invert   //!< turns gravity around: cycles fall up and ride under the deck above
+        Invert,  //!< turns gravity around: cycles fall up and ride under the deck above
+        Nitro,   //!< fills the nitro of the cycles up
+        Shield   //!< the next wall of a cycle breaks instead of the cycle
     };
 
     Kind kind = Boost;
@@ -206,6 +208,7 @@ public:
     //! A surface may start with "!period,open,phase" to make it a trap that opens from time to time.
     //! A surface that starts with "@" is a special piece of track (eTerrainZone) instead:
     //! "@b,period,on,phase,dx,dy" a boost, "@l,dx,dy,distance,height" a launch pad,
+    //! "@n" nitro, "@s" a shield,
     //! "@i,seconds,dx,dy" a pad that turns gravity around for cycles driving along dx,dy in under
     //! the deck above (distances in map units, multiplied by scale).
     //! x and y are multiplied by scale. Returns the number of surfaces added; errors are appended to errors.

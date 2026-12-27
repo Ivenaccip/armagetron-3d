@@ -2,6 +2,7 @@
 
 #include "../tron/gCityGen.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -108,6 +109,51 @@ TEST_CASE( "gCityGen zones" )
             CHECK( floors[2] >= 6 );
             CHECK( ramps[1] >= 4 );
             CHECK( ramps[2] >= 2 );
+
+            // rails follow the ramps
+            for ( Wall const & w: z.walls )
+            {
+                for ( int i = 0; i < 2; ++i )
+                {
+                    CHECK( w.top[i] >= w.foot[i] );
+                    CHECK( w.top[i] <= w.height );
+                }
+                CHECK( ( !w.Rail() || z.cells[ w.inside ].kind == Ramp ) );
+            }
+
+            // pads: some of each kind, on a floor, and jumps get over the wall and land on a floor,
+            // whatever the speed
+            int pads[ PadCount ] = { 0, 0, 0, 0 };
+            double const meters = 14.7 / z.cell, gravity = 20;
+            for ( Pad const & p: z.pads )
+            {
+                ++pads[ p.kind ];
+                int const x = int( p.x / z.cell ), y = int( p.y / z.cell );
+                CHECK( ( p.floor ? z.HasFloor( x, y, p.floor ) : z.At( x, y ).kind == Street ) );
+                if ( p.kind != Jump )
+                {
+                    continue;
+                }
+                double const lift = ( p.target - p.floor ) * FloorHeight, before = p.Length() * z.cell / 2;
+                for ( double speed = 14; speed <= 27; speed += 1 )
+                {
+                    double const far = ( before + p.distance ) * meters;
+                    double const least = lift > 1 ? .5 + .1 * lift : .4, t = std::min( 2.5, std::max( least, far / speed ) );
+                    double const up = lift / t + gravity * t / 2;
+                    double const land = speed * t / meters - before;
+                    for ( double s = -before; s < land; s += z.cell / 50 )
+                    {
+                        double const time = ( s + before ) * meters / speed, h = p.floor * FloorHeight + up * time - gravity * time * time / 2;
+                        Cell const & under = z.At( int( ( p.x + p.dx * s ) / z.cell ), int( ( p.y + p.dy * s ) / z.cell ) );
+                        CHECK( h > under.height - .2 );
+                    }
+                    CHECK( z.HasFloor( int( ( p.x + p.dx * land ) / z.cell ), int( ( p.y + p.dy * land ) / z.cell ), p.target ) );
+                }
+            }
+            CHECK( pads[ Turbo ] >= 2 );
+            CHECK( pads[ Jump ] >= 2 );
+            CHECK( pads[ Nitro ] >= 2 );
+            CHECK( pads[ Shield ] >= 2 );
 
             // the two start in the street and not far from each other
             for ( Start const & s: z.starts )

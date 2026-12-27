@@ -48,6 +48,7 @@ void gCityLook::Build( gCityGen::Zone const *, REAL, REAL const * ) {}
 #include "eAdvWall.h"
 #include "eCamera.h"
 #include "ePlayer.h"
+#include "eTimer.h"
 #include "gCity3D.h"
 #include "gCycle.h"
 #include "gSeedRandom.h"
@@ -63,6 +64,7 @@ void gCityLook::Build( gCityGen::Zone const *, REAL, REAL const * ) {}
 
 extern tList< eWallRim > se_rimWalls;
 extern void (*se_cityHook3D)( eCamera const * cam ); // from eDisplay.cpp
+extern bool (*se_cityZonesHook3D)( eCamera const * cam ); // and this one too
 
 namespace
 {
@@ -317,6 +319,7 @@ namespace
         City()
         {
             se_cityHook3D = &gCityLook::Render;
+            se_cityZonesHook3D = &gCityLook::RenderPads;
         }
 
         void Build( gCityGen::Zone const * zone, REAL multiplier, REAL const rgb[3] )
@@ -360,6 +363,186 @@ namespace
         }
 
         Rgb Color() const { return color_; }
+
+        // ---- the pads: a sign on the floor, and the same one in light over it, to be seen from afar
+        static Rgb PadColor( int kind )
+        {
+            static Rgb const colors[ gCityGen::PadCount ] = { { .25f, 1, 1 }, { 1, .92f, .3f }, { 1, .35f, .85f }, { .88f, .95f, 1 } };
+            return colors[ kind ];
+        }
+
+        // the sign of a pad, about 2 wide and high: strokes between two points, thicker than lines
+        static std::vector< std::pair< eCoord, eCoord > > const & Sign( int kind )
+        {
+            typedef eCoord C;
+            static std::vector< std::pair< C, C > > const signs[ gCityGen::PadCount ] =
+            {
+                // two arrows ahead; one up, over a line; a flash; a shield
+                { { C( -.8, -.9 ), C( .1, 0 ) }, { C( .1, 0 ), C( -.8, .9 ) }, { C( 0, -.9 ), C( .9, 0 ) }, { C( .9, 0 ), C( 0, .9 ) } },
+                { { C( -.8, .2 ), C( 0, 1 ) }, { C( 0, 1 ), C( .8, .2 ) }, { C( 0, 1 ), C( 0, -.5 ) }, { C( -.7, -.9 ), C( .7, -.9 ) } },
+                { { C( .3, 1 ), C( -.5, -.05 ) }, { C( -.5, -.05 ), C( .5, .05 ) }, { C( .5, .05 ), C( -.3, -1 ) } },
+                { { C( -.8, .8 ), C( .8, .8 ) }, { C( .8, .8 ), C( .7, -.1 ) }, { C( .7, -.1 ), C( 0, -1 ) }, { C( 0, -1 ), C( -.7, -.1 ) }, { C( -.7, -.1 ), C( -.8, .8 ) } },
+            };
+            return signs[ kind ];
+        }
+
+        // draws a sign with the middle at m and the axes right and up
+        static void AddSign( Mesh & mesh, int kind, Point const & m, Point const & right, Point const & up, REAL wide, Rgb const & c, float alpha )
+        {
+            auto on = [&]( eCoord const & p )
+            {
+                return Point{ m.x + right.x * p.x + up.x * p.y, m.y + right.y * p.x + up.y * p.y, m.z + right.z * p.x + up.z * p.y };
+            };
+            for ( auto const & stroke: Sign( kind ) )
+            {
+                eCoord along = stroke.second - stroke.first;
+                along.Normalize();
+                eCoord const side = along.Turn( 0, 1 ) * wide, more = along * wide;
+                Quad( mesh, on( stroke.first - side - more ), on( stroke.second - side + more ), on( stroke.second + side + more ), on( stroke.first + side - more ), c, c, alpha );
+            }
+        }
+
+        void Pads( eCamera const * cam )
+        {
+            RenderEnd( true );
+            Mesh mesh;
+            REAL const t = se_GameTime();
+            eCoord const eye = cam ? cam->CameraPos() : eCoord( 0, 0 );
+            for ( gCityGen::Pad const & pad: zone_.pads )
+            {
+                eCoord const m = eCoord( pad.x, pad.y ) * scale_, d = eCoord( pad.dx, pad.dy ), side = d.Turn( 0, 1 );
+                REAL const away = ( m - eye ).Norm();
+                if ( away > 160 )
+                {
+                    continue;
+                }
+                REAL const z = pad.floor * gCityGen::FloorHeight + REAL( .06 ), length = pad.Length() * cell_ / 2, width = pad.Width() * cell_ / 2;
+                Rgb const c = PadColor( pad.kind );
+                float const pulse = .5f + .5f * sin( t * 4 );
+                eCoord const a = d * length, b = side * width;
+
+                // the plate and its edge
+                Flat( mesh, m - a - b, m + a - b, m + a + b, m - a + b, z, c, .13f + .06f * pulse );
+                REAL const e = REAL( .22 );
+                for ( int s = -1; s <= 1; s += 2 )
+                {
+                    eCoord const la = a * s, lb = b * s;
+                    Flat( mesh, la + m - b, la + m + b, la + m + b - d * ( e * s ), la + m - b - d * ( e * s ), z + REAL( .01 ), c, .95f );
+                    Flat( mesh, lb + m - a, lb + m + a, lb + m + a - side * ( e * s ), lb + m - a - side * ( e * s ), z + REAL( .01 ), c, .95f );
+                }
+                if ( pad.kind == gCityGen::Turbo || pad.kind == gCityGen::Jump )
+                {
+                    // arrows that run
+                    REAL const step = pad.kind == gCityGen::Turbo ? 3 : REAL( 1.7 ), h = width * REAL( .6 ), thick = REAL( .55 );
+                    REAL const shift = fmod( t * ( pad.kind == gCityGen::Turbo ? 12 : 4 ), step );
+                    for ( REAL s = -length + shift; s + h * REAL( .6 ) + thick < length; s += step )
+                    {
+                        eCoord const tip = m + d * ( s + h * REAL( .6 ) ), more = d * thick;
+                        float const alpha = .35f + .55f * float( ( s + length ) / ( 2 * length ) );
+                        for ( int i = -1; i <= 1; i += 2 )
+                        {
+                            eCoord const end = m + d * s + side * ( h * i );
+                            Flat( mesh, end, tip, tip + more, end + more, z + REAL( .02 ), c, alpha );
+                        }
+                    }
+                }
+                else
+                {
+                    REAL const size = std::min( length, width ) * REAL( .7 );
+                    AddSign( mesh, pad.kind, At( m, z + REAL( .02 ) ), Point{ -side.x * size, -side.y * size, 0 }, Point{ d.x * size, d.y * size, 0 }, REAL( .1 ), c, .9f );
+                }
+
+                // light that rises from the edge
+                REAL const high = REAL( 1.6 ) + REAL( .3 ) * pulse;
+                eCoord const corner[4] = { m - a - b, m + a - b, m + a + b, m - a + b };
+                for ( int i = 0; i < 4; ++i )
+                {
+                    eCoord const p = corner[i], q = corner[ ( i + 1 ) % 4 ];
+                    Add( mesh, p.x, p.y, z, 0, 0, c, .3f );
+                    Add( mesh, q.x, q.y, z, 0, 0, c, .3f );
+                    Add( mesh, q.x, q.y, z + high, 0, 0, c, 0 );
+                    Add( mesh, p.x, p.y, z + high, 0, 0, c, 0 );
+                }
+
+                // the sign over it, bigger from afar. It turns to who looks; who is over it needs none
+                float const near = std::min( REAL( 1 ), std::max( REAL( 0 ), ( away - 6 ) / 8 ) );
+                if ( near > 0 )
+                {
+                    eCoord look = m - eye;
+                    look.Normalize();
+                    REAL const size = REAL( 1.05 ) + std::min( away, REAL( 90 ) ) * REAL( .012 );
+                    eCoord right = look.Turn( 0, -1 ) * size;
+                    if ( pad.kind == gCityGen::Turbo && eCoord::F( right, d ) < 0 )
+                    {
+                        right = right * -1; // it points where the turbo goes
+                    }
+                    Point const middle = At( m, z + REAL( 2.6 ) + size + REAL( .25 ) * sin( t * 2 + pad.x ) );
+                    // (dark behind it, so it stands out from the windows)
+                    AddSign( mesh, pad.kind, middle, Point{ right.x, right.y, 0 }, Point{ 0, 0, size }, REAL( .24 ), c * .1f, .55f * near );
+                    AddSign( mesh, pad.kind, middle, Point{ right.x, right.y, 0 }, Point{ 0, 0, size }, REAL( .13 ), c, .95f * near );
+                }
+
+                if ( pad.kind == gCityGen::Jump )
+                {
+                    // where one lands
+                    eCoord const land = m + d * ( pad.distance * scale_ );
+                    REAL const r = width * REAL( .5 ), lz = pad.target * gCityGen::FloorHeight + REAL( .07 );
+                    for ( int i = 0; i < 16; ++i )
+                    {
+                        eCoord const p = eCoord( cos( i * M_PI / 8 ), sin( i * M_PI / 8 ) ), q = eCoord( cos( ( i + 1 ) * M_PI / 8 ), sin( ( i + 1 ) * M_PI / 8 ) );
+                        Flat( mesh, land + p * r, land + q * r, land + q * ( r * REAL( .85 ) ), land + p * ( r * REAL( .85 ) ), lz, c, .75f );
+                    }
+                }
+            }
+
+            // cycles with a shield: a cage of light around them
+            for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+            {
+                gCycle const * cycle = dynamic_cast< gCycle const * >( se_PlayerNetIDs( i )->Object() );
+                if ( !cycle || !cycle->Alive() || !cycle->Shielded3D() )
+                {
+                    continue;
+                }
+                eCoord const at = cycle->PredictPosition(), d = cycle->Direction();
+                REAL const z = cycle->Base3D();
+                Rgb const c = PadColor( gCityGen::Shield );
+                int const n = 12;
+                for ( int j = 0; j < n; ++j )
+                {
+                    auto on = [&]( int k, REAL level )
+                    {
+                        REAL const angle = k * 2 * M_PI / n + t * REAL( .8 ), r = cos( level * REAL( 1.2 ) );
+                        eCoord const p = at + d * ( cos( angle ) * REAL( 1.9 ) * r ) + d.Turn( 0, 1 ) * ( sin( angle ) * REAL( 1.1 ) * r );
+                        return At( p, z + REAL( .08 ) + REAL( 1.7 ) * sin( level * REAL( 1.2 ) ) );
+                    };
+                    Quad( mesh, on( j, 0 ), on( j + 1, 0 ), on( j + 1, REAL( .08 ) ), on( j, REAL( .08 ) ), c, c, .85f );
+                    if ( ( j + int( t * 6 ) ) % 3 )
+                    {
+                        Quad( mesh, on( j, REAL( .12 ) ), on( j + 1, REAL( .12 ) ), on( j + 1, REAL( .55 ) ), on( j, REAL( .55 ) ), c, c, .1f + .06f * float( j % 2 ) );
+                        Quad( mesh, on( j, REAL( .58 ) ), on( j + 1, REAL( .58 ) ), on( j + 1, 1 ), on( j, 1 ), c, c, .09f );
+                    }
+                }
+            }
+
+            glPushAttrib( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT );
+            glDisable( GL_TEXTURE_2D );
+            glDisable( GL_LIGHTING );
+            glDisable( GL_CULL_FACE );
+            glEnable( GL_DEPTH_TEST );
+            glEnable( GL_BLEND );
+            glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+            glDepthMask( GL_FALSE );
+            Draw( mesh, false );
+            glPopAttrib();
+        }
+
+        void PadMarks( std::vector< std::pair< eCoord, int > > & marks ) const
+        {
+            for ( gCityGen::Pad const & pad: zone_.pads )
+            {
+                marks.push_back( std::make_pair( eCoord( pad.x, pad.y ) * scale_, int( pad.kind ) ) );
+            }
+        }
 
         void Render( eCamera const * cam )
         {
@@ -690,7 +873,8 @@ namespace
             return f;
         }
 
-        void AddFront( Front const & f )
+        // foot: what the wall stands on, at p and at q. A line of light follows it, up a ramp too
+        void AddFront( Front const & f, REAL foot0, REAL foot1 )
         {
             REAL const v = 1 / ( s_floor * s_floors );
             Rgb const bare = color_ * .06f + Rgb{ .02f, .026f, .036f };
@@ -703,7 +887,55 @@ namespace
             // the edges at the top and at the bottom shine
             eCoord const out = f.out * REAL( .05 );
             Upright( solid_, f.p + out, f.q + out, f.h - REAL( .2 ), f.h, Neon() );
-            Upright( solid_, f.p + out, f.q + out, f.z0, f.z0 + REAL( .12 ), Neon() * .6f );
+            Rgb const line = Neon() * .6f;
+            Quad( solid_, At( f.p + out, foot0 ), At( f.q + out, foot1 ), At( f.q + out, foot1 + REAL( .12 ) ), At( f.p + out, foot0 + REAL( .12 ) ), line, line );
+        }
+
+        // the side of a ramp: a wedge with lines of light that climb with it, and a rail over it
+        void AddRail( Front const & f, REAL top0, REAL top1 )
+        {
+            REAL const rail = gCityGen::RailHeight, length = ( f.q - f.p ).Norm();
+            Rgb const dark = color_ * .05f + Rgb{ .018f, .023f, .032f }, neon = Neon();
+            auto at = [&]( REAL place, REAL down ) { return ( top0 + ( top1 - top0 ) * place ) - down; };
+            auto band = [&]( REAL down, REAL wide, Rgb const & c )
+            {
+                // (as far as it is over the ground)
+                REAL from = 0, to = 1;
+                REAL const z0 = at( 0, down + wide ) - f.z0, z1 = at( 1, down + wide ) - f.z0;
+                if ( z0 <= 0 && z1 <= 0 )
+                {
+                    return;
+                }
+                if ( z0 < 0 )
+                {
+                    from = z0 / ( z0 - z1 );
+                }
+                if ( z1 < 0 )
+                {
+                    to = z0 / ( z0 - z1 );
+                }
+                eCoord const a = f.p + ( f.q - f.p ) * from, b = f.p + ( f.q - f.p ) * to;
+                for ( int s = -1; s <= 1; s += 2 )
+                {
+                    eCoord const out = f.out * ( s * REAL( .05 ) );
+                    Quad( solid_, At( a + out, at( from, down + wide ) ), At( b + out, at( to, down + wide ) ), At( b + out, at( to, down ) ), At( a + out, at( from, down ) ), c, c );
+                }
+            };
+            Quad( solid_, At( f.p, f.z0 ), At( f.q, f.z0 ), At( f.q, std::max( f.z0, at( 1, rail ) ) ), At( f.p, std::max( f.z0, at( 0, rail ) ) ), dark * .8f, dark * 1.8f );
+            band( rail - REAL( .1 ), REAL( .22 ), neon );
+            for ( int i = 1; i <= 5; ++i )
+            {
+                band( rail + i, REAL( .07 ), neon * ( .5f - .07f * i ) );
+            }
+            band( 0, REAL( .1 ), neon );
+            int const posts = std::max( 1, int( length / 2 ) );
+            eCoord const wide = ( f.q - f.p ) * ( REAL( .05 ) / std::max( length, REAL( .1 ) ) );
+            for ( int i = 0; i <= posts; ++i )
+            {
+                REAL const place = i / REAL( posts );
+                eCoord const m = f.p + ( f.q - f.p ) * place;
+                Upright( solid_, m - wide, m + wide, at( place, rail ), at( place, 0 ), neon * .55f );
+            }
         }
 
         // ---- what is on top of the towers: narrower blocks, points, blades, rings
@@ -879,11 +1111,12 @@ namespace
                     heights += wall->RenderHeight() * ( 1 + i % 7 );
                 }
             }
-            if ( heights == heights_ && count == int( walls_.size() ) )
+            if ( heights == heights_ && count == count_ )
             {
                 return;
             }
             heights_ = heights;
+            count_ = count;
 
             walls_.clear();
             solid_.clear();
@@ -907,10 +1140,18 @@ namespace
                 {
                     low[ inside ] = 1;
                 }
-                if ( h > wall->Low3D() + REAL( .05 ) )
+                if ( wall->Rail3D() )
+                {
+                    REAL const top0 = wall->Top3D( 0 ), top1 = wall->Top3D( 1 );
+                    if ( h > std::max( top0, top1 ) - REAL( .3 ) )
+                    {
+                        AddRail( MakeFront( wall->EndPoint( 0 ), wall->EndPoint( 1 ), 0, 1, 1, wall->Low3D(), h, inside ), top0, top1 );
+                    }
+                }
+                else if ( h > wall->Low3D() + REAL( .05 ) )
                 {
                     walls_.push_back( MakeFront( wall->EndPoint( 0 ), wall->EndPoint( 1 ), wall->Begin(), wall->End(), wall->CityLength(), wall->Low3D(), h, inside ) );
-                    AddFront( walls_.back() );
+                    AddFront( walls_.back(), wall->Foot3D( 0 ), wall->Foot3D( 1 ) );
                 }
             }
 
@@ -952,7 +1193,8 @@ namespace
                     gCityGen::Cell const & other = zone_.cells[ next[i] ];
                     if ( other.kind == gCityGen::Tower && other.lot != cell.lot && ( other.height < cell.height || low[ next[i] ] ) )
                     {
-                        AddFront( MakeFront( ends[i][0], ends[i][1], 0, cell_, cell_, low[ next[i] ] ? 0 : other.height, cell.height, c ) );
+                        REAL const foot = low[ next[i] ] ? 0 : other.height;
+                        AddFront( MakeFront( ends[i][0], ends[i][1], 0, cell_, cell_, foot, cell.height, c ), foot, foot );
                     }
                 }
             }
@@ -1536,6 +1778,7 @@ namespace
         bool repaint_ = true, write_ = false;
 
         std::vector< Front > walls_;
+        int count_ = -1;
         std::vector< Body > bodies_;
         Mesh fronts_[ s_styles ], bare_[ s_styles ], solid_, ground_, signs_, frames_, scars_;
         REAL heights_ = -1;     // tells if walls have changed
@@ -1567,6 +1810,33 @@ void gCityLook::Render( eCamera const * cam )
     {
         TheCity().Render( cam );
     }
+}
+
+bool gCityLook::RenderPads( eCamera const * cam )
+{
+    if ( TheCity().on )
+    {
+        TheCity().Pads( cam );
+    }
+    return TheCity().on;
+}
+
+std::vector< std::pair< eCoord, int > > gCityLook::Pads()
+{
+    std::vector< std::pair< eCoord, int > > marks;
+    if ( TheCity().on )
+    {
+        TheCity().PadMarks( marks );
+    }
+    return marks;
+}
+
+void gCityLook::PadColor( int kind, REAL rgb[3] )
+{
+    Rgb const c = City::PadColor( kind );
+    rgb[0] = c.r;
+    rgb[1] = c.g;
+    rgb[2] = c.b;
 }
 
 std::vector< eCoord > const & gCityLook::Blocks()

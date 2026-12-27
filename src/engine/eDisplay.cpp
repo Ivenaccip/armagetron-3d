@@ -729,6 +729,8 @@ static void se_RenderPits()
 
 // draws the buildings of the city (gCityLook)
 void (*se_cityHook3D)( eCamera const * cam ) = 0;
+// draws the special pieces of track in the city; false: there is none
+bool (*se_cityZonesHook3D)( eCamera const * cam ) = 0;
 
 static void se_RenderTerrain( eCamera const * cam )
 {
@@ -1443,7 +1445,10 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
             se_cityHook3D( cam );
         }
         se_RenderTerrain( cam );
-        se_RenderZones3D( cam );
+        if ( !se_cityZonesHook3D || !se_cityZonesHook3D( cam ) )
+        {
+            se_RenderZones3D( cam );
+        }
         se_RenderPits();
 
         if (sr_lowerSky && sr_highRim){

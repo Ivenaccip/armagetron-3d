@@ -361,6 +361,7 @@ public:
     static uActionPlayer s_drift;                          //!< drift action (3D fork)
     static uActionPlayer s_boost;                          //!< speed for nitro, while it is held (3D fork)
     bool Boosting3D() const { return boosting3d_; }        //!< true while nitro burns for speed
+    bool Shielded3D() const { return shield3d_; }          //!< 3D fork: from a pad in the city
     bool Drifting3D() const { return drifting3d_; }        //!< true while cutting a corner diagonally
     REAL Nitro3D( REAL time ) const;                       //!< jump nitro available at the given time
     REAL NitroFraction3D() const;                          //!< jump nitro as a fraction of the full bar (0..1)
@@ -438,6 +439,12 @@ private:
     REAL slipTime3d_ = -1E+20;      //!< when the cycle last slipped past a wall (see Rescue3D)
     int  slipSide3d_ = 0;           //!< to which side: 1 left, -1 right
     REAL Lean3D() const;            //!< degrees the cycle leans to the left after that
+    bool shield3d_ = false;         //!< the next wall of a cycle breaks instead of this one
+    void PadEffect3D( char const * message, REAL r, REAL g, REAL b ); //!< sparks, and a word for the player
+    bool BreakWall3D();             //!< uses the shield, if a wall it can break is ahead
+    REAL slopeTime3d_ = -1E+20;     //!< when the cycle was last on a slope
+    bool SlopeTrick3D() const;      //!< braking on a slope or right after it: turns drift
+    bool trickDrift3d_ = false;     //!< the drift that runs is one of those
     bool jumpHeld3d_ = false;       //!< the jump key is held down (aiming)
     bool jumpFlight3d_ = false;     //!< flying because of a jump (not a fall)
     bool driftHeld3d_ = false;      //!< the drift key is held down
