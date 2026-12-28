@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eFloor.h"
 #include "eDebugLine.h"
 #include "gAICharacter.h"
+#include "gFeel3D.h"
 #include "tReferenceHolder.h"
 #include "tRandom.h"
 #include "tRecorder.h"
@@ -3391,6 +3392,254 @@ void gAIPlayer::UsePower3D( REAL time )
     }
 }
 
+static bool sg_chase3D = true;
+static tSettingItem< bool > sg_chase3DConf( "AI_CHASE_3D", sg_chase3D );
+
+bool & gAIPlayer::Chases3D()
+{
+    return sg_chase3D;
+}
+
+static void sg_TraceChase3D( char const * what, REAL time, gCycle const & cycle, REAL ahead )
+{
+    if ( gCycle::Tracing3D() )
+    {
+        std::printf( "TRACE3D %s t=%.3f ahead=%.2f speed=%.2f\n", what, double( time ), double( ahead ), double( cycle.Speed() ) );
+        std::fflush( stdout );
+    }
+}
+
+void gAIPlayer::EndChase3D( REAL time, REAL pause )
+{
+    if ( Object() )
+    {
+        Object()->SetChase3D( 0 );
+    }
+    chaseState3d_ = Calm;
+    chased3d_ = NULL;
+    nextChase3d_ = time + pause;
+}
+
+bool gAIPlayer::Chase3D( REAL time )
+{
+    if ( nextChase3d_ - time > 12 || chaseUntil3d_ - time > 12 )
+    {
+        // the clock went back: a new round
+        EndChase3D( time, 0 );
+        chaseUntil3d_ = -1E10;
+    }
+    bool const chasing = chaseState3d_ != Calm;
+    if ( time < nextChase3d_ )
+    {
+        return chasing;
+    }
+    gCycle * cycle = Object();
+    eCoord const pos = cycle->Position(), dir = cycle->Direction();
+    REAL const speed = cycle->Speed(), base = gCycleMovement::BaseSpeed3D();
+    auto free = [&]( eCoord const & from, eCoord const & where, REAL range )
+    {
+        gSensor sensor( cycle, from, where );
+        sensor.detect( range );
+        return !sensor.ehit || sensor.hit >= range;
+    };
+
+    if ( !chasing )
+    {
+        nextChase3d_ = time + .2;
+        if ( !sg_chase3D || time < 2 || cycle->Airborne3D() || cycle->Inverted3D() || eTerrain::Current().IsFlat() )
+        {
+            return false;
+        }
+
+        // the next rival in sight that does not come this way
+        gCycle * rival = 0;
+        REAL least = 45;
+        for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+        {
+            gCycle * other = dynamic_cast< gCycle * >( se_PlayerNetIDs( i )->Object() );
+            if ( !other || !other->Alive() || other->Team() == cycle->Team() || fabs( other->Z3D() - cycle->Z3D() ) > 1.5 )
+            {
+                continue;
+            }
+            eCoord const way = other->Position() - pos;
+            REAL const away = way.Norm();
+            if ( away >= least || away < 3 || eCoord::F( way, dir ) < -.2 * away || eCoord::F( way, other->Direction() ) < 0 || eCoord::F( dir, other->Direction() ) < -.5 )
+            {
+                continue;
+            }
+            // walls of light do not hide anybody
+            gSensor sight( cycle, pos, way * ( 1 / away ) );
+            sight.detect( away - 1 );
+            if ( sight.ehit && sight.hit < away - 1 && sight.type == gSENSOR_RIM )
+            {
+                continue;
+            }
+            least = away;
+            rival = other;
+        }
+        // one after each is enough
+        for ( int i = se_PlayerNetIDs.Len() - 1; rival && i >= 0; --i )
+        {
+            gAIPlayer const * other = dynamic_cast< gAIPlayer const * >( se_PlayerNetIDs( i ) );
+            if ( other && other != this && other->chaseState3d_ != Calm && other->chased3d_ == rival )
+            {
+                rival = 0;
+            }
+        }
+        if ( !rival )
+        {
+            return false;
+        }
+        gRandomController random( randomizer_ );
+        if ( Random() > .8 )
+        {
+            nextChase3d_ = time + 2;
+            return false;
+        }
+        chaseState3d_ = Follow;
+        chased3d_ = rival;
+        chaseClose3d_ = chaseTold3d_ = false;
+        chaseUntil3d_ = time + 7;
+        sg_TraceChase3D( "chase", time, *cycle, -least );
+    }
+
+    nextChase3d_ = time + .04;
+    gCycle const * rival = chased3d_;
+    if ( !rival || !rival->Alive() || !sg_chase3D || cycle->Inverted3D() || ( rival->Position() - pos ).Norm() > 60 || fabs( rival->Z3D() - cycle->Z3D() ) > 5 )
+    {
+        sg_TraceChase3D( rival && rival->Alive() ? "away" : "gone", time, *cycle, 0 );
+        EndChase3D( time, 1 );
+        return false;
+    }
+    if ( cycle->Airborne3D() || rival->Drifting3D() )
+    {
+        return true;
+    }
+
+    // seen from the rival: how far ahead of it, and how far to its left
+    eCoord const course = rival->Direction(), left = course.Turn( 0, 1 ), way = pos - rival->Position();
+    REAL const ahead = eCoord::F( way, course ), aside = eCoord::F( way, left ), gap = fabs( aside );
+    int const side = aside > 0 ? 1 : -1;
+    eCoord const toLine = left * REAL( -side );
+    REAL const along = eCoord::F( dir, course );
+    bool const mine = rival->Player() && rival->Player()->IsHuman() && rival->Player()->Owner() == sn_myNetID;
+
+    if ( along < -.5 )
+    {
+        // it turned back: the usual thoughts, and after it again if it is still around then
+        if ( chaseState3d_ == Pass || time > chaseUntil3d_ )
+        {
+            sg_TraceChase3D( "facing", time, *cycle, ahead );
+            EndChase3D( time, 1.5 );
+            return false;
+        }
+        chaseClose3d_ = false;
+        cycle->SetChase3D( 0 );
+        nextChase3d_ = time + .3;
+        return false;
+    }
+
+    // what comes next?
+    if ( chaseState3d_ == Follow && !chaseClose3d_ && along > .9 && gap < 9 && ahead > -15 && ahead < 4 )
+    {
+        gRandomController random( randomizer_ );
+        chaseClose3d_ = true;
+        chaseUntil3d_ = time + 1.2 + 1.5 * Random();
+        sg_TraceChase3D( "close", time, *cycle, ahead );
+        if ( mine && !chaseTold3d_ )
+        {
+            chaseTold3d_ = true;
+            gFeel3D::Notice( tOutput( "$chase_follow_3d" ), gFeel3D::Rival, side );
+        }
+    }
+    else if ( time > chaseUntil3d_ )
+    {
+        if ( chaseState3d_ == Follow && chaseClose3d_ && along > .9 && gap < 9 )
+        {
+            chaseState3d_ = Pass;
+            chaseUntil3d_ = time + 5;
+            sg_TraceChase3D( "pass", time, *cycle, ahead );
+            if ( mine )
+            {
+                gFeel3D::Notice( tOutput( "$chase_pass_3d" ), gFeel3D::Danger, side );
+            }
+        }
+        else if ( chaseState3d_ == Pass || time > chaseUntil3d_ + 2 || !chaseClose3d_ )
+        {
+            sg_TraceChase3D( "lost", time, *cycle, ahead );
+            EndChase3D( time, 3 );
+            return false;
+        }
+    }
+
+    // follows a bit behind; then faster than the rival, but no match for nitro
+    cycle->SetChase3D( chaseState3d_ == Pass ? std::min( std::max( rival->Speed() + 8, base * REAL( 1.4 ) ), base * REAL( 1.6 ) )
+                                             : std::max( base * REAL( .85 ), std::min( rival->Speed() - ( ahead + 6 ) * REAL( .6 ), base * REAL( 1.3 ) ) ) );
+
+    // something is in the way: the usual thoughts get out of here, slower
+    auto giveWay = [&]()
+    {
+        cycle->SetChase3D( base * REAL( .9 ) );
+        nextChase3d_ = time + .4;
+        nextTime = std::min( nextTime, time );
+        return false;
+    };
+    auto turnTo = [&]( eCoord const & where, REAL hold )
+    {
+        for ( int d = -1; d <= 1; d += 2 )
+        {
+            int winding = cycle->Grid()->DirectionWinding( dir );
+            cycle->Grid()->Turn( winding, d );
+            if ( eCoord::F( cycle->Grid()->GetDirection( winding ), where ) > .9 && cycle->CanMakeTurn( d ) )
+            {
+                cycle->Turn( d );
+                nextTime = std::max( nextTime, time + hold );
+                return true;
+            }
+        }
+        return false;
+    };
+
+    if ( along > .9 )
+    {
+        // far enough ahead: cut in, and leave the rival time to turn
+        if ( chaseState3d_ == Pass && ahead > speed * REAL( .35 ) )
+        {
+            gRandomController random( randomizer_ );
+            bool const cut = gap < 9 && Random() < .85 && free( pos, toLine, gap + speed * REAL( .3 ) ) && turnTo( toLine, ( gap + 1 ) / speed );
+            sg_TraceChase3D( cut ? "cut" : "passed", time, *cycle, ahead );
+            EndChase3D( time, 4 );
+            return cut;
+        }
+        // closer to its line
+        if ( gap > 6.5 && ahead < 0 && free( pos, toLine, gap - 2 ) && free( pos + toLine * ( gap - 3 ), course, speed * REAL( .9 ) ) && turnTo( toLine, .1 ) )
+        {
+            return true;
+        }
+        if ( !free( pos, dir, speed * REAL( .55 ) ) )
+        {
+            return giveWay();
+        }
+    }
+    else if ( along < .3 )
+    {
+        // on the way to its line, or over it after the rival turned away: along with it, as soon as there is room
+        bool const closing = eCoord::F( dir, toLine ) > .9;
+        if ( ( closing ? gap < 3 + speed * REAL( .04 ) : gap > 2 ) && free( pos, course, speed * REAL( .6 ) ) && turnTo( course, .1 ) )
+        {
+            return true;
+        }
+        // the wall of the rival may be right there, if there is room to turn before it
+        bool const corner = closing && gap > 3 && free( pos, dir, gap - 2 ) && free( pos + dir * ( gap - 3 ), course, speed * REAL( .6 ) );
+        if ( ( !closing && gap > 9 ) || ( !corner && !free( pos, dir, speed * REAL( .5 ) ) ) )
+        {
+            return giveWay();
+        }
+    }
+    nextTime = std::max( nextTime, time + REAL( .1 ) );
+    return true;
+}
+
 void gAIPlayer::RideCity3D( REAL time )
 {
     gCityGen::Zone const * city = gCity3D::Arena();
@@ -3728,7 +3977,10 @@ void gAIPlayer::Timestep(REAL time){
     if ( Object() && Object()->Alive() )
     {
         DodgeHole3D( time );
-        RideCity3D( time );
+        if ( !Chase3D( time ) )
+        {
+            RideCity3D( time );
+        }
     }
 
     REAL ts=time-lastTime;

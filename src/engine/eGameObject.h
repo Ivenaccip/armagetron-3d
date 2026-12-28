@@ -231,6 +231,7 @@ public:
     virtual eCoord CamPos()  const {return pos;}
     virtual REAL  CamZ()     const {return z;}
     virtual REAL  CamLift3D() const {return 0;} //!< 3D fork: how far chase cameras should rise (0..1)
+    virtual REAL  CamRush3D() const {return 0;} //!< 3D fork: how much faster than usual it is (1: nitro at full speed, below 0: slower), chase cameras open up with it
     virtual REAL  Base3D() const {return 0;}    //!< 3D fork: height of the object's base above the floor
     virtual REAL  CamRoll3D() const {return 0;} //!< 3D fork: how far the object is upside down (0..1), cameras turn over with it
     virtual REAL  CamPivot3D() const {return Base3D();} //!< 3D fork: height cameras are mirrored around while turned over

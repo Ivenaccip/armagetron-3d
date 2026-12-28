@@ -101,6 +101,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gBrain3D.h"
 #include "gCity3D.h"
 #include "gCityLook.h"
+#include "gFeel3D.h"
+#include "gAIBase.h"
+#include "eCamera.h"
 #include "gSide3D.h"
 #include "uTouch.h"
 #include <memory>
@@ -575,6 +578,31 @@ void gGameSettings::Menu()
      gCityLook::Lights());
     lightsconf.NewChoice( "$game_menu_citylights_off_text", "$game_menu_citylights_off_help", false );
     lightsconf.NewChoice( "$game_menu_citylights_on_text", "$game_menu_citylights_on_help", true );
+
+    uMenuItemSelection<bool> chaseconf
+    (&GameSettings,
+     "$game_menu_chase_text",
+     "$game_menu_chase_help",
+     gAIPlayer::Chases3D());
+    chaseconf.NewChoice( "$game_menu_chase_off_text", "$game_menu_chase_off_help", false );
+    chaseconf.NewChoice( "$game_menu_chase_on_text", "$game_menu_chase_on_help", true );
+
+    uMenuItemSelection<bool> rushconf
+    (&GameSettings,
+     "$game_menu_rush_text",
+     "$game_menu_rush_help",
+     eCamera::Rush3D());
+    rushconf.NewChoice( "$game_menu_rush_off_text", "$game_menu_rush_off_help", false );
+    rushconf.NewChoice( "$game_menu_rush_on_text", "$game_menu_rush_on_help", true );
+
+    uMenuItemSelection<int> hapticsconf
+    (&GameSettings,
+     "$game_menu_haptics_text",
+     "$game_menu_haptics_help",
+     gFeel3D::Strength());
+    hapticsconf.NewChoice( "$game_menu_haptics_off_text", "$game_menu_haptics_off_help", 0 );
+    hapticsconf.NewChoice( "$game_menu_haptics_soft_text", "$game_menu_haptics_soft_help", 1 );
+    hapticsconf.NewChoice( "$game_menu_haptics_on_text", "$game_menu_haptics_on_help", 2 );
 
     uMenuItemSelection<bool> driftconf
     (&GameSettings,

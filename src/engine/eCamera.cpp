@@ -290,6 +290,21 @@ static tSettingItem<REAL> se_cameraAutoInTime3DConf( "CAMERA_AUTO_IN_TIME_3D", s
 static tSettingItem<REAL> se_cameraAutoOutTime3DConf( "CAMERA_AUTO_OUT_TIME_3D", se_cameraAutoOutTime3D );
 static tSettingItem<REAL> se_cameraAutoHold3DConf( "CAMERA_AUTO_HOLD_3D", se_cameraAutoHold3D );
 
+// 3D fork: the view opens with speed and closes a bit under the brake, so both are felt
+static bool se_cameraRush3D = true;
+static tSettingItem<bool> se_cameraRush3DConf( "CAMERA_RUSH_3D", se_cameraRush3D );
+
+bool & eCamera::Rush3D()
+{
+    return se_cameraRush3D;
+}
+
+REAL eCamera::Fov3D() const
+{
+    REAL const open = fov * ( 1 + REAL( .22 ) * rush3d_ );
+    return rush3d_ > 0 ? std::max( fov, std::min( open, REAL( 130 ) ) ) : open;
+}
+
 // 3D fork: smooth camera turns. The cycle still turns at once; only the chase and in-cycle
 // cameras swing round, easing in and out like on a drift. About how long the swing takes;
 // 0 brings back the old quick catch-up (CAMERA_CUSTOM_TURN_SPEED, CAMERA_IN_TURN_SPEED).
@@ -1777,7 +1792,7 @@ void eCamera::Render(){
     if(CenterCockpitFixedBefore()){
 	    glMatrixMode(GL_PROJECTION);
 		if (mirrorView_) glScalef(-1,1,1);
-        vp->Perspective(fov,zNear,1E+20,se_cameraEyeDistance/2.);
+        vp->Perspective(Fov3D(),zNear,1E+20,se_cameraEyeDistance/2.);
 
         glMatrixMode(GL_MODELVIEW);
         gluLookAt(0,
@@ -1835,7 +1850,7 @@ void eCamera::Render(){
 
 			glMatrixMode(GL_PROJECTION);
 			if (mirrorView_) glScalef(-1,1,1);
-            vp->Perspective(fov,zNear,1E+20,-se_cameraEyeDistance/2.);
+            vp->Perspective(Fov3D(),zNear,1E+20,-se_cameraEyeDistance/2.);
 
 #ifdef DUNNOWHATTHISISSUPPOSEDTODO
             float offset = 0;
@@ -1971,6 +1986,10 @@ void eCamera::Timestep(REAL ts){
         {
             roll3d_ = 0;
         }
+
+        // opens fast, closes slowly
+        REAL const rush = ( se_cameraRush3D && Center() && mode != CAMERA_FREE ) ? Center()->CamRush3D() : 0;
+        rush3d_ += ( rush - rush3d_ ) * std::min( REAL( 1 ), REAL( fabs( ts ) * ( rush > rush3d_ ? 6 : 3 ) ) );
     }
 
     // 3D fork: automatic chase camera: how much free way is there ahead, at the height of the cycle?

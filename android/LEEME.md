@@ -35,6 +35,17 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 - `StartActivity.java`: lo que abre el icono. Pasa directo al juego, o muestra el informe de error si se cerró solo.
 - `GameActivity.java`: copia los datos del APK a la carpeta de la app y arranca el juego.
 
+## Ritmo
+
+- Avisos (`src/tron/gFeel3D.cpp`): cortos, bajo las unidades, con luz del mismo color en la orilla de la pantalla de
+  donde viene la noticia. Verde: te salió bien. Celeste: recogiste o usaste algo. Naranja: un rival te sigue. Rojo: peligro, o chocaste.
+- Vibración (`HAPTICS_3D`, menú "Vibración"): al girar, derrapar, caer, pisar una placa, chocar y pasar pegado a un muro.
+  El juego manda un mensaje de SDL y `GameActivity.onUnhandledMessage` hace vibrar el celular.
+- La vista se abre con la velocidad y se cierra un poco al frenar (`CAMERA_RUSH_3D`, menú "Vista de velocidad").
+- Rivales que persiguen (`gAIPlayer::Chase3D`, `AI_CHASE_3D`, menú "Rivales te persiguen"): el que ve a un rival a menos de
+  45 m, en su piso y sin edificios en medio, lo alcanza, va a su lado de 1 a 3 segundos, lo rebasa y se le cruza. Uno a la vez por moto.
+  Mientras tanto va hasta 60 % más rápido que lo normal, igual que el nitro, sin gastarlo. Solo con la IA clásica.
+
 ## Bandos
 
 Antes de una partida local se elige bando en una pantalla dividida en cuatro, cada parte con su moto; se toca la que se quiere (`src/tron/gSide3D.cpp`, `SIDES_3D 1`). El poder gasta nitro; si no

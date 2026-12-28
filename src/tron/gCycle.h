@@ -360,6 +360,8 @@ public:
     static uActionPlayer s_jump;                           //!< jump action
     static uActionPlayer s_drift;                          //!< drift action (3D fork)
     static uActionPlayer s_boost;                          //!< speed for nitro, while it is held (3D fork)
+    void SetChase3D( REAL speed );                         //!< bots after a rival: the speed to hold, 0: the usual one
+    static bool Tracing3D();                               //!< HEADLESS_TRACE
     bool Boosting3D() const { return boosting3d_; }        //!< true while nitro burns for speed
     bool Shielded3D() const { return shield3d_; }          //!< 3D fork: from a pad in the city
     bool Drifting3D() const { return drifting3d_; }        //!< true while cutting a corner diagonally
@@ -375,6 +377,7 @@ public:
     REAL InvertLeft3D() const;                             //!< seconds the cycle can still hang under the deck (0: not hanging)
     REAL InvertSeconds3D() const { return invertSeconds3d_; } //!< how long it could hang there in all
     REAL Roll3D() const;                                   //!< how far the cycle is turned over (0 upright, 1 upside down)
+    REAL CamRush3D() const override;                       //!< how much faster than usual, for chase cameras
     REAL CamRoll3D() const override { return Alive() ? Roll3D() : 0; }
     REAL CamPivot3D() const override;
     REAL Base3D() const override { return z3d_; }          //!< height of the cycle base, for the display
@@ -434,6 +437,8 @@ private:
     REAL growEnd3d_ = -1E+20;       //!< and when they are back to normal
     bool boosting3d_ = false;       //!< burning nitro for speed
     REAL boostTime3d_ = -1E+20;     //!< until when the nitro for that is paid
+    REAL chase3d_ = 0;              //!< speed a chasing bot holds, 0: none
+    bool Mine3D() const;            //!< the player at this device rides it
     REAL KeyBoost3D() const;        //!< acceleration from it, and the way back to normal speed after it
     void BurnNitro3D();             //!< pays for it
     REAL slipTime3d_ = -1E+20;      //!< when the cycle last slipped past a wall (see Rescue3D)

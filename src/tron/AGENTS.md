@@ -64,6 +64,8 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ├── gCityGen.h            # 3D fork: zone generator header, depends on nothing of the game
 ├── gCityLook.cpp          # 3D fork: draws the city: facades and tops of the towers made in code, windows that go on and off (CITY_LIGHTS_3D), lines of light in the streets and on ramps, news screens, crash marks, pads and shields (se_cityZonesHook3D, after the roofs); called by se_cityHook3D. While it is shown, gWall does not draw the walls of the city
 ├── gCityLook.h           # 3D fork: city drawing header; Blocks() and MapColor() are for the maps of the cockpit
+├── gFeel3D.cpp            # 3D fork: short notices with a color for each kind of news (drawn by cCockpit) and vibration (HAPTICS_3D; Android: a message to GameActivity)
+├── gFeel3D.h             # 3D fork: notices and vibration header; use Notice() for news while riding, not sn_CenterMessage
 ├── gScreen3D.cpp          # 3D fork: base of full screen menus that are touched directly (faction screen, city map)
 ├── gScreen3D.h           # 3D fork: full screen menu header
 ├── gSeedRandom.h         # 3D fork: random numbers from a seed, the same on every machine

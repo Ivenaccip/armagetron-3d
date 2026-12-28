@@ -100,11 +100,14 @@ protected:
     REAL smartcamSkewSmooth, smartcamIncamSmooth, smartcamFrontSmooth, centerSpeedSmooth;
     REAL lift3d_ = 0; //!< 3D fork: how far the camera is lifted for a jump (0..1, smoothed)
     REAL roll3d_ = 0; //!< 3D fork: how far the camera is turned over with an upside down cycle (0..1, smoothed)
+    REAL rush3d_ = 0; //!< 3D fork: how far the view is opened by speed (smoothed)
     REAL auto3d_ = 1;     //!< 3D fork: automatic chase camera, 0 close behind the cycle .. 1 the usual view (smoothed)
     REAL auto3dVel_ = 0;  //!< 3D fork: how fast auto3d_ is changing
     REAL auto3dHold_ = 0; //!< 3D fork: seconds the automatic camera still waits before pulling back out
     REAL turn3dVel_ = 0;  //!< 3D fork: angular speed of the smooth camera turn
 public:
+    static bool & Rush3D();                    //!< 3D fork: CAMERA_RUSH_3D, the view opens with speed
+    REAL Fov3D() const;                        //!< 3D fork: the field of view with that
     REAL Roll3D() const { return roll3d_; } //!< 3D fork: how far the picture is turned over (0..1)
     //! 3D fork: where the eye really is and where it looks, once turned over with an upside down cycle
     void View3D( REAL & zView, REAL & riseView, eCoord & upXY, REAL & upZ ) const;

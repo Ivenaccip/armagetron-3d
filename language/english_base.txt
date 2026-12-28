@@ -1634,6 +1634,31 @@ pad_shield_3d		Shield: it breaks one wall of light
 shield_used_3d		Shield used!
 slope_drift_3d		Drift!
 slope_drift_3d_help		3D: braking on a slope makes turns drift, also that many seconds after it (0: off)
+chase_follow_3d		On your tail
+chase_pass_3d		They are passing!
+haptics_3d_help		3D: vibration of the phone (0: off, 1: soft, 2: normal)
+camera_rush_3d_help		3D: the view opens with speed and closes a bit under the brake
+ai_chase_3d_help		3D: a rival that sees you follows, rides beside you, passes and cuts in
+game_menu_chase_text		Rivals chase you:
+game_menu_chase_help		When they see you nearby, they follow for some seconds and then try to pass.
+game_menu_chase_off_text		No
+game_menu_chase_off_help		Everybody on their own.
+game_menu_chase_on_text		Yes
+game_menu_chase_on_help		They follow, pass and cut in.
+game_menu_rush_text		Speed View:
+game_menu_rush_help		The view opens with speed and closes a bit under the brake.
+game_menu_rush_off_text		Fixed
+game_menu_rush_off_help		It does not change. Choose this if it makes you dizzy.
+game_menu_rush_on_text		Opens
+game_menu_rush_on_help		Speed is felt more.
+game_menu_haptics_text		Vibration:
+game_menu_haptics_help		The phone vibrates on turns, drifts, landings, crashes and close to walls.
+game_menu_haptics_off_text		Off
+game_menu_haptics_off_help		No vibration.
+game_menu_haptics_soft_text		Soft
+game_menu_haptics_soft_help		Lighter.
+game_menu_haptics_on_text		Normal
+game_menu_haptics_on_help		Full strength.
 input_cycle_boost_text		Speed up
 input_cycle_boost_help		hold to go faster; burns nitro very quickly
 input_cycle_boost_tooltip		Hold \1 to burn nitro for speed.

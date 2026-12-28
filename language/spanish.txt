@@ -1016,6 +1016,31 @@ pad_shield_3d                 Escudo: rompe un muro de luz
 shield_used_3d                ¡Escudo usado!
 slope_drift_3d                ¡Derrape!
 slope_drift_3d_help           3D: frenar en una subida hace que las vueltas derrapen, también esos segundos después (0: no)
+chase_follow_3d               Te siguen
+chase_pass_3d                 ¡Te rebasan!
+haptics_3d_help               3D: vibración del celular (0: no, 1: suave, 2: normal)
+camera_rush_3d_help           3D: la vista se abre al acelerar y se cierra un poco al frenar
+ai_chase_3d_help              3D: un rival que te ve te sigue, va a tu lado, te rebasa y se te cruza
+game_menu_chase_text          Rivales te persiguen:
+game_menu_chase_help          Si te ven de cerca, te siguen unos segundos y luego te intentan rebasar.
+game_menu_chase_off_text      No
+game_menu_chase_off_help      Cada quien por su lado.
+game_menu_chase_on_text       Sí
+game_menu_chase_on_help       Te siguen, te rebasan y se te cruzan.
+game_menu_rush_text           Vista de velocidad:
+game_menu_rush_help           La vista se abre al acelerar y se cierra un poco al frenar.
+game_menu_rush_off_text       Fija
+game_menu_rush_off_help       No cambia. Elige esto si te marea.
+game_menu_rush_on_text        Se abre
+game_menu_rush_on_help        Se siente más la velocidad.
+game_menu_haptics_text        Vibración:
+game_menu_haptics_help        El celular vibra al girar, derrapar, caer, chocar y pasar pegado a un muro.
+game_menu_haptics_off_text    Apagada
+game_menu_haptics_off_help    No vibra.
+game_menu_haptics_soft_text   Suave
+game_menu_haptics_soft_help   Más ligera.
+game_menu_haptics_on_text     Normal
+game_menu_haptics_on_help     Con toda la fuerza.
 input_cycle_boost_text        Acelerar
 input_cycle_boost_help        Mantén presionado para ir más rápido; gasta nitro muy rápido
 input_cycle_boost_tooltip     Mantén \1 para acelerar con nitro.

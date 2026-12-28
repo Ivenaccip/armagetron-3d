@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "cockpit/cCockpit.h"
 #include "eTerrain.h"
 #include "gCityLook.h"
+#include "gFeel3D.h"
 #include "tValue.h"
 #include "values/vParser.h"
 #include "cockpit/cGauges.h"
@@ -1042,6 +1043,65 @@ void cCockpit::RenderEnemyArrows3D( REAL top )
     }
 }
 
+// short news below the score, and light in the same color at the edge it comes from
+static void hud3d_Notices( REAL top )
+{
+    std::vector< gFeel3D::Shown > const notices = gFeel3D::Notices();
+    if ( notices.empty() )
+    {
+        return;
+    }
+    glDisable( GL_TEXTURE_2D );
+    glDisable( GL_DEPTH_TEST );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    REAL rgb[3];
+    gFeel3D::Shown const & newest = notices.front();
+    gFeel3D::Color( newest.kind, rgb );
+    glBegin( GL_QUADS );
+    for ( int side = -1; side <= 1; side += 2 )
+    {
+        if ( newest.side == side )
+        {
+            continue; // 1 is left
+        }
+        glColor4f( rgb[0], rgb[1], rgb[2], .5 * newest.alpha );
+        glVertex2f( side, -1 );
+        glVertex2f( side, top );
+        glColor4f( rgb[0], rgb[1], rgb[2], 0 );
+        glVertex2f( side * .9, top );
+        glVertex2f( side * .9, -1 );
+    }
+    glEnd();
+
+    REAL y = top - .155, size = .056;
+    for ( gFeel3D::Shown const & notice: notices )
+    {
+        gFeel3D::Color( notice.kind, rgb );
+        glDisable( GL_TEXTURE_2D );
+        REAL const w = rTextField::GetTextLength( notice.text, size, true ) * .5 + .03, h = size * .8;
+        glBegin( GL_QUADS );
+        glColor4f( 0, .02, .06, .7 * notice.alpha );
+        glVertex2f( -w, y - h );
+        glVertex2f( w, y - h );
+        glVertex2f( w, y + h );
+        glVertex2f( -w, y + h );
+        glColor4f( rgb[0], rgb[1], rgb[2], notice.alpha );
+        glVertex2f( -w, y - h );
+        glVertex2f( w, y - h );
+        glVertex2f( w, y - h + .008 );
+        glVertex2f( -w, y - h + .008 );
+        glEnd();
+        rTextField::SetDefaultColor( tColor( .5 + .5 * rgb[0], .5 + .5 * rgb[1], .5 + .5 * rgb[2] ) );
+        rTextField::SetBlendColor( tColor( 1, 1, 1, notice.alpha ) );
+        DisplayText( 0, y, size, notice.text.c_str(), sr_fontCockpit, 0 );
+        rTextField::SetDefaultColor( tColor( 1, 1, 1 ) );
+        rTextField::SetBlendColor( tColor( 1, 1, 1, 1 ) );
+        y -= size * 1.9;
+        size = .044;
+    }
+}
+
 void cCockpit::RenderCabina3D( REAL top )
 {
     gCycle * cycle = m_FocusCycle;
@@ -1584,6 +1644,10 @@ void cCockpit::Render() {
         if(m_FocusPlayer != 0 && m_ViewportPlayer != 0) {
             Color(1,1,1);
             if(m_Player->cam) {
+                if ( sg_hud3D )
+                {
+                    hud3d_Notices( m_Top3D ); // also when the own cycle is gone
+                }
 
                 if (m_FocusCycle && ( !m_Player->netPlayer || !m_Player->netPlayer->IsChatting()) && se_GameTime()>-2){
                     //h->Speed()>maxmeterspeed?maxmeterspeed+=10:1;

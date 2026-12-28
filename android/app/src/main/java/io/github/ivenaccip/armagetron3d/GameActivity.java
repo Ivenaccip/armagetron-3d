@@ -13,8 +13,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.AssetManager;
+import android.media.AudioAttributes;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
@@ -57,6 +60,25 @@ public class GameActivity extends SDLActivity {
         if (Build.VERSION.SDK_INT >= 33)
             return registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
         return super.registerReceiver(receiver, filter);
+    }
+
+    // Vibration, from gFeel3D::Vibrate: strength (1 to 255) << 16 | milliseconds
+    @Override
+    protected boolean onUnhandledMessage(int command, Object param) {
+        if (command != COMMAND_USER + 1 || !(param instanceof Integer)) return super.onUnhandledMessage(command, param);
+        int time = (Integer) param & 0xffff, strength = (Integer) param >> 16;
+        Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator == null || !vibrator.hasVibrator()) return true;
+        if (Build.VERSION.SDK_INT < 26) {
+            if (strength >= 60) vibrator.vibrate(time);
+            return true;
+        }
+        // without levels, the faintest ones would be as strong as a crash
+        boolean levels = vibrator.hasAmplitudeControl();
+        if (!levels && strength < 60) return true;
+        vibrator.vibrate(VibrationEffect.createOneShot(time, levels ? strength : VibrationEffect.DEFAULT_AMPLITUDE),
+            new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build());
+        return true;
     }
 
     // What the game prints ends up in the report of StartActivity.

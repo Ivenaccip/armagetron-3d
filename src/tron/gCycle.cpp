@@ -49,6 +49,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "eGrid.h"
 #include "eFloor.h"
 #include "gSparks.h"
+#include "gFeel3D.h"
 #include "gExplosion.h"
 #include "gWall.h"
 #include "eTerrain.h"
@@ -3460,6 +3461,10 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
 
         fl.detect(extension*4);
         fr.detect(extension*4);
+        if ( Mine3D() && animts > 0 && std::min( fl.hit, fr.hit ) < REAL( .9 ) && !vertical_.airborne )
+        {
+            gFeel3D::Vibrate( gFeel3D::Brush );
+        }
 
         if (fl.hit > extension)
             fl.hit = extension;
@@ -3664,6 +3669,11 @@ void gCycle::InteractWith(eGameObject *target,REAL,int){
 static bool sg_headlessTrace = false;
 static tSettingItem<bool> sg_headlessTraceConf( "HEADLESS_TRACE", sg_headlessTrace );
 
+bool gCycle::Tracing3D()
+{
+    return sg_headlessTrace;
+}
+
 void gCycle::Die( REAL time )
 {
     if ( sg_headlessTrace && Alive() )
@@ -3729,21 +3739,21 @@ static void sg_AnnounceDeath3D( ePlayerNetID * prey, ePlayerNetID * hunter, bool
     {
         if ( !hunter || hunter == prey )
         {
-            con.CenterDisplay( tString( tOutput( fellIntoVoid ? "$announce_fell_3d" : "$announce_crashed_3d" ) ), 2.5, 1, .55, .5 );
+            gFeel3D::Notice( tOutput( fellIntoVoid ? "$announce_fell_3d" : "$announce_crashed_3d" ), gFeel3D::Danger, 0, 1.8 );
         }
         else if ( hunter->CurrentTeam() == prey->CurrentTeam() )
         {
-            con.CenterDisplay( tString( tOutput( "$announce_teammate_wall_3d", hunterName ) ), 2.5, 1, .55, .5 );
+            gFeel3D::Notice( tOutput( "$announce_teammate_wall_3d", hunterName ), gFeel3D::Danger, 0, 1.8 );
         }
         else
         {
-            con.CenterDisplay( tString( tOutput( "$announce_killed_by_3d", hunterName ) ), 2.5, 1, .55, .5 );
+            gFeel3D::Notice( tOutput( "$announce_killed_by_3d", hunterName ), gFeel3D::Danger, 0, 1.8 );
         }
     }
     else if ( hunter && hunter != prey && sg_LocalHuman3D( hunter ) )
     {
         bool teammate = hunter->CurrentTeam() == prey->CurrentTeam();
-        con.CenterDisplay( tString( tOutput( teammate ? "$announce_teamkill_3d" : "$announce_you_killed_3d", preyName ) ), 2, .55, 1, .6 );
+        gFeel3D::Notice( tOutput( teammate ? "$announce_teamkill_3d" : "$announce_you_killed_3d", preyName ), teammate ? gFeel3D::Danger : gFeel3D::Good, 0, 1.4 );
     }
 }
 static eLadderLogWriter sg_deathSuicideWriter( "DEATH_SUICIDE", true, "player" );
@@ -3755,6 +3765,11 @@ void gCycle::KillAt( const eCoord& deathPos){
     {
         MoveSafely( deathPos, lastTime, lastTime );
         return;
+    }
+
+    if ( Mine3D() )
+    {
+        gFeel3D::Vibrate( gFeel3D::Crash );
     }
 
     // find the killer from the enemy influence storage
@@ -4366,9 +4381,31 @@ bool gCycle::SlopeTrick3D() const
            player && player->IsHuman() && sn_GetNetState() != nCLIENT;
 }
 
+bool gCycle::Mine3D() const
+{
+    return player && player->IsHuman() && player->Owner() == sn_myNetID;
+}
+
+void gCycle::SetChase3D( REAL speed )
+{
+    if ( fabs( speed - chase3d_ ) > .3 || ( speed <= 0 && chase3d_ > 0 ) )
+    {
+        AccelerationDiscontinuity();
+        if ( chase3d_ > 0 )
+        {
+            boostTime3d_ = lastTime; // what is too fast does not last
+        }
+        chase3d_ = speed;
+    }
+}
+
 REAL gCycle::KeyBoost3D() const
 {
     REAL const speed = Speed(), base = BaseSpeed3D();
+    if ( chase3d_ > 0 && Alive() )
+    {
+        return std::max( REAL( -6 ), std::min( REAL( 14 ), 4 * ( chase3d_ - speed ) ) );
+    }
     if ( boosting3d_ )
     {
         return speed < sg_cycleBoostMax3D * base ? 3 * ( sg_cycleBoostMax3D * base - speed ) : 0;
@@ -4681,6 +4718,12 @@ REAL gCycle::NitroFraction3D() const
     }
     REAL f = Nitro3D( lastTime ) / sg_cycleNitro3D;
     return f < 0 ? 0 : f;
+}
+
+REAL gCycle::CamRush3D() const
+{
+    REAL const base = BaseSpeed3D();
+    return Alive() && base > 0 ? std::max( REAL( -.4 ), std::min( REAL( 1 ), ( Speed() / base - 1 ) / REAL( .6 ) ) ) : 0;
 }
 
 REAL gCycle::CamLift3D() const
@@ -5044,6 +5087,10 @@ void gCycle::UpdateVertical3D( REAL time )
             jumpFlight3d_ = false;
             bend = true;
             sg_Trace3D( "land", time, pos, z3d_, vertical_.FlightVZ( time, sg_cycleGravity3D ) );
+            if ( Mine3D() )
+            {
+                gFeel3D::Vibrate( gFeel3D::Bump );
+            }
         }
         else
         {
@@ -5360,7 +5407,7 @@ void gCycle::FinishDrift3D()
         nitro3d_ = std::min( Nitro3D( lastTime ) + sg_slopeDriftNitro3D, sg_cycleNitro3D );
         nitroTime3d_ = lastTime;
         boostTime3d_ = lastTime; // what is too fast does not last
-        sn_CenterMessage( tOutput( "$slope_drift_3d" ) );
+        gFeel3D::Notice( tOutput( "$slope_drift_3d" ), gFeel3D::Good );
     }
     refreshSpaceAhead_ = true;
     lastTurnPos_ = pos;
@@ -5393,9 +5440,10 @@ void gCycle::PadEffect3D( char const * message, REAL r, REAL g, REAL b )
     }
     eSoundMixer::GetMixer().PushButton( CYCLE_TURN, *this, cycleTurnSoundVolume );
 #endif
-    if ( player && player->IsHuman() && player->Owner() == sn_myNetID )
+    if ( Mine3D() )
     {
-        sn_CenterMessage( tOutput( message ) );
+        gFeel3D::Notice( tOutput( message ), gFeel3D::Power );
+        gFeel3D::Vibrate( gFeel3D::Bump );
     }
 }
 
@@ -5513,7 +5561,8 @@ bool gCycle::Rescue3D()
     }
     eSoundMixer::GetMixer().PushButton( CYCLE_TURN, *this, cycleTurnSoundVolume );
 #endif
-    sn_CenterMessage( tOutput( "$cycle_slip_3d" ) );
+    gFeel3D::Notice( tOutput( "$cycle_slip_3d" ), gFeel3D::Good, side );
+    gFeel3D::Vibrate( gFeel3D::Bump );
     return true;
 }
 
@@ -5571,6 +5620,10 @@ bool gCycle::DoTurn(int d)
         {
             eSoundMixer& mixer = eSoundMixer::GetMixer();
             mixer.PushButton(CYCLE_TURN, *this, cycleTurnSoundVolume);
+            if ( Mine3D() )
+            {
+                gFeel3D::Vibrate( drift ? gFeel3D::Bump : gFeel3D::Tick );
+            }
 
             if ( drift )
             {

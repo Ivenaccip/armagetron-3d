@@ -151,6 +151,16 @@ protected:
     void UsePower3D( REAL time );   //!< uses the power of its side when that helps
     void RideCity3D( REAL time );   //!< takes ramps to the upper floors, and stays up there
 
+    // 3D fork: after a rival it saw (AI_CHASE_3D)
+    enum { Calm, Follow, Pass } chaseState3d_ = Calm;
+    nObserverPtr< gCycle > chased3d_;       //!< whom
+    bool chaseClose3d_ = false;             //!< caught up
+    bool chaseTold3d_ = false;              //!< the player knows
+    REAL chaseUntil3d_ = -1E10;             //!< game time that part ends
+    REAL nextChase3d_ = -1E10;              //!< of the next look, or the next step of a chase
+    bool Chase3D( REAL time );              //!< catches up with a rival, rides along, passes and cuts in; true while it steers
+    void EndChase3D( REAL time, REAL pause ); //!< back to normal, for at least that long
+
     // log
     gAILog* log;
 
@@ -270,6 +280,7 @@ public:
     // 3D fork: the training mode of the server drives this player's cycle; the AI then
     // neither thinks nor dodges at the last moment, and the cycle neither drifts nor
     // jumps on its own
+    static bool & Chases3D();               //!< 3D fork: AI_CHASE_3D
     void SetExternal3D( bool external ) { external3d_ = external; }
     bool External3D() const { return external3d_; }
     //! true for an AI player the classic AI does not drive right now: from outside (training) or
