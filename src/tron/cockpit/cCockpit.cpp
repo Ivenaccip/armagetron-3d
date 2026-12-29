@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 */
 
 #include "cockpit/cCockpit.h"
+#include "eFloor.h"
 #include "eTerrain.h"
 #include "gCityLook.h"
 #include "gFeel3D.h"
@@ -1116,16 +1117,11 @@ void cCockpit::RenderCabina3D( REAL top )
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
     // ---------- the dial ----------
-    REAL const cx = 0, cy = -.775;
+    REAL const cx = 0, cy = se_focus3D ? -.86 : -.775;
     REAL const r0 = .112, r1 = .14;        // rubber arc
     REAL const s0 = .152, s1 = .168;       // nitro and brake arcs
     REAL const aStart = 1.25 * sg_hudPi, aEnd = -.25 * sg_hudPi;
 
-    // dark plate behind the dial so it reads on any background
-    glColor4f( 0, .02, .06, .45 );
-    hud3d_Disc( cx, cy, .182 );
-
-    // rubber: the main arc fills up as rubber gets used, white to yellow to red
     REAL rubber = 0;
     if ( sg_rubberCycle > 0 )
     {
@@ -1133,60 +1129,116 @@ void cCockpit::RenderCabina3D( REAL top )
     }
     if ( rubber < 0 ) rubber = 0;
     if ( rubber > 1 ) rubber = 1;
-    glColor4f( 1, 1, 1, .15 );
-    hud3d_Arc( cx, cy, r0, r1, aStart, aEnd );
-    if ( rubber > 0 )
-    {
-        REAL r = 1, g = 1, b = 1;
-        if ( rubber < .5 )
-        {
-            b = 1 - 2 * rubber;
-        }
-        else
-        {
-            g = 1 - ( rubber - .5 ) * 1.6;
-            b = 0;
-        }
-        glColor4f( r, g, b, .9 );
-        hud3d_Arc( cx, cy, r0, r1, aStart, aStart + ( aEnd - aStart ) * rubber );
-    }
-
-    // nitro on the left, orange, filling upwards; only where cycles can jump
     bool showNitro = sg_CycleJumpEnabled() && !eTerrain::Current().IsFlat();
-    REAL const nBottom = 1.3 * sg_hudPi, nTop = .8 * sg_hudPi;
-    if ( showNitro )
-    {
-        REAL nitro = cycle->NitroFraction3D();
-        if ( nitro < 0 ) nitro = 0;
-        if ( nitro > 1 ) nitro = 1;
-        glColor4f( 1, .55, .1, .2 );
-        hud3d_Arc( cx, cy, s0, s1, nBottom, nTop );
-        glColor4f( 1, .55, .1, .95 );
-        hud3d_Arc( cx, cy, s0, s1, nBottom, nBottom + ( nTop - nBottom ) * nitro );
-        // marks between the three jumps
-        glColor4f( 0, 0, 0, .8 );
-        glLineWidth( 2 );
-        glBegin( GL_LINES );
-        for ( int i = 1; i < 3; ++i )
-        {
-            REAL a = nBottom + ( nTop - nBottom ) * i / 3;
-            glVertex2f( cx + ( s0 - .004 ) * cos( a ), cy + ( s0 - .004 ) * sin( a ) );
-            glVertex2f( cx + ( s1 + .004 ) * cos( a ), cy + ( s1 + .004 ) * sin( a ) );
-        }
-        glEnd();
-        glLineWidth( 1 );
-    }
 
-    // brakes on the right, green, filling upwards
+    if ( se_focus3D )
     {
-        REAL brakes = cycle->GetBrakingReservoir();
-        if ( brakes < 0 ) brakes = 0;
-        if ( brakes > 1 ) brakes = 1;
-        REAL const bBottom = -.3 * sg_hudPi, bTop = .2 * sg_hudPi;
-        glColor4f( .2, 1, .35, .2 );
-        hud3d_Arc( cx, cy, s0, s1, bBottom, bTop );
-        glColor4f( .2, 1, .35, .95 );
-        hud3d_Arc( cx, cy, s0, s1, bBottom, bBottom + ( bTop - bBottom ) * brakes );
+        // the calm view: small, around the cycle; what is low, in use or in danger lights up
+        auto gauge = [&]( REAL from, REAL to, REAL part, REAL r, REAL g, REAL b, bool lit )
+        {
+            part = std::max( REAL( 0 ), std::min( REAL( 1 ), part ) );
+            glColor4f( 1, 1, 1, .1 );
+            hud3d_Arc( cx, cy, .109, .117, from, to );
+            glColor4f( r, g, b, lit ? .95 : .38 );
+            hud3d_Arc( cx, cy, .109, .117, from, from + ( to - from ) * part );
+        };
+        if ( showNitro )
+        {
+            REAL const nitro = cycle->NitroFraction3D();
+            gauge( 1.3 * sg_hudPi, .8 * sg_hudPi, nitro, 1, .6, .2, nitro < .3 || cycle->Boosting3D() );
+        }
+        REAL const brakes = cycle->GetBrakingReservoir();
+        gauge( -.3 * sg_hudPi, .2 * sg_hudPi, brakes, .4, 1, .5, brakes < .5 );
+        if ( rubber > .12 )
+        {
+            glColor4f( 1, 1 - rubber * .75, .3 * ( 1 - rubber ), .95 );
+            hud3d_Arc( cx, cy, .088, .1, aStart, aStart + ( aEnd - aStart ) * rubber );
+        }
+        std::ostringstream s;
+        s << "0xaab4c0" << static_cast< int >( cycle->Speed() + .5 );
+        DisplayText( cx + .15, cy - .02, .06, s.str().c_str(), sr_fontCockpit, -1 );
+    }
+    else
+    {
+        // dark plate behind the dial so it reads on any background
+        glColor4f( 0, .02, .06, .45 );
+        hud3d_Disc( cx, cy, .182 );
+
+        // rubber: the main arc fills up as rubber gets used, white to yellow to red
+        glColor4f( 1, 1, 1, .15 );
+        hud3d_Arc( cx, cy, r0, r1, aStart, aEnd );
+        if ( rubber > 0 )
+        {
+            REAL r = 1, g = 1, b = 1;
+            if ( rubber < .5 )
+            {
+                b = 1 - 2 * rubber;
+            }
+            else
+            {
+                g = 1 - ( rubber - .5 ) * 1.6;
+                b = 0;
+            }
+            glColor4f( r, g, b, .9 );
+            hud3d_Arc( cx, cy, r0, r1, aStart, aStart + ( aEnd - aStart ) * rubber );
+        }
+
+        // nitro on the left, orange, filling upwards; only where cycles can jump
+        REAL const nBottom = 1.3 * sg_hudPi, nTop = .8 * sg_hudPi;
+        if ( showNitro )
+        {
+            REAL nitro = cycle->NitroFraction3D();
+            if ( nitro < 0 ) nitro = 0;
+            if ( nitro > 1 ) nitro = 1;
+            glColor4f( 1, .55, .1, .2 );
+            hud3d_Arc( cx, cy, s0, s1, nBottom, nTop );
+            glColor4f( 1, .55, .1, .95 );
+            hud3d_Arc( cx, cy, s0, s1, nBottom, nBottom + ( nTop - nBottom ) * nitro );
+            // marks between the three jumps
+            glColor4f( 0, 0, 0, .8 );
+            glLineWidth( 2 );
+            glBegin( GL_LINES );
+            for ( int i = 1; i < 3; ++i )
+            {
+                REAL a = nBottom + ( nTop - nBottom ) * i / 3;
+                glVertex2f( cx + ( s0 - .004 ) * cos( a ), cy + ( s0 - .004 ) * sin( a ) );
+                glVertex2f( cx + ( s1 + .004 ) * cos( a ), cy + ( s1 + .004 ) * sin( a ) );
+            }
+            glEnd();
+            glLineWidth( 1 );
+        }
+
+        // brakes on the right, green, filling upwards
+        {
+            REAL brakes = cycle->GetBrakingReservoir();
+            if ( brakes < 0 ) brakes = 0;
+            if ( brakes > 1 ) brakes = 1;
+            REAL const bBottom = -.3 * sg_hudPi, bTop = .2 * sg_hudPi;
+            glColor4f( .2, 1, .35, .2 );
+            hud3d_Arc( cx, cy, s0, s1, bBottom, bTop );
+            glColor4f( .2, 1, .35, .95 );
+            hud3d_Arc( cx, cy, s0, s1, bBottom, bBottom + ( bTop - bBottom ) * brakes );
+        }
+
+        // speed in big digits, with labels
+        {
+            std::ostringstream s;
+            s << static_cast< int >( cycle->Speed() + .5 );
+            DisplayText( cx, cy + .022, .1, s.str().c_str(), sr_fontCockpit, 0 );
+            DisplayText( cx, cy - .048, .03, tString( tOutput( "$hud3d_speed" ) ).c_str(), sr_fontCockpit, 0 );
+            tString rubberLabel( "0xddddff" );
+            rubberLabel << tOutput( "$hud3d_rubber" );
+            DisplayText( cx, cy - .12, .034, rubberLabel.c_str(), sr_fontCockpit, 0 );
+            if ( showNitro )
+            {
+                tString label( "0xffa030" );
+                label << tOutput( "$hud3d_nitro" );
+                DisplayText( cx - .185, cy - .15, .036, label.c_str(), sr_fontCockpit, 1 );
+            }
+            tString label( "0x40ff60" );
+            label << tOutput( "$hud3d_brake" );
+            DisplayText( cx + .185, cy - .15, .036, label.c_str(), sr_fontCockpit, -1 );
+        }
     }
 
     // upside down under a deck: a violet ring around the dial runs out with the time
@@ -1208,26 +1260,6 @@ void cCockpit::RenderCabina3D( REAL top )
         tString label( "0xd09aff" );
         label << text;
         DisplayText( cx, cy + .235, .045, label.c_str(), sr_fontCockpit, 0 );
-    }
-
-    // speed in big digits, with labels
-    {
-        std::ostringstream s;
-        s << static_cast< int >( cycle->Speed() + .5 );
-        DisplayText( cx, cy + .022, .1, s.str().c_str(), sr_fontCockpit, 0 );
-        DisplayText( cx, cy - .048, .03, tString( tOutput( "$hud3d_speed" ) ).c_str(), sr_fontCockpit, 0 );
-        tString rubberLabel( "0xddddff" );
-        rubberLabel << tOutput( "$hud3d_rubber" );
-        DisplayText( cx, cy - .12, .034, rubberLabel.c_str(), sr_fontCockpit, 0 );
-        if ( showNitro )
-        {
-            tString label( "0xffa030" );
-            label << tOutput( "$hud3d_nitro" );
-            DisplayText( cx - .185, cy - .15, .036, label.c_str(), sr_fontCockpit, 1 );
-        }
-        tString label( "0x40ff60" );
-        label << tOutput( "$hud3d_brake" );
-        DisplayText( cx + .185, cy - .15, .036, label.c_str(), sr_fontCockpit, -1 );
     }
 
     // ---------- the score, top centre (the teams are on the rim of the radar) ----------
@@ -1335,6 +1367,14 @@ void cCockpit::RenderCabina3D( REAL top )
         {
             REAL rgb[3];
             gCityLook::MapColor( rgb );
+            if ( se_focus3D )
+            {
+                REAL const grey = ( rgb[0] + rgb[1] + rgb[2] ) / 3;
+                for ( REAL & c: rgb )
+                {
+                    c = .34 * grey + .1 * c;
+                }
+            }
             glColor4f( rgb[0], rgb[1], rgb[2], .9 );
             std::vector< eCoord > const & blocks = gCityLook::Blocks();
             for ( size_t i = 0; i + 1 < blocks.size(); i += 2 )
@@ -1380,8 +1420,8 @@ void cCockpit::RenderCabina3D( REAL top )
                 continue;
             }
             REAL r, g, b;
-            eTerrain::HeightColor( height, r, g, b );
-            glColor4f( r, g, b, city ? .5 : .45 );
+            se_SurfaceColor3D( height, r, g, b );
+            glColor4f( r, g, b, city ? se_focus3D ? .35 : .5 : .45 );
             glBegin( GL_TRIANGLE_FAN );
             for ( auto const & p: poly )
             {

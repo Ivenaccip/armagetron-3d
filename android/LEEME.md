@@ -117,6 +117,10 @@ el mapa y el radar las torres van con el color de la zona, y cada piso con el su
 moto, y se ven en los duelos siguientes de esa zona (`CITY_MARKS_3D`, hasta 16 por zona). Las pantallas dan las
 últimas 4 noticias de la guerra (`CITY_NEWS_3D`). Las dos cosas se borran con una guerra nueva.
 
+La vista de fábrica es "Enfoque" (`FOCUS_3D 1`, menú "Vista"): ciudad en gris y cielo liso; el color queda para
+motos, rastros, poderes y peligros. Sin letreros ni cuadrícula marcada, con marcador pequeño y minimapa en gris.
+"Completa" (`FOCUS_3D 0`) es la de antes. En PC las dos cuestan lo mismo.
+
 La guerra se guarda sola (`CITY_3D`). `CITY_TERRAIN_3D 0` a `4` arma siempre un terreno, para pruebas.
 Probado en PC; en Android todavía no.
 

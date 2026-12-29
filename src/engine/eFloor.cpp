@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 */
 
 #include "eFloor.h"
+#include "tConfiguration.h"
 #include "rScreen.h"
 #include "rTexture.h"
 #include <stdlib.h>
@@ -36,6 +37,10 @@ eFloor::~eFloor(){
     if (Floor == this)
         Floor = NULL;
 }
+
+// 3D fork: the calm view
+bool se_focus3D = true;
+static tConfItem<bool> se_focus3DConf( "FOCUS_3D", se_focus3D );
 
 REAL se_GridSize(){
     if (eFloor::Floor)

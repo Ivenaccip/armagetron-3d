@@ -45,6 +45,7 @@ void gCityLook::Build( gCityGen::Zone const *, REAL, REAL const * ) {}
 
 #include "rSDL.h"
 
+#include "eFloor.h"
 #include "eAdvWall.h"
 #include "eCamera.h"
 #include "ePlayer.h"
@@ -334,6 +335,7 @@ namespace
             scale_ = multiplier;
             cell_ = zone_.cell * scale_;
             Rgb const color = { float( rgb[0] ), float( rgb[1] ), float( rgb[2] ) };
+            focus_ = se_focus3D;
             repaint_ = repaint_ || color.r != color_.r || color.g != color_.g || color.b != color_.b;
             color_ = color;
             heights_ = -1;
@@ -560,6 +562,11 @@ namespace
                 }
             }
 
+            if ( focus_ )
+            {
+                TrailLight( mesh, cam );
+            }
+
             glPushAttrib( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT );
             glDisable( GL_TEXTURE_2D );
             glDisable( GL_LIGHTING );
@@ -570,6 +577,53 @@ namespace
             glDepthMask( GL_FALSE );
             Draw( mesh, false );
             glPopAttrib();
+        }
+
+        // the calm view: trails light the ground next to them
+        void TrailLight( Mesh & mesh, eCamera const * cam ) const
+        {
+            REAL const step = 5, wide = REAL( 1.7 ), reach = 60;
+            for ( tList< gNetPlayerWall > const * list: { &sg_netPlayerWalls, &sg_netPlayerWallsGridded } )
+            {
+                for ( int i = list->Len() - 1; i >= 0; --i )
+                {
+                    gNetPlayerWall const * wall = ( *list )( i );
+                    gCycle const * cycle = wall->Cycle();
+                    if ( !cycle || !cycle->Alive() )
+                    {
+                        continue;
+                    }
+                    eCoord const p = wall->EndPoint( 0 ), d = wall->EndPoint( 1 ) - p;
+                    REAL const length = d.Norm();
+                    if ( length < REAL( .05 ) )
+                    {
+                        continue;
+                    }
+                    int const parts = 1 + int( length / step );
+                    eCoord const side = d.Turn( 0, 1 ) * ( wide / length );
+                    Rgb const c = { float( cycle->color_.r_ ), float( cycle->color_.g_ ), float( cycle->color_.b_ ) };
+                    // (it begins softly behind the cycle)
+                    auto light = [&]( eCoord const & at ) { return .42f * float( std::min( REAL( 1 ), ( at - cycle->Position() ).Norm() / 7 ) ); };
+                    for ( int k = 0; k < parts; ++k )
+                    {
+                        REAL const from = k / REAL( parts ), to = ( k + 1 ) / REAL( parts );
+                        eCoord const a = p + d * from, b = p + d * to;
+                        if ( cam && ( cam->CameraPos() - a ).Norm() > reach )
+                        {
+                            continue;
+                        }
+                        REAL const za = wall->BaseZ( from ) + REAL( .04 ), zb = wall->BaseZ( to ) + REAL( .04 );
+                        float const la = light( a ), lb = light( b );
+                        for ( int s = -1; s <= 1; s += 2 )
+                        {
+                            Add( mesh, a.x, a.y, za, 0, 0, c, la );
+                            Add( mesh, b.x, b.y, zb, 0, 0, c, lb );
+                            Add( mesh, b.x + side.x * s, b.y + side.y * s, zb, 0, 0, c, 0 );
+                            Add( mesh, a.x + side.x * s, a.y + side.y * s, za, 0, 0, c, 0 );
+                        }
+                    }
+                }
+            }
         }
 
         void PadMarks( std::vector< std::pair< eCoord, int > > & marks ) const
@@ -584,8 +638,18 @@ namespace
         {
             RenderEnd( true );
             double const now = tSysTimeFloat();
+            if ( focus_ != se_focus3D )
+            {
+                focus_ = se_focus3D;
+                repaint_ = true;
+                heights_ = -1;
+                Streets();
+            }
             Paint();
-            Blink( now );
+            if ( !focus_ )
+            {
+                Blink( now );
+            }
             Walls();
 
             glDisable( GL_LIGHTING );
@@ -614,7 +678,10 @@ namespace
             glDisable( GL_TEXTURE_2D );
             Draw( solid_, false );
             Draw( signs_, false );
-            Draw( frames_, false );
+            if ( !focus_ )
+            {
+                Draw( frames_, false );
+            }
 
             glEnable( GL_BLEND );
             glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
@@ -629,7 +696,10 @@ namespace
             }
             glDepthMask( GL_TRUE );
             glDisable( GL_BLEND );
-            News( now );
+            if ( !focus_ )
+            {
+                News( now );
+            }
             Wrecks( cam );
             glEnable( GL_TEXTURE_2D );
             glEnable( GL_BLEND );
@@ -682,8 +752,8 @@ namespace
             Rgb const panel = all ? black : color_ * .055f + Rgb{ .024f, .03f, .042f };
             Rgb const seam = all ? black : color_ * .16f + Rgb{ .02f, .025f, .035f };
             Rgb const glass = all ? black : color_ * .07f + Rgb{ .02f, .03f, .05f };
-            Rgb const neon = all ? Rgb{ .4f, .4f, .4f } : Neon();
-            Rgb const shine = all ? Rgb{ 1, 1, 1 } : Shine( look );
+            Rgb const neon = all ? Rgb{ .4f, .4f, .4f } : focus_ ? Neon() * .22f : Neon();
+            Rgb const shine = all ? Rgb{ 1, 1, 1 } : focus_ ? Rgb{ .2f, .225f, .26f } : Shine( look );
             auto box = [&]( int x0, int y0, int x1, int y1, Rgb const & c ) { picture.Box( x + x0, y + y0, x + x1, y + y1, c ); };
 
             // plates with a gap around them
@@ -815,7 +885,14 @@ namespace
                 {
                     for ( int w = 0; w < s_bays * s_floors; ++w )
                     {
-                        PaintWindow( *facades_[i], i, w % s_bays, w / s_bays, windows_[i][w].on, windows_[i][w].look, false );
+                        bool on = windows_[i][w].on;
+                        int const floor = w / s_bays, half = w % s_bays / 4;
+                        if ( focus_ && floor )
+                        {
+                            // few lights, in groups
+                            on = ( floor * 7 + half * 5 + i * 3 ) % 11 < 3;
+                        }
+                        PaintWindow( *facades_[i], i, w % s_bays, w / s_bays, on, windows_[i][w].look, false );
                     }
                     facades_[i]->AllChanged();
                 }
@@ -874,6 +951,24 @@ namespace
                 Blinking const b = blinking_[i];
                 blinking_.erase( blinking_.begin() + i );
                 Switch( b.style, b.window, b.on );
+            }
+        }
+
+        // the calm view: nearly grey, and darker
+        void Calm( Mesh & mesh, float light ) const
+        {
+            if ( !focus_ )
+            {
+                return;
+            }
+            for ( Vertex & v: mesh )
+            {
+                float const grey = v.color[0] * .3f + v.color[1] * .5f + v.color[2] * .2f;
+                float const tint[3] = { .88f, .97f, 1.12f };
+                for ( int i = 0; i < 3; ++i )
+                {
+                    v.color[i] = GLubyte( std::min( 255.f, ( v.color[i] * .1f + grey * tint[i] * .9f ) * light ) );
+                }
             }
         }
 
@@ -1234,6 +1329,7 @@ namespace
                     }
                 }
             }
+            Calm( solid_, .42f );
         }
 
         // ---- the floor: light along the walls, lines in the middle of the streets, and arrows
@@ -1344,6 +1440,8 @@ namespace
                     }
                 }
             }
+            Calm( signs_, .3f );
+            Calm( ground_, .5f );
         }
 
         // ---- the screens
@@ -1812,6 +1910,7 @@ namespace
         gSeedRandom chance_ = gSeedRandom( 1 );
         double nextBlink_ = 0;
         bool repaint_ = true, write_ = false;
+        bool focus_ = false;    // the view all this is made for (FOCUS_3D)
 
         std::vector< Front > walls_;
         int count_ = -1;

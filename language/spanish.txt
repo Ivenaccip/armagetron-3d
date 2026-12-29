@@ -1004,6 +1004,13 @@ side3d_orange_help            Con B lanzas un aro que borra el piso diez segundo
 side3d_neutral_text           Neutral
 game_menu_city3d_text         Guerra de zonas
 game_menu_city3d_help         Una ciudad de nueve zonas y cuatro bandos. Reta a la zona de al lado: si ganas el duelo, es tuya.
+game_menu_focus3d_text        Vista:
+game_menu_focus3d_help        Cuánto se ve de la ciudad.
+game_menu_focus3d_off_text    Completa
+game_menu_focus3d_off_help    Todos los colores, letreros y luces.
+game_menu_focus3d_on_text     Enfoque
+game_menu_focus3d_on_help     La ciudad en gris; resaltan motos, rastros y poderes.
+focus_3d_help                 3D: vista Enfoque: la ciudad en gris, con color solo en motos, rastros, poderes y peligros
 game_menu_citylights_text     Luces de la ciudad:
 game_menu_citylights_help     Las ventanas se prenden y se apagan, y se iluminan cuando pasas junto a ellas.
 game_menu_citylights_on_text  Con vida

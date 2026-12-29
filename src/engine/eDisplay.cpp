@@ -50,6 +50,7 @@ static tSettingItem<REAL> f_m("FLOOR_MIRROR_INT",sr_floorMirror_strength);
 #include "eWall.h"
 #include "eAdvWall.h"
 #include "eFloor.h"
+#include "rDisplayList.h"
 #include "ePath.h"
 #include "eGrid.h"
 #include "eDebugLine.h"
@@ -76,12 +77,92 @@ static tSettingItem<REAL> sec_lowerSkyHeight("LOWER_SKY_HEIGHT",se_lowerSkyHeigh
 
 #ifndef DEDICATED
 
+void se_SurfaceColor3D( REAL height, REAL & r, REAL & g, REAL & b )
+{
+    eTerrain::HeightColor( height, r, g, b );
+    if ( se_focus3D )
+    {
+        // grey, lighter the higher it is
+        REAL const light = .5 + .28 * std::min( REAL( 1 ), std::max( REAL( 0 ), height / 7 ) );
+        r = light * .86;
+        g = light * .95;
+        b = light * 1.12;
+    }
+}
+
 // 3D fork: color of a surface by its height: blue low, amber middle, coral high
 static void se_TerrainColor( REAL height, GLfloat & r, GLfloat & g, GLfloat & b )
 {
     REAL rr, gg, bb;
-    eTerrain::HeightColor( height, rr, gg, bb );
+    se_SurfaceColor3D( height, rr, gg, bb );
     r = rr; g = gg; b = bb;
+}
+
+// how strongly the grids on raised surfaces are drawn
+static GLfloat se_GridAlpha3D()
+{
+    return se_focus3D ? .06f : .35f;
+}
+
+// the calm view: what is far away melts into the horizon
+static GLfloat const se_focusHorizon[4] = { .05f, .06f, .078f, 1 };
+
+static void se_FocusFog( bool on )
+{
+    if ( !on || !se_focus3D )
+    {
+        glDisable( GL_FOG );
+        return;
+    }
+    glFogi( GL_FOG_MODE, GL_LINEAR );
+    glFogf( GL_FOG_START, 45 );
+    glFogf( GL_FOG_END, 210 );
+    glFogfv( GL_FOG_COLOR, se_focusHorizon );
+    glEnable( GL_FOG );
+}
+
+// the calm view: ground in one color, by clearing the viewport to it; that costs next to nothing
+static void se_ClearFocusGround()
+{
+    GLint port[4];
+    glGetIntegerv( GL_VIEWPORT, port );
+    glScissor( port[0], port[1], port[2], port[3] );
+    glEnable( GL_SCISSOR_TEST );
+    glClearColor( .043f, .051f, .066f, 1 );
+    glClear( GL_COLOR_BUFFER_BIT );
+    glClearColor( 0, 0, 0, 1 );
+    glDisable( GL_SCISSOR_TEST );
+}
+
+// the calm view: a plain sky. Comes after the solid parts of the city, so only what they leave
+// open gets drawn
+static void se_RenderFocusSky( eCoord const & center )
+{
+    int const sides = 24;
+    REAL const radius = 260;
+    GLfloat const high[3] = { .02f, .024f, .034f };
+
+    glDisable( GL_TEXTURE_2D );
+    glDisable( GL_CULL_FACE );
+    glEnable( GL_DEPTH_TEST );
+    glDepthMask( GL_FALSE );
+    for ( int band = 0; band < 2; ++band )
+    {
+        glBegin( GL_TRIANGLE_STRIP );
+        for ( int i = 0; i <= sides; ++i )
+        {
+            REAL const angle = i * 2 * M_PI / sides;
+            eCoord const p = center + eCoord( cos( angle ), sin( angle ) ) * radius, q = band ? center : p;
+            glColor3fv( band ? high : se_focusHorizon );
+            glVertex3f( p.x, p.y, band ? 170 : 0 );
+            glColor3fv( high );
+            glVertex3f( q.x, q.y, band ? 200 : 170 );
+        }
+        glEnd();
+    }
+    glDepthMask( GL_TRUE );
+    glEnable( GL_CULL_FACE );
+    glEnable( GL_TEXTURE_2D );
 }
 
 // 3D fork: how strongly the floor is drawn on arenas with raised surfaces,
@@ -93,9 +174,9 @@ static REAL se_FloorAlpha3D()
 {
     if ( eTerrain::Current().SurfaceCount() == 0 )
     {
-        return 1;
+        return se_focus3D ? .4 : 1;
     }
-    return se_floorAlpha3D;
+    return se_focus3D ? se_floorAlpha3D * .2 : se_floorAlpha3D;
 }
 
 // 3D fork: platforms are drawn solid (dark, with a grid and bright borders), so the
@@ -307,7 +388,7 @@ static void se_RenderValleys( eTerrain const & terrain )
         se_TerrainColor( height, cr, cg, cb );
 
         glLineWidth( 1 );
-        glColor4f( cr, cg, cb, .35f );
+        glColor4f( cr, cg, cb, se_GridAlpha3D() );
         se_RenderSurfaceGrid( surface, spacing );
 
         glLineWidth( 2 );
@@ -914,7 +995,7 @@ static void se_RenderTerrain( eCamera const * cam )
         {
             glDepthMask( GL_FALSE );
             glLineWidth( 1 );
-            glColor4f( cr, cg, cb, .35f );
+            glColor4f( cr, cg, cb, se_GridAlpha3D() );
             // (on the underside when seen from below, turned over with an upside down cycle)
             se_RenderSurfaceGrid( surface, spacing, fromAbove ? .02f : -.02f );
             glDepthMask( GL_TRUE );
@@ -926,6 +1007,11 @@ static void se_RenderTerrain( eCamera const * cam )
         {
             glLineWidth( 4 );
             glColor4f( 1, .2f, .15f, 1 );
+        }
+        else if ( se_focus3D )
+        {
+            // slopes stand out
+            glColor4f( cr, cg, cb, fabs( surface.A() ) + fabs( surface.B() ) > .01 ? 1 : .55f );
         }
         else
         {
@@ -1283,7 +1369,12 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
     eCoord camPos = cam->CameraGlancePos(); 
     // eWallRim::Bound( camPos, 10 );
 
-    if (sr_upperSky || se_BlackSky()){
+    if ( se_focus3D )
+    {
+        // 3D fork
+        se_ClearFocusGround();
+    }
+    else if (sr_upperSky || se_BlackSky()){
         if (se_BlackSky()){
             //glDisable(GL_TEXTURE);
             glDisable(GL_TEXTURE_2D);
@@ -1309,7 +1400,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
         }
     }
 
-    if (sr_lowerSky && !sr_highRim){
+    if (sr_lowerSky && !sr_highRim && !se_focus3D){
         paint_sr_lowerSky(this, viewer,sr_upperSky, cam);
     }
 
@@ -1435,6 +1526,7 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
         {
             su_FetchAndStoreSDLInput();
     
+            se_FocusFog( true );
             eWallRim::RenderAll( cam );
         }
 
@@ -1444,14 +1536,21 @@ void eGrid::display_simple( eCamera* cam, int viewer,bool floor,
         {
             se_cityHook3D( cam );
         }
+        if ( se_focus3D )
+        {
+            se_FocusFog( false );
+            se_RenderFocusSky( cam->CameraPos() );
+            se_FocusFog( true );
+        }
         se_RenderTerrain( cam );
+        se_FocusFog( false );
         if ( !se_cityZonesHook3D || !se_cityZonesHook3D( cam ) )
         {
             se_RenderZones3D( cam );
         }
         se_RenderPits();
 
-        if (sr_lowerSky && sr_highRim){
+        if (sr_lowerSky && sr_highRim && !se_focus3D){
             //      glEnable(GL_TEXTURE_GEN_S);
             //      glEnable(GL_TEXTURE_GEN_T);
             //      glEnable(GL_TEXTURE_GEN_Q);
@@ -1582,6 +1681,14 @@ void eGrid::Render( eCamera* cam, int viewer, REAL& zNear ){
     if (!sr_glOut)
         return;
 #ifndef DEDICATED
+    // 3D fork: the walls around the arena are drawn differently in the calm view
+    static bool lastFocus = se_focus3D;
+    if ( lastFocus != se_focus3D )
+    {
+        lastFocus = se_focus3D;
+        rDisplayList::ClearAll();
+    }
+
     ProjMatrix();
 
     z=cam->CameraZ();

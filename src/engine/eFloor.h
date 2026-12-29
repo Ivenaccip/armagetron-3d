@@ -55,4 +55,12 @@ bool se_BlackSky();
 void se_FloorColor(REAL& r, REAL& g, REAL &b);
 
 void se_MakeColorValid(REAL& r, REAL & g, REAL& b, REAL f);
+
+//! 3D fork: the calm view: the city in grey, strong colors only for what matters (FOCUS_3D)
+extern bool se_focus3D;
+
+#ifndef DEDICATED
+//! the color of a raised surface at that height, as the current view draws it
+void se_SurfaceColor3D( REAL height, REAL & r, REAL & g, REAL & b );
+#endif
 #endif

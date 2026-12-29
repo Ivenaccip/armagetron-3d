@@ -1622,6 +1622,13 @@ side3d_orange_help		B throws a ring that erases the floor for ten seconds.
 side3d_neutral_text		Neutral
 game_menu_city3d_text		War for the City
 game_menu_city3d_help		A city with nine zones and four sides. Challenge the zone next to yours: win the duel, and it is yours.
+game_menu_focus3d_text		View:
+game_menu_focus3d_help		How much of the city you see.
+game_menu_focus3d_off_text		Full
+game_menu_focus3d_off_help		All colors, signs and lights.
+game_menu_focus3d_on_text		Focus
+game_menu_focus3d_on_help		The city in grey; cycles, trails and powers stand out.
+focus_3d_help		3D: focus view: the city in grey, colors only for cycles, trails, powers and dangers
 game_menu_citylights_text		City Lights:
 game_menu_citylights_help		Windows go on and off, and light up when you pass them.
 game_menu_citylights_on_text		Alive

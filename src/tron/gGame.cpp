@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 */
 
+#include "eFloor.h"
 #include "eEventNotification.h"
 #include "gStuff.h"
 #include "eSoundMixer.h"
@@ -785,6 +786,15 @@ void gGameSettings::Menu()
         touchturnconf->NewChoice( "$game_menu_touchturn_long_text", "$game_menu_touchturn_long_help", .7f );
     }
 #endif
+
+    // first in the list
+    uMenuItemSelection<bool> focusconf
+    (&GameSettings,
+     "$game_menu_focus3d_text",
+     "$game_menu_focus3d_help",
+     se_focus3D);
+    focusconf.NewChoice( "$game_menu_focus3d_off_text", "$game_menu_focus3d_off_help", false );
+    focusconf.NewChoice( "$game_menu_focus3d_on_text", "$game_menu_focus3d_on_help", true );
 
     GameSettings.Enter();
 }

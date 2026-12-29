@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 #include "gWall.h"
 #include "gCityLook.h"
+#include "eFloor.h"
 #include "eTerrain.h"
 #include "gStuff.h"
 #include "eGrid.h"
@@ -244,6 +245,38 @@ extern REAL se_lowerSkyHeight,se_upperSkyHeight;
 
 static void gWallRim_helper(eCoord p1,eCoord p2,REAL tBeg,REAL tEnd,REAL h,
                             REAL Z_SCALE,bool sw){
+
+    if ( se_focus3D )
+    {
+        // 3D fork: plain, with one line to see how far away it is
+        RenderEnd( true );
+        glDisable( GL_TEXTURE_2D );
+        glBegin( GL_QUADS );
+        glColor3f( .075f, .085f, .105f );
+        glVertex3f( p1.x, p1.y, 0 );
+        glVertex3f( p2.x, p2.y, 0 );
+        glColor3f( .035f, .042f, .056f );
+        REAL const top = std::min( h, REAL( 28 ) );
+        glVertex3f( p2.x, p2.y, top );
+        glVertex3f( p1.x, p1.y, top );
+        if ( top > 4.1 )
+        {
+            // (on both sides)
+            eCoord const out = ( p2 - p1 ).Turn( 0, 1 ) * ( .06 / ( ( p2 - p1 ).Norm() + EPS ) );
+            glColor3f( .52f, .58f, .66f );
+            for ( int side = -1; side <= 1; side += 2 )
+            {
+                eCoord const a = p1 + out * side, b = p2 + out * side;
+                glVertex3f( a.x, a.y, 3.9 );
+                glVertex3f( b.x, b.y, 3.9 );
+                glVertex3f( b.x, b.y, 4.1 );
+                glVertex3f( a.x, a.y, 4.1 );
+            }
+        }
+        glEnd();
+        glEnable( GL_TEXTURE_2D );
+        return;
+    }
 
     // draw additional upper line
     /*
