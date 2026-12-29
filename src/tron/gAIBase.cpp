@@ -2818,7 +2818,7 @@ void gAIPlayer::RightBeforeDeath(int triesLeft) // is called right before the ve
         return;
 
     // 3D fork: driven from outside (training mode) or by the trained network: no last moment dodging
-    if ( external3d_ || BrainInControl3D() )
+    if ( external3d_ || BrainInControl3D() || Blind3D( lastTime ) )
         return;
 
     if ( simpleAI_ )
@@ -2845,7 +2845,7 @@ void gAIPlayer::RightBeforeDeath(int triesLeft) // is called right before the ve
     }
 #endif
 
-    if (!Object()->Alive() || ( character && Random() * 10 > character->properties[AI_EMERGENCY] ) )
+    if (!Object()->Alive() || ( character && !alone3d_ && Random() * 10 > character->properties[AI_EMERGENCY] ) )
         return;
 
 
@@ -3400,6 +3400,41 @@ bool & gAIPlayer::Chases3D()
     return sg_chase3D;
 }
 
+// how much room there is from a place in a direction: the way there, and the best that leads off it
+static REAL sg_Room3D( gCycle * cycle, eCoord const & from, eCoord const & dir, int depth )
+{
+    REAL const range = 40;
+    gSensor sensor( cycle, from, dir );
+    sensor.detect( range );
+    REAL const way = sensor.ehit ? std::min( sensor.hit, range ) : range;
+    // no time for another turn in there
+    REAL const least = cycle->Speed() * REAL( .2 );
+    if ( depth <= 0 || way < least )
+    {
+        return way;
+    }
+    REAL most = 0;
+    for ( REAL at: { std::min( way * REAL( .5 ), REAL( 6 ) ), way - 1 } )
+    {
+        REAL const left = sg_Room3D( cycle, from + dir * at, dir.Turn( 0, 1 ), depth - 1 ), right = sg_Room3D( cycle, from + dir * at, dir.Turn( 0, -1 ), depth - 1 );
+        most = std::max( most, std::max( left, right ) );
+        if ( left + right < least * 2 )
+        {
+            // a gap nobody gets out of
+            break;
+        }
+    }
+    return std::min( way, REAL( 20 ) ) * REAL( .5 ) + most;
+}
+
+static int sg_nerve3D = 1;
+static tSettingItem< int > sg_nerve3DConf( "AI_NERVE_3D", sg_nerve3D );
+
+int & gAIPlayer::Nerves3D()
+{
+    return sg_nerve3D;
+}
+
 static void sg_TraceChase3D( char const * what, REAL time, gCycle const & cycle, REAL ahead )
 {
     if ( gCycle::Tracing3D() )
@@ -3418,6 +3453,156 @@ void gAIPlayer::EndChase3D( REAL time, REAL pause )
     chaseState3d_ = Calm;
     chased3d_ = NULL;
     nextChase3d_ = time + pause;
+}
+
+void gAIPlayer::Mood3D( REAL time )
+{
+    REAL const step = .05;
+    if ( nextMood3d_ - time > 1 )
+    {
+        // the clock went back: a new round
+        nerve3d_ = stare3d_ = 0;
+        nextMood3d_ = nextCut3d_ = nextRoam3d_ = nextLook3d_ = blindUntil3d_ = -1E10;
+        alone3d_ = facing3d_ = nerveTold3d_ = false;
+    }
+    if ( time < nextMood3d_ )
+    {
+        return;
+    }
+    nextMood3d_ = time + step;
+    gCycle * cycle = Object();
+    if ( sg_nerve3D <= 0 || time < 1 )
+    {
+        nerve3d_ = stare3d_ = 0;
+        alone3d_ = false;
+        cycle->SetMood3D( 0, 0, 0 );
+        return;
+    }
+
+    // who is around?
+    eCoord const pos = cycle->Position(), dir = cycle->Direction();
+    gCycle * enemy = 0;
+    REAL least = 1E+10;
+    for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+    {
+        gCycle * other = dynamic_cast< gCycle * >( se_PlayerNetIDs( i )->Object() );
+        if ( !other || !other->Alive() || other->Team() == cycle->Team() )
+        {
+            continue;
+        }
+        bool const chased = chaseState3d_ != Calm && chased3d_ == other;
+        REAL const away = ( other->Position() - pos ).Norm() + ( fabs( other->Z3D() - cycle->Z3D() ) > 1.5 && !chased ? 25 : 0 );
+        if ( away < least )
+        {
+            least = away;
+            enemy = other;
+        }
+    }
+    alone3d_ = least > 32;
+    nerve3d_ += step * ( least < 12 ? REAL( .3 ) : least < 22 ? REAL( .12 ) : REAL( -.2 ) );
+    stare3d_ += step * ( chaseState3d_ != Calm ? REAL( .3 ) : REAL( -.7 ) );
+
+    // walls ahead, and whether one of them was not there a moment ago
+    REAL const speed = std::max( cycle->Speed(), REAL( 5 ) );
+    if ( enemy && !alone3d_ && time >= blindUntil3d_ && !cycle->Airborne3D() )
+    {
+        gSensor sensor( cycle, pos, dir );
+        sensor.detect( speed );
+        REAL const hit = sensor.ehit ? sensor.hit : speed;
+        gPlayerWall const * wall = sensor.ehit ? dynamic_cast< gPlayerWall const * >( sensor.ehit->GetWall() ) : 0;
+        if ( wall && wall->Cycle() == enemy && time > nextCut3d_ && wall->Time( wall->Edge() ? wall->Edge()->Ratio( sensor.before_hit ) : REAL( .5 ) ) > time - 1 )
+        {
+            nextCut3d_ = time + 1.5;
+            nerve3d_ += REAL( .25 );
+        }
+        if ( hit > speed * REAL( .8 ) )
+        {
+            facing3d_ = false;
+        }
+        else if ( hit < speed * REAL( .65 ) && !facing3d_ )
+        {
+            // once for every wall: does it see it in time?
+            facing3d_ = true;
+            gRandomController random( randomizer_ );
+            REAL const strength = sg_nerve3D > 1 ? 1.6 : 1, luck = Random();
+            REAL const nervous = REAL( .3 ) * strength * nerve3d_ * nerve3d_, staring = REAL( .35 ) * strength * stare3d_ * stare3d_;
+            if ( luck < nervous + staring )
+            {
+                bool const stared = luck >= nervous;
+                blindUntil3d_ = time + hit / speed + REAL( .3 ) * Random();
+                cycle->Slip3D( *enemy, stared ? gCycle::Stared : gCycle::Nervous );
+                sg_TraceChase3D( stared ? "slip_stare" : "slip_nerve", time, *cycle, least );
+            }
+        }
+    }
+    nerve3d_ = std::max( REAL( 0 ), std::min( REAL( 1 ), nerve3d_ ) );
+    stare3d_ = std::max( REAL( 0 ), std::min( REAL( 1 ), stare3d_ ) );
+    cycle->SetMood3D( nerve3d_, stare3d_, enemy );
+
+    // now is the time to strike
+    if ( nerve3d_ < .3 )
+    {
+        nerveTold3d_ = false;
+    }
+    else if ( nerve3d_ > .65 && !nerveTold3d_ )
+    {
+        nerveTold3d_ = true;
+        if ( enemy && enemy->Mine3D() )
+        {
+            gFeel3D::Notice( tOutput( "$nerve_3d" ), gFeel3D::Good, 0 );
+        }
+    }
+}
+
+void gAIPlayer::Roam3D( REAL time )
+{
+    gCycle * cycle = Object();
+    if ( !alone3d_ || cycle->Airborne3D() || cycle->Inverted3D() || !character )
+    {
+        return;
+    }
+    // no turns without a reason
+    nextTime = std::max( nextTime, time + REAL( .06 ) );
+    if ( time < nextRoam3d_ )
+    {
+        return;
+    }
+    nextRoam3d_ = time + .05;
+
+    eCoord const pos = cycle->Position(), dir = cycle->Direction();
+    REAL const speed = std::max( cycle->Speed(), REAL( 5 ) );
+    gSensor sensor( cycle, pos, dir );
+    sensor.detect( speed );
+    REAL const hit = sensor.ehit ? sensor.hit : speed;
+    bool const wall = hit < speed * REAL( .5 );
+    if ( !wall && time < nextLook3d_ )
+    {
+        return;
+    }
+    // a wall comes; or, now and then: does this way still lead anywhere?
+    nextLook3d_ = time + .25;
+    REAL most = wall ? 0 : sg_Room3D( cycle, pos, dir, 2 ) * REAL( 1.4 );
+    if ( !wall && most > 45 )
+    {
+        return;
+    }
+    int best = 0;
+    for ( int side = -1; side <= 1; side += 2 )
+    {
+        int winding = cycle->Grid()->DirectionWinding( dir );
+        cycle->Grid()->Turn( winding, side );
+        REAL const room = sg_Room3D( cycle, pos, cycle->Grid()->GetDirection( winding ), wall ? 3 : 2 );
+        if ( room > most )
+        {
+            most = room;
+            best = side;
+        }
+    }
+    if ( best && ( most > 12 || hit < speed * REAL( .1 ) ) && cycle->CanMakeTurn( best ) )
+    {
+        cycle->Turn( best );
+        nextRoam3d_ = time + .12;
+    }
 }
 
 bool gAIPlayer::Chase3D( REAL time )
@@ -3682,9 +3867,11 @@ void gAIPlayer::RideCity3D( REAL time )
     };
     auto freeWay = [&]( int d, REAL range )
     {
-        gSensor sensor( cycle, pos, eCoord( dx[d], dy[d] ) );
+        eCoord const way( dx[d], dy[d] );
+        gSensor sensor( cycle, pos, way );
         sensor.detect( range );
-        return !sensor.ehit || sensor.hit >= range;
+        // alone, no turn into a trap
+        return ( !sensor.ehit || sensor.hit >= range ) && ( !alone3d_ || d == heading || sg_Room3D( cycle, pos, way, 2 ) > 30 );
     };
 
     // on the way up? No second thoughts, unless something is in the way
@@ -3950,6 +4137,17 @@ void gAIPlayer::Timestep(REAL time){
         return;
     }
 
+    // 3D fork: nervous rivals, and those who stare at somebody, see walls too late
+    if ( Object() && Object()->Alive() && Object()->LastTime() >= time - EPS )
+    {
+        Mood3D( time );
+        if ( Blind3D( time ) )
+        {
+            lastTime = nextTime = time;
+            return;
+        }
+    }
+
     // 3D fork: the power of its side
     if ( Object() && Object()->Alive() && Object()->LastTime() >= time - EPS )
     {
@@ -3980,6 +4178,7 @@ void gAIPlayer::Timestep(REAL time){
         if ( !Chase3D( time ) )
         {
             RideCity3D( time );
+            Roam3D( time );
         }
     }
 
@@ -3991,6 +4190,10 @@ void gAIPlayer::Timestep(REAL time){
 
     concentration += 4*(character->properties[AI_REACTION]+1) * ts/relax;
     concentration=concentration/(1+ts/relax);
+
+    // 3D fork: nobody disturbs it
+    if ( alone3d_ )
+        concentration = 1;
 
     if (bool(Object()) && Object()->Alive() && nextTime<time){
         gRandomController random( randomizer_ );

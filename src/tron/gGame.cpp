@@ -587,6 +587,15 @@ void gGameSettings::Menu()
     chaseconf.NewChoice( "$game_menu_chase_off_text", "$game_menu_chase_off_help", false );
     chaseconf.NewChoice( "$game_menu_chase_on_text", "$game_menu_chase_on_help", true );
 
+    uMenuItemSelection<int> nerveconf
+    (&GameSettings,
+     "$game_menu_nerve_text",
+     "$game_menu_nerve_help",
+     gAIPlayer::Nerves3D());
+    nerveconf.NewChoice( "$game_menu_nerve_off_text", "$game_menu_nerve_off_help", 0 );
+    nerveconf.NewChoice( "$game_menu_nerve_on_text", "$game_menu_nerve_on_help", 1 );
+    nerveconf.NewChoice( "$game_menu_nerve_strong_text", "$game_menu_nerve_strong_help", 2 );
+
     uMenuItemSelection<bool> rushconf
     (&GameSettings,
      "$game_menu_rush_text",

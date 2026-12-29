@@ -1021,6 +1021,18 @@ chase_pass_3d                 ¡Te rebasan!
 haptics_3d_help               3D: vibración del celular (0: no, 1: suave, 2: normal)
 camera_rush_3d_help           3D: la vista se abre al acelerar y se cierra un poco al frenar
 ai_chase_3d_help              3D: un rival que te ve te sigue, va a tu lado, te rebasa y se te cruza
+ai_nerve_3d_help              3D: los rivales junto a alguien, o que persiguen a alguien, pueden ver tarde los muros; solos manejan bien (0: no, 1: normal, 2: mucho)
+nerve_3d                      Se puso nervioso
+announce_nervous_3d           \1 chocó por los nervios
+announce_stared_3d            \1 te miraba a ti y chocó
+game_menu_nerve_text          Rivales con nervios:
+game_menu_nerve_help          Cerca de ti, o si te persiguen, ven tarde los muros. Lejos casi no chocan.
+game_menu_nerve_off_text      No
+game_menu_nerve_off_help      Se equivocan en cualquier lado.
+game_menu_nerve_on_text       Normal
+game_menu_nerve_on_help       Siguen dando pelea.
+game_menu_nerve_strong_text   Muchos
+game_menu_nerve_strong_help   Es más fácil ponerlos nerviosos.
 game_menu_chase_text          Rivales te persiguen:
 game_menu_chase_help          Si te ven de cerca, te siguen unos segundos y luego te intentan rebasar.
 game_menu_chase_off_text      No

@@ -1639,6 +1639,18 @@ chase_pass_3d		They are passing!
 haptics_3d_help		3D: vibration of the phone (0: off, 1: soft, 2: normal)
 camera_rush_3d_help		3D: the view opens with speed and closes a bit under the brake
 ai_chase_3d_help		3D: a rival that sees you follows, rides beside you, passes and cuts in
+ai_nerve_3d_help		3D: rivals next to somebody, or after somebody, may see walls too late; alone they ride well (0: off, 1: normal, 2: strong)
+nerve_3d		They are getting nervous
+announce_nervous_3d		You rattled \1
+announce_stared_3d		\1 was watching you
+game_menu_nerve_text		Nervous rivals:
+game_menu_nerve_help		Close to you, or on your tail, they see walls too late. Far away they hardly crash.
+game_menu_nerve_off_text		No
+game_menu_nerve_off_help		They make mistakes anywhere.
+game_menu_nerve_on_text		Normal
+game_menu_nerve_on_help		They still put up a fight.
+game_menu_nerve_strong_text		Strong
+game_menu_nerve_strong_help		Easier to rattle.
 game_menu_chase_text		Rivals chase you:
 game_menu_chase_help		When they see you nearby, they follow for some seconds and then try to pass.
 game_menu_chase_off_text		No

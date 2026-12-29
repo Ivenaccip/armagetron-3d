@@ -45,6 +45,11 @@ llave no se instala encima del anterior: hay que desinstalar primero, y se pierd
 - Rivales que persiguen (`gAIPlayer::Chase3D`, `AI_CHASE_3D`, menú "Rivales te persiguen"): el que ve a un rival a menos de
   45 m, en su piso y sin edificios en medio, lo alcanza, va a su lado de 1 a 3 segundos, lo rebasa y se le cruza. Uno a la vez por moto.
   Mientras tanto va hasta 60 % más rápido que lo normal, igual que el nitro, sin gastarlo. Solo con la IA clásica.
+- Rivales con nervios (`gAIPlayer::Mood3D`, `AI_NERVE_3D` 0/1/2, menú "Rivales con nervios"): para que choquen por alguien y no solos.
+  Con un enemigo a menos de 22 m (más a menos de 12), o si les cierra el paso, suben los nervios: aro rojo en el piso y chispas.
+  Mientras persiguen, se fijan solo en su presa: haz de luz hacia ella. Ante cada muro, según eso, pueden reaccionar tarde; el choque
+  cuenta para el enemigo y el aviso dice por qué. Sin nadie a 32 m (`Roam3D`) manejan con calma y no se encierran en su propia estela.
+  Medido en 128 rondas de tres bots: choques a más de 30 m de un enemigo, de 64 % a 32 %; cerca o con causa, 71 %.
 
 ## Bandos
 

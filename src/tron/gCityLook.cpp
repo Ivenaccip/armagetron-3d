@@ -495,6 +495,42 @@ namespace
                 }
             }
 
+            // rivals: a red ring on the floor grows with their nerves; a beam shows whom they stare at
+            for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+            {
+                gCycle const * cycle = dynamic_cast< gCycle const * >( se_PlayerNetIDs( i )->Object() );
+                if ( !cycle || !cycle->Alive() || cycle->Airborne3D() || ( cycle->Nerve3D() < .25 && cycle->Stare3D() < .3 ) )
+                {
+                    continue;
+                }
+                eCoord const at = cycle->PredictPosition();
+                REAL const z = cycle->Base3D() + REAL( .06 ), nerve = cycle->Nerve3D();
+                if ( nerve >= .25 )
+                {
+                    REAL const r = REAL( 1.8 ) + nerve * ( 1 + REAL( .15 ) * sin( t * 14 ) ), in = r - REAL( .12 ) - REAL( .3 ) * nerve;
+                    Rgb const red = { 1, .22f, .16f };
+                    for ( int j = 0; j < 20; ++j )
+                    {
+                        eCoord const p( cos( j * M_PI / 10 ), sin( j * M_PI / 10 ) ), q( cos( ( j + 1 ) * M_PI / 10 ), sin( ( j + 1 ) * M_PI / 10 ) );
+                        Flat( mesh, at + p * r, at + q * r, at + q * in, at + p * in, z, red, float( .25 + .6 * nerve ) );
+                    }
+                }
+                gCycle const * seen = cycle->StaresAt3D();
+                if ( cycle->Stare3D() >= .3 && seen && seen->Alive() )
+                {
+                    eCoord way = seen->PredictPosition() - at;
+                    REAL const away = way.Norm();
+                    if ( away > 4 )
+                    {
+                        way = way * ( 1 / away );
+                        eCoord const side = way.Turn( 0, 1 );
+                        REAL const end = std::min( away - 2, REAL( 9 ) );
+                        Rgb const light = { 1, .85f, .45f };
+                        Flat( mesh, at + way * REAL( 1.5 ) + side * REAL( .1 ), at + way * end + side * REAL( .9 ), at + way * end - side * REAL( .9 ), at + way * REAL( 1.5 ) - side * REAL( .1 ), z, light, float( .4 * cycle->Stare3D() ) );
+                    }
+                }
+            }
+
             // cycles with a shield: a cage of light around them
             for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
             {

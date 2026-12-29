@@ -361,6 +361,13 @@ public:
     static uActionPlayer s_drift;                          //!< drift action (3D fork)
     static uActionPlayer s_boost;                          //!< speed for nitro, while it is held (3D fork)
     void SetChase3D( REAL speed );                         //!< bots after a rival: the speed to hold, 0: the usual one
+    bool Mine3D() const;                                   //!< the player at this device rides it
+    enum Slip { NoSlip, Nervous, Stared };                 //!< why a bot saw a wall too late
+    void Slip3D( gCycle & because, Slip why );             //!< a bot just did, and whose work that is
+    void SetMood3D( REAL nerve, REAL stare, gCycle * at ); //!< bots: how it feels, 0 to 1, and who is next to it
+    REAL Nerve3D() const { return nerve3d_; }
+    REAL Stare3D() const { return stare3d_; }
+    gCycle const * StaresAt3D() const { return staresAt3d_; }
     static bool Tracing3D();                               //!< HEADLESS_TRACE
     bool Boosting3D() const { return boosting3d_; }        //!< true while nitro burns for speed
     bool Shielded3D() const { return shield3d_; }          //!< 3D fork: from a pad in the city
@@ -438,7 +445,10 @@ private:
     bool boosting3d_ = false;       //!< burning nitro for speed
     REAL boostTime3d_ = -1E+20;     //!< until when the nitro for that is paid
     REAL chase3d_ = 0;              //!< speed a chasing bot holds, 0: none
-    bool Mine3D() const;            //!< the player at this device rides it
+    REAL nerve3d_ = 0, stare3d_ = 0; //!< see SetMood3D
+    nObserverPtr< gCycle > staresAt3d_;
+    Slip slip3d_ = NoSlip;          //!< the last one, and when
+    REAL slipAt3d_ = -1E10;
     REAL KeyBoost3D() const;        //!< acceleration from it, and the way back to normal speed after it
     void BurnNitro3D();             //!< pays for it
     REAL slipTime3d_ = -1E+20;      //!< when the cycle last slipped past a wall (see Rescue3D)

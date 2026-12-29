@@ -3510,6 +3510,17 @@ bool gCycle::TimestepCore(REAL currentTime, bool calculateAcceleration ){
             }
         }
 
+        // 3D fork: a nervous rival trembles and throws sparks
+        if ( nerve3d_ > .35 && animts > 0 )
+        {
+            driftSparks3d_ -= animts;
+            for ( int i = 0; driftSparks3d_ <= 0 && i < 4; ++i )
+            {
+                driftSparks3d_ += .02 + .12 * ( 1 - nerve3d_ );
+                new gSpark( grid, pos - dir * .4, dir.Turn( 0, rand() % 2 ? 3.5 : -3.5 ) - dir * ( rand() % 4 ), currentTime, 1, .3, .15, 1, .85, .4 );
+            }
+        }
+
         // 3D fork: sparks from both sides while a drift is ready
         if ( !drifting3d_ && SlopeTrick3D() && animts > 0 )
         {
@@ -3723,7 +3734,7 @@ static bool sg_LocalHuman3D( ePlayerNetID const * player )
     return player && player->IsHuman() && player->Owner() == sn_myNetID;
 }
 
-static void sg_AnnounceDeath3D( ePlayerNetID * prey, ePlayerNetID * hunter, bool fellIntoVoid )
+static void sg_AnnounceDeath3D( ePlayerNetID * prey, ePlayerNetID * hunter, bool fellIntoVoid, gCycle::Slip slip )
 {
     if ( sn_GetNetState() != nSTANDALONE || !prey )
     {
@@ -3753,7 +3764,7 @@ static void sg_AnnounceDeath3D( ePlayerNetID * prey, ePlayerNetID * hunter, bool
     else if ( hunter && hunter != prey && sg_LocalHuman3D( hunter ) )
     {
         bool teammate = hunter->CurrentTeam() == prey->CurrentTeam();
-        gFeel3D::Notice( tOutput( teammate ? "$announce_teamkill_3d" : "$announce_you_killed_3d", preyName ), teammate ? gFeel3D::Danger : gFeel3D::Good, 0, 1.4 );
+        gFeel3D::Notice( tOutput( teammate ? "$announce_teamkill_3d" : slip == gCycle::Nervous ? "$announce_nervous_3d" : slip == gCycle::Stared ? "$announce_stared_3d" : "$announce_you_killed_3d", preyName ), teammate ? gFeel3D::Danger : gFeel3D::Good, 0, slip == gCycle::NoSlip ? 1.4 : 1.8 );
     }
 }
 static eLadderLogWriter sg_deathSuicideWriter( "DEATH_SUICIDE", true, "player" );
@@ -3802,7 +3813,22 @@ void gCycle::KillAt( const eCoord& deathPos){
     gCity3D::Crash( deathPos, Direction(), diedInVoid3d_ ? -1 : Base3D(), color_ );
 
     // 3D fork: what happened to you, in the middle of the screen
-    sg_AnnounceDeath3D( Player(), hunter, diedInVoid3d_ );
+    Slip const slip = lastTime < slipAt3d_ + 1.5 ? slip3d_ : NoSlip;
+    sg_AnnounceDeath3D( Player(), hunter, diedInVoid3d_, slip );
+    if ( sg_headlessTrace )
+    {
+        REAL least = 999;
+        for ( int i = se_PlayerNetIDs.Len() - 1; i >= 0; --i )
+        {
+            gCycle const * other = dynamic_cast< gCycle const * >( se_PlayerNetIDs( i )->Object() );
+            if ( other && other != this && other->Alive() && other->Team() != Team() )
+            {
+                least = std::min( least, ( other->Position() - pos ).Norm() );
+            }
+        }
+        std::printf( "TRACE3D dead slip=%d away=%.1f t=%.1f alone=%d\n", int( slip ), double( least ), double( lastTime ), int( hunter == Player() ) );
+        std::fflush( stdout );
+    }
     diedInVoid3d_ = false;
 
 #ifdef KRAWALL_SERVER_LEAGUE
@@ -4384,6 +4410,23 @@ bool gCycle::SlopeTrick3D() const
 bool gCycle::Mine3D() const
 {
     return player && player->IsHuman() && player->Owner() == sn_myNetID;
+}
+
+void gCycle::Slip3D( gCycle & because, Slip why )
+{
+    slip3d_ = why;
+    slipAt3d_ = lastTime;
+    if ( because.Player() )
+    {
+        enemyInfluence.SetEnemy( because.Player(), lastTime );
+    }
+}
+
+void gCycle::SetMood3D( REAL nerve, REAL stare, gCycle * at )
+{
+    nerve3d_ = nerve;
+    stare3d_ = stare;
+    staresAt3d_ = at;
 }
 
 void gCycle::SetChase3D( REAL speed )
@@ -8177,7 +8220,8 @@ void gCycle::RightBeforeDeath( int numTries )
     }
 
     // 3D fork: bots try to jump over what is in their way
-    if ( sg_aiJump3D && sn_GetNetState() != nCLIENT && player && !player->IsHuman() && !gAIPlayer::IsExternal3D( player ) )
+    if ( sg_aiJump3D && sn_GetNetState() != nCLIENT && player && !player->IsHuman() && !gAIPlayer::IsExternal3D( player ) &&
+         !( dynamic_cast< gAIPlayer * >( player ) && dynamic_cast< gAIPlayer * >( player )->Blind3D( lastTime ) ) )
     {
         Jump3D();
     }

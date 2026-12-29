@@ -161,6 +161,20 @@ protected:
     bool Chase3D( REAL time );              //!< catches up with a rival, rides along, passes and cuts in; true while it steers
     void EndChase3D( REAL time, REAL pause ); //!< back to normal, for at least that long
 
+    // 3D fork: rivals crash because of somebody, not on their own (AI_NERVE_3D)
+    REAL nerve3d_ = 0;                      //!< 0 calm to 1: an enemy is close, or closes the way
+    REAL stare3d_ = 0;                      //!< 0 to 1: for how long it has looked at nothing but the one it chases
+    bool alone3d_ = false;                  //!< nobody around: rides without silly mistakes
+    bool facing3d_ = false;                 //!< the wall ahead was thought about
+    bool nerveTold3d_ = false;              //!< the player knows
+    REAL nextMood3d_ = -1E10;               //!< game time of the next look around
+    REAL nextRoam3d_ = -1E10;               //!< of the next look for a wall ahead, when alone
+    REAL nextLook3d_ = -1E10;               //!< of the next one whether the way leads anywhere
+    REAL nextCut3d_ = -1E10;                //!< before that, one more wall right ahead is no surprise
+    REAL blindUntil3d_ = -1E10;             //!< reacts to nothing until then
+    void Roam3D( REAL time );               //!< alone: keeps out of its own traps
+    void Mood3D( REAL time );               //!< how it feels, and whether it sees the next wall in time
+
     // log
     gAILog* log;
 
@@ -281,6 +295,8 @@ public:
     // neither thinks nor dodges at the last moment, and the cycle neither drifts nor
     // jumps on its own
     static bool & Chases3D();               //!< 3D fork: AI_CHASE_3D
+    static int & Nerves3D();                //!< 3D fork: AI_NERVE_3D
+    bool Blind3D( REAL time ) const { return time < blindUntil3d_; } //!< 3D fork: too nervous, or staring at somebody: does nothing
     void SetExternal3D( bool external ) { external3d_ = external; }
     bool External3D() const { return external3d_; }
     //! true for an AI player the classic AI does not drive right now: from outside (training) or

@@ -18,7 +18,7 @@ The `gGame` class inherits from `nNetObject` for network synchronization. Game s
 ```
 .
 ├── README.md             # Doxygen @defgroup Game definition
-├── gAIBase.cpp            # AI base class (3D fork: hands the cycle to the trained network, always or in tight spots, and back; bots dodge holes in the floor and use the power of their side)
+├── gAIBase.cpp            # AI base class (3D fork: rivals chase (Chase3D), get nervous next to an enemy and see walls too late (Mood3D), and keep out of their own traps when alone (Roam3D); hands the cycle to the trained network, always or in tight spots, and back; bots dodge holes in the floor and use the power of their side)
 ├── gAIBase.h             # AI base class header
 ├── gAICharacter.cpp       # AI character implementation
 ├── gAICharacter.h        # AI character implementation header
