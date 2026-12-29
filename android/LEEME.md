@@ -108,7 +108,8 @@ lugar de "Tú / Mejor". En el mapa sirven para contratar hasta 3 motociclistas p
 
 - defienden contigo esa zona, y van contigo cuando retas desde ahí (sale la zona vecina con más gente);
 - los rivales tienen de 1 a 4 por zona y suman más con la guerra; el panel dice "Van 2 contra 3";
-- si chocas, los tuyos terminan la ronda, en cámara rápida; al perder una zona se van los que estaban ahí.
+- si chocas, los tuyos terminan la ronda, al 1.6 de velocidad (más rápido después de 15 s); la cámara pasa a los demás en 1.5 s (`CAMERA_CRASHED_3D`)
+  con mapa y marcador; al perder una zona se van los que estaban ahí.
 
 La ciudad la dibuja `src/tron/gCityLook.cpp`: edificios negros con bandas de luz, ventanas y portales, torres con
 escalones, puntas o placas, líneas de luz en calles y flechas en las rampas. En
@@ -118,7 +119,7 @@ moto, y se ven en los duelos siguientes de esa zona (`CITY_MARKS_3D`, hasta 16 p
 últimas 4 noticias de la guerra (`CITY_NEWS_3D`). Las dos cosas se borran con una guerra nueva.
 
 La vista de fábrica es "Enfoque" (`FOCUS_3D 1`, menú "Vista"): ciudad en gris y cielo liso; el color queda para
-motos, rastros, poderes y peligros. Sin letreros ni cuadrícula marcada, con marcador pequeño y minimapa en gris.
+motos, rastros, poderes y peligros. Sin letreros ni cuadrícula marcada, con minimapa en gris.
 "Completa" (`FOCUS_3D 0`) es la de antes. En PC las dos cuestan lo mismo.
 
 La guerra se guarda sola (`CITY_3D`). `CITY_TERRAIN_3D 0` a `4` arma siempre un terreno, para pruebas.

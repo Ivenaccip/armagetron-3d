@@ -832,6 +832,7 @@ hud3d_speed                   velocidad
 hud3d_rubber                  Goma
 hud3d_nitro                   Nitro
 hud3d_brake                   Freno
+hud3d_watching                Viendo a \1
 hud3d_upside_down             De cabeza \1 s
 hud3d_score                   Tú \1  ·  Mejor \2
 hud3d_info                    \5  ·  \1 FPS  ·  ping \2 ms  ·  más rápido: \3 (\4)
@@ -1010,6 +1011,7 @@ game_menu_focus3d_off_text    Completa
 game_menu_focus3d_off_help    Todos los colores, letreros y luces.
 game_menu_focus3d_on_text     Enfoque
 game_menu_focus3d_on_help     La ciudad en gris; resaltan motos, rastros y poderes.
+camera_crashed_3d_help        3D: segundos que la cámara se queda con la moto que chocó antes de seguir a los demás
 focus_3d_help                 3D: vista Enfoque: la ciudad en gris, con color solo en motos, rastros, poderes y peligros
 game_menu_citylights_text     Luces de la ciudad:
 game_menu_citylights_help     Las ventanas se prenden y se apagan, y se iluminan cuando pasas junto a ellas.

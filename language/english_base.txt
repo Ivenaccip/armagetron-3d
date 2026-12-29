@@ -153,6 +153,7 @@ hud3d_speed			speed
 hud3d_rubber			Rubber
 hud3d_nitro			Nitro
 hud3d_brake			Brake
+hud3d_watching		Watching \1
 hud3d_upside_down		Upside down \1 s
 hud3d_score			You \1    Best \2
 hud3d_info			\5    \1 FPS    ping \2 ms    fastest: \3 (\4)
@@ -1628,6 +1629,7 @@ game_menu_focus3d_off_text		Full
 game_menu_focus3d_off_help		All colors, signs and lights.
 game_menu_focus3d_on_text		Focus
 game_menu_focus3d_on_help		The city in grey; cycles, trails and powers stand out.
+camera_crashed_3d_help		3D: seconds the camera stays with a crashed cycle before it follows the others
 focus_3d_help		3D: focus view: the city in grey, colors only for cycles, trails, powers and dangers
 game_menu_citylights_text		City Lights:
 game_menu_citylights_help		Windows go on and off, and light up when you pass them.

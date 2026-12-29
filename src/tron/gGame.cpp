@@ -4642,9 +4642,17 @@ void gGame::Analysis(REAL time){
 
         if ( !winner && !absolute_winner && sg_currentSettings->finishType==gFINISH_SPEEDUP && se_mainGameTimer)
         {
+            // (3D fork: first at a pace one can watch, then faster if it takes long)
+            static double since = 0;
+            double const now = tSysTimeFloat();
+            if ( se_mainGameTimer->speed < 1.01 )
+            {
+                since = now;
+            }
+            bool const watch = sn_GetNetState() == nSTANDALONE && !sg_headlessAIOnly && now - since < 15;
             se_mainGameTimer->speed*=1.41;
             // (3D fork: slower in duels, or both sides crash in the same frame too often)
-            REAL const fastest = gCity3D::InDuel() ? 5 : 16;
+            REAL const fastest = watch ? 1.6 : gCity3D::InDuel() ? 5 : 16;
             if (se_mainGameTimer->speed>fastest)
                 se_mainGameTimer->speed=fastest;
         }

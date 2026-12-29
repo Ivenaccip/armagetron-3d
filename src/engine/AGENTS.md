@@ -35,7 +35,7 @@ The engine heavily uses the tools library for data structures and utilities. It 
 ├── eDebugLine.cpp         # Debug visualization lines
 ├── eDebugLine.h          # Debug visualization lines header
 ├── eDisplay.cpp           # Display management (3D fork: se_cityHook3D draws the city after the rim walls, se_cityZonesHook3D its pads after the roofs)
-├── eFloor.cpp             # Floor/terrain rendering (3D fork: FOCUS_3D, the calm view: se_focus3D; sky, fog and grids in eDisplay, city in gCityLook, dial and radar in cCockpit, arena walls in gWall)
+├── eFloor.cpp             # Floor/terrain rendering (3D fork: FOCUS_3D, the calm view: se_focus3D; sky, fog and grids in eDisplay, city in gCityLook, radar in cCockpit, arena walls in gWall)
 ├── eFloor.h              # Floor/terrain rendering header
 ├── eGameObject.cpp        # Base game object class
 ├── eGameObject.h         # Base game object class header

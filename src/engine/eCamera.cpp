@@ -380,6 +380,10 @@ static tSettingItem< REAL > se_confCameraSoundSelfFactor( "SOUND_SELF_FACTOR", s
 static REAL s_inTurnSpeed=40;
 static tSettingItem<REAL> s_iInTurnSpeed("CAMERA_IN_TURN_SPEED", s_inTurnSpeed);
 
+// 3D fork: seconds the camera stays with a crashed cycle before it goes on to the others
+static REAL se_cameraCrashed3D = 1.5;
+static tConfItem<REAL> se_cameraCrashed3DConf( "CAMERA_CRASHED_3D", se_cameraCrashed3D );
+
 bool eCamera::InterestingToWatch(eGameObject const *g){
     return g &&
            (g->Alive() ||
@@ -2136,7 +2140,7 @@ void eCamera::Timestep(REAL ts){
     if (lastSwitch>lastTime)
         lastSwitch=lastTime;
 
-    if (!InterestingToWatch(Center()) && lastTime-lastSwitch>2 && (center==0 || lastTime-center->deathTime > 4)){ // CHECK: not glancing-related. gives the player a chance to analyse the cause of his death before the camera switches away.
+    if (!InterestingToWatch(Center()) && lastTime-lastSwitch>std::min( REAL( 2 ), se_cameraCrashed3D ) && (center==0 || lastTime-center->deathTime > se_cameraCrashed3D)){ // CHECK: not glancing-related. gives the player a chance to analyse the cause of his death before the camera switches away.
         if( center )
         {
             // switch to the potential killer
